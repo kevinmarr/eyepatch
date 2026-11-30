@@ -209,7 +209,7 @@ function renderAgents(s) {
       startAuth(a, auth);
       requestAnimationFrame(() => box.scrollIntoView({ block: "center" }));
     }
-    const key = JSON.stringify([a, agents.installing?.id === a.id && agents.installing, auth && { ...auth, signIn: auth.signIn && { ...auth.signIn, output: null } }, picking === a.id, menuFor === a.id, confirming === `agent:${a.id}`]);
+    const key = JSON.stringify([a, agents.installing?.id === a.id && agents.installing, agents.adding?.id === a.id && agents.adding, agents.installError?.id === a.id && agents.installError, auth && { ...auth, signIn: auth.signIn && { ...auth.signIn, output: null } }, picking === a.id, menuFor === a.id, confirming === `agent:${a.id}`]);
     if (rowKeys.get(a.id) === key) {
       const out = box.querySelector(".terminal");
       if (out && auth?.signIn) setOutput(out, auth.signIn.output);
@@ -243,8 +243,12 @@ function agentRow(a, auth, agents) {
   const inFlow = Boolean(auth?.signIn) || picking === a.id;
   const failed = Boolean(auth?.error) && !inFlow;
 
+  const progress = installProgress(agents, a.id);
+  const failure = progress || auth?.signIn || picking === a.id ? null : installFailure(agents, a.id);
   let sub = "";
-  if (auth?.signIn) sub = `<span class="sub">Authenticating</span>`;
+  if (progress) sub = progress.sub;
+  else if (failure) sub = failure.sub;
+  else if (auth?.signIn) sub = `<span class="sub">Authenticating</span>`;
   else if (picking === a.id) sub = `<span class="sub">Choose how to authenticate</span>`;
   else if (auth?.restartPending) sub = `<span class="sub">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}Restarting after the current reply…</span>`;
   else if (auth?.checking) sub = `<span class="sub">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}Checking…</span>`;
@@ -254,7 +258,7 @@ function agentRow(a, auth, agents) {
   else if (account) sub = `<span class="sub">${esc(account)}</span>`;
   else if (a.mode === "existing" && a.command) sub = `<span class="sub mono" title="${esc(a.command)}">${esc(a.command)}</span>`;
 
-  let actions = "";
+  let actions = failure?.action ?? "";
   if (inFlow) {
     actions = `<button type="button" class="icon-btn lg" data-do="cancel" aria-label="Cancel authentication for ${esc(a.name)}" title="Cancel">${icon("x")}</button>`;
   } else {
@@ -293,7 +297,7 @@ function agentRow(a, auth, agents) {
       : `<div class="inset-box"><div class="browser">${icon("loader-circle", { size: 15, stroke: 2.25, cls: "spin" })}<span>Continue in your browser</span></div></div>`;
   }
 
-  return `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(a.name)}</span>${sub}</div><div class="actions">${actions}</div></div>${flow}`;
+  return `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(a.name)}</span>${sub}</div><div class="actions">${actions}</div></div>${progress?.bar ?? flow}`;
 }
 
 function startAuth(a, auth) {
@@ -308,6 +312,10 @@ $("agents").addEventListener("click", (e) => {
   if (!box) return;
   const a = installedAgents(state).find((x) => x.id === box.dataset.agent);
   const auth = state.auths[a.id];
+  // A switch to the other way of installing it that failed (see installFailure).
+  const retry = e.target.closest("[data-install]")?.dataset.install;
+  if (retry) return post({ type: "agent_install", id: retry });
+  if (e.target.closest("[data-do=existing-dismiss]")) return post({ type: "agent_use_existing_clear" });
   const method = e.target.closest("[data-method]")?.dataset.method;
   if (method) {
     picking = null;
@@ -373,11 +381,13 @@ function setOutput(pre, text) {
 
 const fmtMB = (n) => `${Math.round(n / 1e6)} MB`;
 
-function renderAddStatus(s) {
-  const agents = s.agents;
-  const parts = [];
+/**
+ * An install (not an update) or an existing installation's check under way
+ * for agent `id`: the line saying so and its progress bar, or null.
+ */
+function installProgress(agents, id) {
   const ins = agents?.installing;
-  if (s.connected && ins && !ins.update) {
+  if (ins && !ins.update && ins.id === id) {
     const pct = ins.total ? (100 * ins.received) / ins.total : null;
     const what = {
       downloading: `Downloading ${esc(ins.name)}${ins.received ? ` (${fmtMB(ins.received)}${ins.total ? ` of ${fmtMB(ins.total)}` : ""})` : ""}…`,
@@ -387,28 +397,42 @@ function renderAddStatus(s) {
       waiting: `Waiting for another install to finish…`,
       checking: `Installing ${esc(ins.name)}…`,
     }[ins.phase] ?? `Installing ${esc(ins.name)}…`;
-    parts.push(
-      `<div class="row agent">${tile(agents.list.find((a) => a.id === ins.id) ?? ins)}<div class="main"><span class="name">${esc(ins.name)}</span><span class="sub">${what}</span></div></div>` +
-        `<div class="install-status"><div class="progress"><span style="width: ${pct == null || ins.phase !== "downloading" ? 100 : pct.toFixed(1)}%"></span></div></div>`,
-    );
-  }
-  if (s.connected && agents?.installError) {
-    const a = agents.list.find((x) => x.id === agents.installError.id) ?? { id: agents.installError.id, name: agents.installError.id };
-    parts.push(
-      `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(a.name)}</span><span class="sub danger">Couldn’t install: ${esc(agents.installError.message)}</span></div>` +
-        `<div class="actions"><button type="button" class="btn primary" data-install="${esc(a.id)}">Try again</button></div></div>`,
-    );
+    return { sub: `<span class="sub">${what}</span>`, bar: `<div class="install-status"><div class="progress"><span style="width: ${pct == null || ins.phase !== "downloading" ? 100 : pct.toFixed(1)}%"></span></div></div>` };
   }
   // Using an existing installation: checking it (an adapter shows as an install above).
-  const adding = agents?.adding;
-  if (s.connected && adding && !(adding.busy && ins?.id === adding.id)) {
-    const a = agents.list.find((x) => x.id === adding.id) ?? { name: adding.name };
+  if (agents?.adding?.busy && agents.adding.id === id) {
+    return { sub: `<span class="sub">Checking your ${esc(agents.adding.name)}…</span>`, bar: `<div class="install-status"><div class="progress"><span style="width: 100%"></span></div></div>` };
+  }
+  return null;
+}
+
+/** Why installing agent `id`, or using its existing installation, failed (with what to do about it), or null. */
+function installFailure(agents, id) {
+  if (agents?.installError?.id === id) {
+    return { sub: `<span class="sub danger">Couldn’t install: ${esc(agents.installError.message)}</span>`, action: `<button type="button" class="btn primary" data-install="${esc(id)}">Try again</button>` };
+  }
+  if (agents?.adding?.id === id && !agents.adding.busy && agents.adding.error) {
+    return { sub: `<span class="sub danger">${esc(agents.adding.error)}</span>`, action: `<button type="button" class="icon-btn lg" data-do="existing-dismiss" aria-label="Dismiss" title="Dismiss">${icon("x")}</button>` };
+  }
+  return null;
+}
+
+// Installs and checks of agents not installed yet. An installed agent's (a
+// switch to the other way of installing it) show in its own row instead.
+function renderAddStatus(s) {
+  const agents = s.agents;
+  const parts = [];
+  const installed = new Set(installedAgents(s).map((a) => a.id));
+  const ids = [agents?.installing?.update ? null : agents?.installing?.id, agents?.installError?.id, agents?.adding?.id];
+  for (const id of new Set(ids.filter((id) => s.connected && id && !installed.has(id)))) {
+    const a = agents.list.find((x) => x.id === id) ?? (agents.installing?.id === id ? agents.installing : null) ?? { id, name: agents.adding?.id === id ? agents.adding.name : id };
+    const progress = installProgress(agents, id);
+    const failure = progress ? null : installFailure(agents, id);
+    if (!progress && !failure) continue;
     parts.push(
-      adding.busy
-        ? `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(adding.name)}</span><span class="sub">Checking your ${esc(adding.name)}…</span></div></div>` +
-            `<div class="install-status"><div class="progress"><span style="width: 100%"></span></div></div>`
-        : `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(adding.name)}</span><span class="sub danger">${esc(adding.error)}</span></div>` +
-            `<div class="actions"><button type="button" class="icon-btn lg" data-do="existing-dismiss" aria-label="Dismiss" title="Dismiss">${icon("x")}</button></div></div>`,
+      `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(a.name)}</span>${(progress ?? failure).sub}</div>` +
+        (failure ? `<div class="actions">${failure.action}</div>` : "") +
+        `</div>${progress?.bar ?? ""}`,
     );
   }
   if (s.connected && agents?.registryError) {

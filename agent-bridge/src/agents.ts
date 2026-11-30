@@ -658,7 +658,7 @@ export class AgentManager {
   /** The agent is starting: mark its copy as in use by this process. */
   async markRunning(id: string) {
     const info = this.installed.get(id);
-    if (!info) return;
+    if (!info || this.local.has(id)) return; // the user's own installation runs, not our copy
     const dir = versionDir(id, info.version);
     this.running.add(dir);
     await fs.writeFile(inUseFile(dir), "").catch(() => {});
@@ -695,16 +695,24 @@ export class AgentManager {
     await Bun.write(SETTINGS_FILE, JSON.stringify(this.settings, null, 2));
   }
 
-  /** Delete copies of an agent other than the one we launch, unless another Agent Bridge is running them. */
+  /**
+   * Delete copies of an agent other than the one we launch (all of them, when
+   * it runs from the user's own installation), unless another Agent Bridge is
+   * running them.
+   */
   async pruneOldVersions(id: string) {
-    const keep = this.installed.get(id);
-    if (!keep || this.installing?.id === id) return; // don't delete an install in progress
-    const keepDir = versionDir(id, keep.version);
-    const dir = path.dirname(keepDir);
+    const keep = this.local.has(id) ? undefined : this.installed.get(id);
+    if ((!keep && !this.local.has(id)) || this.installing?.id === id) return; // don't delete an install in progress
+    const keepDir = keep && versionDir(id, keep.version);
+    const dir = path.dirname(versionDir(id, "x"));
     for (const v of await fs.readdir(dir).catch(() => [] as string[])) {
       const old = path.join(dir, v);
       if (old === keepDir || v.endsWith(".partial") || this.running.has(old) || (await inUseByOthers(old))) continue;
       await fs.rm(old, { recursive: true, force: true }).catch(() => {});
+    }
+    if (!keep) {
+      await this.scanInstalled();
+      await fs.rmdir(dir).catch(() => {}); // only if nothing was left in use
     }
   }
 

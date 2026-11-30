@@ -20,6 +20,10 @@ test("an existing installation is found on the PATH, checked, launched and remov
     { id: "fake-wrong", name: "Wrong Agent", version: "1.0.0", distribution: npx(["--nope"]) },
   ];
   await fs.writeFile(path.join(HOME, "registry.json"), JSON.stringify({ agents }));
+  // A managed copy installed earlier, which using the existing installation replaces.
+  const managed = path.join(HOME, "agents", "fake", "1.0.0");
+  await fs.mkdir(managed, { recursive: true });
+  await fs.writeFile(path.join(managed, ".eyepatch-install.json"), JSON.stringify({ id: "fake", version: "1.0.0", launch: { cmd: "/bin/false", args: [], env: {} } }));
   const m = new AgentManager(() => {});
   await m.init();
 
@@ -34,6 +38,10 @@ test("an existing installation is found on the PATH, checked, launched and remov
   expect(m.launchSpec("fake")).toMatchObject({ cmd, args: ["--acp"] });
   const card = m.view().list.find((a) => a.id === "fake");
   expect([card?.mode, card?.installedVersion]).toEqual(["existing", "existing"]);
+  // The managed copy is deleted when the agent next starts.
+  await m.markRunning("fake");
+  await m.pruneOldVersions("fake");
+  expect(await Bun.file(path.join(managed, ".eyepatch-install.json")).exists()).toBe(false);
 
   expect(await m.useExisting("fake-wrong")).toBe(false);
   expect(m.view().adding?.error).toBe("ACP connect error. Try updating Wrong Agent.");

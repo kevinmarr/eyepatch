@@ -1,6 +1,6 @@
 // Canned Settings states for checking the page without Chrome or Agent Bridge.
 // options.html?demo shows every agent state; ?demo=setup shows first run,
-// ?demo=partial a checklist with one step left; ?demo=updating, update_failed,
+// ?demo=partial a checklist with one step left; ?demo=switching an installed agent switching how it's installed; ?demo=updating, update_failed,
 // too_old or extension_outdated for Agent Bridge versions that don't match;
 // ?demo=busy installs Google Antigravity (open it in "Add an agent").
 // Add &os=win (or linux, cros) for other install commands.
@@ -82,11 +82,13 @@ const update_failed = mismatch("update_failed", { bridgeVersion: "0.1.0", bridge
 const too_old = mismatch("too_old");
 const extension_outdated = mismatch("extension_outdated", { bridgeVersion: "0.3.0" });
 const busy = { ...full, agents: { ...full.agents, installing: { id: "antigravity", name: "Google Antigravity", phase: "downloading", received: 84e6, total: 309e6 }, adding: null } };
+// Claude Agent switching from its existing installation to a managed copy, Gemini's switch the other way failed.
+const switching = { ...full, agents: { ...full.agents, installing: { id: "claude-acp", name: "Claude Agent", phase: "downloading", received: 132e6, total: 212e6 }, installError: null, adding: { id: "gemini", name: "Gemini CLI", busy: false, error: "ACP connect error. Try updating Gemini CLI." } } };
 const partial = { connected: true, userScripts: true, agents: { list: list.map((a) => ({ ...a, installedVersion: null })) }, auths: {}, mods: [] };
 
 export function connect() {
   const listeners = [];
-  const state = structuredClone({ setup, partial, busy, updating, update_failed, too_old, extension_outdated }[variant] ?? full);
+  const state = structuredClone({ setup, partial, busy, switching, updating, update_failed, too_old, extension_outdated }[variant] ?? full);
   const emit = () => setTimeout(() => listeners.forEach((l) => l({ type: "state", state: structuredClone(state) })), 0);
   return {
     onMessage: {
