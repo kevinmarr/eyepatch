@@ -403,9 +403,8 @@ function renderAddStatus(s) {
       adding.busy
         ? `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(adding.name)}</span><span class="sub">Checking your ${esc(adding.name)}…</span></div></div>` +
             `<div class="install-status"><div class="progress"><span style="width: 100%"></span></div></div>`
-        : `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(adding.name)}</span><span class="sub danger">Couldn’t use your ${esc(adding.name)}: ${esc(adding.error)}</span></div>` +
-            `<div class="actions"><button type="button" class="btn primary" data-do="existing-retry">Try again</button>` +
-            `<button type="button" class="icon-btn lg" data-do="existing-dismiss" aria-label="Dismiss" title="Dismiss">${icon("x")}</button></div></div>`,
+        : `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(adding.name)}</span><span class="sub danger">${esc(adding.error)}</span></div>` +
+            `<div class="actions"><button type="button" class="icon-btn lg" data-do="existing-dismiss" aria-label="Dismiss" title="Dismiss">${icon("x")}</button></div></div>`,
     );
   }
   if (s.connected && agents?.registryError) {
@@ -419,7 +418,6 @@ $("add-status").addEventListener("click", (e) => {
   if (id) post({ type: "agent_install", id });
   if (e.target.closest("[data-do=refresh]")) post({ type: "agents_refresh" });
   if (e.target.closest("[data-do=existing-dismiss]")) post({ type: "agent_use_existing_clear" });
-  if (e.target.closest("[data-do=existing-retry]")) post({ type: "agent_use_existing", id: state.agents.adding?.id });
 });
 
 // ---------- add an agent ----------
@@ -429,7 +427,12 @@ $("add-status").addEventListener("click", (e) => {
 
 $("add-btn").addEventListener("click", () => openAddDialog());
 $("add-close").addEventListener("click", () => $("add-dialog").close());
-$("add-back").addEventListener("click", () => showAgent(null));
+// Closing the dialog on an agent whose existing installation failed its check
+// dismisses the error, so it can be tried again (after updating it, say).
+$("add-dialog").addEventListener("close", () => {
+  const adding = state?.agents?.adding;
+  if (shownAgent && adding?.id === shownAgent && !adding.busy) post({ type: "agent_use_existing_clear" });
+});
 $("add-filter").addEventListener("input", renderAddDialog);
 $("add-dialog").addEventListener("click", (e) => e.target === $("add-dialog") && $("add-dialog").close());
 
@@ -458,7 +461,6 @@ function renderAddDialog() {
   if (!$("add-dialog").open || !state?.agents) return;
   const a = shownAgent && state.agents.list.find((x) => x.id === shownAgent);
   if (shownAgent && !a) shownAgent = null;
-  $("add-back").hidden = !a;
   $("add-h").textContent = a ? `Choose how to run ${a.name}` : "Add an agent";
   $("add-search").hidden = Boolean(a);
   const html = a ? agentWays(a, agentDetails.get(a.id)) : agentList();
@@ -516,7 +518,7 @@ function agentWays(a, d) {
 
   let detail;
   if (!d) detail = `<span class="sub reason">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}Looking on this computer…</span>`;
-  else if (ex.found) detail = `<span class="sub mono">${esc(ex.adapter ? ex.found : ex.command)}</span>`;
+  else if (ex.found) detail = `<span class="sub mono">${esc(ex.found)}</span>`;
   else {
     const docs = ex.docs ? ` <a href="${esc(ex.docs)}" target="_blank" rel="noreferrer">How to set up ${name} for ACP</a>` : "";
     detail = `<span class="sub reason">Not found on this computer (looked for ${esc(ex.looksFor.join(", "))}).${docs}</span>`;
@@ -533,12 +535,14 @@ function agentWays(a, d) {
   let status = "";
   if (ins && !ins.update) status = `Installing ${esc(ins.name)}…`;
   else if (adding?.busy) status = `Checking your ${esc(adding.name)}…`;
-  const off = way === "managed" ? managedOff : !ex?.found;
+  // After a failed check, using it again would fail the same way (until the dialog is closed, see above).
+  const off = way === "managed" ? managedOff : !ex?.found || Boolean(error);
   // Nothing to do for the way already in use.
-  const submit = way === inUse || off ? "" : `<button type="submit" class="btn primary"${busy ? " disabled" : ""}>${way === "managed" ? "Install" : "Use"}</button>`;
+  const submit = way === inUse ? "" : `<button type="submit" class="btn primary"${busy || off ? " disabled" : ""}>${way === "managed" ? "Install" : "Use"}</button>`;
+  const back = `<button type="button" class="link" data-do="back">Back</button>`;
   return (
     `<form id="way-form" class="ways"${busy ? ` aria-busy="true"` : ""}><div class="way-cards" role="radiogroup" aria-label="How to run ${name}">${managed}${existing}</div>` +
-    (status || submit ? `<div class="way-foot">${status ? `<span class="working">${icon("loader-circle", { size: 15, stroke: 2.25, cls: "spin" })}${status}</span>` : ""}${submit}</div>` : "") +
+    `<div class="way-foot">${status ? `<span class="working">${icon("loader-circle", { size: 15, stroke: 2.25, cls: "spin" })}${status}</span>` : ""}${back}${submit}</div>` +
     `</form>`
   );
 }
@@ -546,6 +550,7 @@ function agentWays(a, d) {
 $("add-list").addEventListener("click", (e) => {
   const open = e.target.closest("[data-agent-id]")?.dataset.agentId;
   if (open) showAgent(open);
+  if (e.target.closest("[data-do=back]")) showAgent(null);
 });
 $("add-list").addEventListener("change", (e) => {
   if (e.target.name !== "way") return;

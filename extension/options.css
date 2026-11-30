@@ -107,8 +107,6 @@
 .mods-updates .btn.quiet { margin-left: -12px; }
 
 /* One agent in "Add an agent": radio cards for its two ways in, then Install / Use */
-.dialog-head #add-back + h2 { flex: 1; margin-left: 4px; }
-.dialog-head:has(#add-back:not([hidden])) { justify-content: flex-start; gap: 4px; padding-left: 12px; }
 .ways { display: flex; flex-direction: column; gap: 20px; padding: 8px 12px 8px; }
 .way-cards { display: flex; flex-direction: column; gap: 10px; }
 .way { display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-xl); cursor: pointer; transition: border-color .15s, box-shadow .15s; }
@@ -138,4 +136,6 @@ body:not(.pointer) .way:has(input:focus-visible) { outline: 2px solid var(--text
 .way-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-height: 36px; }
 .way-foot .working { flex: 1; min-width: 0; }
 .way-foot .btn { min-width: 88px; }
+.way-foot .link { border: 0; background: none; padding: 6px 2px; font: inherit; font-size: var(--fs-ui); color: var(--text-muted); cursor: pointer; }
+.way-foot .link:hover { color: var(--text); }
 .way-foot .btn:disabled { cursor: default; }

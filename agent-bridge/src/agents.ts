@@ -342,7 +342,7 @@ async function checkCanChat(spec: LaunchSpec): Promise<string | null> {
         }
         if (msg.id === 1) {
           answered = true;
-          if (msg.error?.code === NOT_FOUND) return "doesn't speak ACP";
+          if (msg.error?.code === NOT_FOUND) return "didn't start as an agent";
           if (msg.error) return null;
           send({ id: 2, method: "session/new", params: { cwd: MODS_DIR, mcpServers: [] } });
         } else if (msg.id === 2) {
@@ -351,7 +351,7 @@ async function checkCanChat(spec: LaunchSpec): Promise<string | null> {
       }
     }
     // It quit without answering (e.g. it doesn't take those arguments).
-    return answered ? null : "stopped without answering";
+    return answered ? null : "quit when started as an agent";
   })();
   send({
     id: 1,
@@ -912,7 +912,7 @@ export class AgentManager {
           }
           problem ??= why; // report the current arguments' problem
         }
-        if (problem) throw new Error(`${path.basename(cmd)} ${problem}`);
+        if (problem) throw new Error(`Your ${agent.name} ${problem}. Updating it may help.`);
       }
       this.adding = null;
       this.settings.agent = id;
