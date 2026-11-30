@@ -20,8 +20,15 @@ const list = [
   agent("augment", "Auggie"),
   agent("kimi", "Kimi CLI"),
 ];
-list.push({ id: "local:pi-acp", name: "pi ACP", installedVersion: "local", kind: "local", command: "/opt/homebrew/bin/pi-acp" });
-const found = [{ registryId: "qoder", name: "Qoder CLI", icon: null, command: "qodercli --acp" }];
+for (const a of list) if (a.installedVersion) a.mode = "managed";
+list.push({ id: "pi-acp", name: "pi ACP", installedVersion: "existing", mode: "existing", command: "/opt/homebrew/bin/pi-acp", unavailable: "Needs pi installed separately" });
+list.push({ id: "qoder", name: "Qoder CLI", installedVersion: null, unavailable: "Doesn't run on Bun yet", description: "Qoder's coding agent" });
+list[0].description = "Anthropic's Claude, as a coding agent";
+// What Agent Bridge would find when an agent is opened in "Add an agent".
+const details = {
+  "claude-acp": { managed: { available: true, size: 451e6 }, existing: { found: "/opt/homebrew/bin/claude", command: "claude-agent-acp", looksFor: ["claude"], adapter: { cli: "claude", size: 52e6 }, docs: "https://github.com/agentclientprotocol/claude-agent-acp" } },
+  qoder: { managed: { available: false, reason: "Doesn't run on Bun yet", size: null }, existing: { found: null, command: "qodercli --acp", looksFor: ["qodercli"], adapter: null, docs: "https://qoder.com" } },
+};
 const methods = [
   { id: "claude", name: "Claude subscription", description: "Pro, Max, Team or Enterprise" },
   { id: "console", name: "Anthropic Console", description: "API usage billing" },
@@ -30,7 +37,7 @@ const methods = [
 const full = {
   connected: true,
   userScripts: true,
-  agents: { list, installing: { id: "opencode", name: "OpenCode", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "goose", message: "the download's checksum didn't match" }, found, adding: { command: "my-agent --acp", busy: false, error: "my-agent doesn't speak ACP" } },
+  agents: { list, installing: { id: "opencode", name: "OpenCode", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "goose", message: "the download's checksum didn't match" }, adding: { id: "cline", name: "Cline", command: "cline --acp", busy: false, error: "cline doesn't speak ACP" } },
   auths: {
     "claude-acp": { agent: "Claude Agent", state: "authenticated", accounts: [{ label: "Claude Max", email: "person@example.com" }], methods },
     codex: { agent: "Codex", state: "authenticated", accounts: [], methods: [{ id: "chatgpt", name: "ChatGPT account" }, { id: "apikey", name: "API key" }], signIn: { methodId: "chatgpt", name: "ChatGPT account", output: "" } },
@@ -88,6 +95,10 @@ export function connect() {
       if (msg.type === "mod_delete") state.mods = state.mods.filter((m) => m.id !== msg.id);
       if (msg.type === "auth_cancel") delete state.auths[msg.agentId].signIn;
       if (msg.type === "agent_remove") state.agents.list.find((a) => a.id === msg.id).installedVersion = null;
+      if (msg.type === "agent_inspect") {
+        const d = details[msg.id] ?? { managed: { available: true, size: 120e6 }, existing: { found: `/usr/local/bin/${msg.id}`, command: `${msg.id} --acp`, looksFor: [msg.id], adapter: null, docs: "https://example.com" } };
+        return setTimeout(() => listeners.forEach((l) => l({ type: "agent_details", details: { id: msg.id, ...d } })), 400);
+      }
       emit();
     },
   };

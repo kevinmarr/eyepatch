@@ -105,3 +105,20 @@
 @media (max-width: 480px) { .var-grid { grid-template-columns: 1fr; gap: 6px; } }
 .mods-updates { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; font-size: var(--fs-ui); }
 .mods-updates .btn.quiet { margin-left: -12px; }
+
+/* One agent in "Add an agent": its two ways in */
+.dialog-head #add-back + h2 { flex: 1; margin-left: 4px; }
+.dialog-head:has(#add-back:not([hidden])) { justify-content: flex-start; gap: 4px; padding-left: 12px; }
+.way-desc { margin: 0 14px 12px; font-size: var(--fs-ui); }
+.ways { display: flex; flex-direction: column; gap: 4px; }
+.option.way { align-items: flex-start; padding-top: 12px; padding-bottom: 12px; }
+.option.way .sub + .sub { margin-top: 4px; }
+.option.way .sub.reason { color: var(--text-faint); display: flex; align-items: center; gap: 6px; }
+.option.way[disabled] { cursor: default; background: transparent; }
+.option.way[disabled] .name { color: var(--text-muted); }
+.option.way .installed { margin-top: 2px; }
+.way-links { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 10px 14px 0; font-size: var(--fs-ui); }
+.way-links a, .way-links .link { color: var(--text-muted); text-decoration: underline; text-decoration-color: var(--text-faint); text-underline-offset: 3px; }
+.way-links .link { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
+.way-links a:hover, .way-links .link:hover { color: var(--text); }
+#existing-form { padding: 10px 2px 0 14px; }

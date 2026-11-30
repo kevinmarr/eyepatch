@@ -20,9 +20,11 @@ import { HOME, MODS_DIR } from "./config.ts";
  * installs take a lock, and each process marks the copies it's running so
  * another one's update doesn't delete them.
  *
- * People can also use an agent they installed themselves ("local" agents):
- * Settings offers the registry agents it finds on the PATH, or takes any
- * command. Those are run as they are, never updated or deleted by us.
+ * Each registry agent can instead use an "existing installation": one the
+ * user installed themselves, found on their PATH (or given as a command),
+ * run as it is and never updated or deleted by us. Agents whose ACP support
+ * is a separate adapter around the user's CLI (Claude) get that adapter
+ * installed and kept up to date by us, pointed at the user's CLI.
  *
  * EYEPATCH_AGENT="cmd args..." overrides all of this with a custom command.
  */
@@ -36,19 +38,36 @@ const LOCK_FILE = path.join(AGENTS_DIR, ".lock");
 const BUN_CACHE = path.join(HOME, "cache", "bun");
 
 /**
- * Registry entries we don't offer, and why (reviewed against the registry,
- * Nov 2026). Some aren't agents you can chat with or are retired; the npm
- * ones marked "Bun" were tested and don't run on Bun (they do on Node).
+ * Registry entries we don't list at all (reviewed against the registry,
+ * Nov 2026): they aren't agents you can chat with, or are retired or broken.
  */
-const NOT_OFFERED: Record<string, string> = {
+const HIDDEN: Record<string, string> = {
   "agoragentic-acp": "It's an agent marketplace, not a coding agent",
   harn: "It's a language for writing agent pipelines, not a coding agent",
   kimi: "Archived by Moonshot AI in favor of Kimi Code",
   "github-copilot": "Use the other GitHub Copilot entry (this package is broken)",
+};
+
+/**
+ * Agents Eyepatch can't install a managed copy of, and why; an existing
+ * installation still works. The npm ones were tested and don't run on Bun
+ * (they do on Node).
+ */
+const NO_MANAGED_COPY: Record<string, string> = {
   "pi-acp": "Needs pi installed separately",
   nova: "Doesn't run on Bun yet",
   qoder: "Doesn't run on Bun yet",
   "minimax-code": "Doesn't run on Bun yet",
+};
+
+/**
+ * Agents whose ACP support is an adapter around a CLI the user may already
+ * have. Their "existing installation" is our copy of the adapter (from npm,
+ * without the CLI it would otherwise bundle), pointed at the user's CLI.
+ */
+const ADAPTERS: Record<string, { cli: string; package: string; bin: string; env: string }> = {
+  // CLAUDE_CODE_EXECUTABLE: see https://github.com/agentclientprotocol/claude-agent-acp
+  "claude-acp": { cli: "claude", package: "@agentclientprotocol/claude-agent-acp", bin: "claude-agent-acp", env: "CLAUDE_CODE_EXECUTABLE" },
 };
 
 /** Shown first in the picker; the rest are under "More agents". */
@@ -57,23 +76,20 @@ const FEATURED = ["claude-acp", "codex-acp", "gemini", "github-copilot-cli", "cu
 /** Id used for the agent given by EYEPATCH_AGENT. */
 export const CUSTOM = "custom";
 
-/** Ids of agents the user installed themselves start with this. */
-const LOCAL = "local:";
-
 /**
  * Commands a registry agent goes by when installed by hand, when it isn't
  * its npm package's name or its archive's command (see localCommandNames).
+ * Guessed, not checked against each agent's docs yet (see TODO.md).
  */
 const KNOWN_COMMANDS: Record<string, string[]> = {
-  "claude-acp": ["claude-agent-acp", "claude-code-acp"],
   gemini: ["gemini"],
   "github-copilot-cli": ["copilot"],
   opencode: ["opencode"],
   "pi-acp": ["pi-acp"],
 };
 
-/** An agent the user installed themselves, run with their own command. */
-type LocalAgent = { id: string; name: string; cmd: string; args: string[]; registryId?: string };
+/** A registry agent's existing installation: the user's own command. */
+type LocalAgent = { id: string; cmd: string; args: string[] };
 
 export type LaunchSpec = { cmd: string; args: string[]; env: Record<string, string> };
 
@@ -90,7 +106,15 @@ type RegistryAgent = {
   distribution: { binary?: Record<string, BinaryTarget>; npx?: NpxDist; uvx?: unknown };
 };
 
-type InstallInfo = { id: string; version: string; launch: LaunchSpec };
+/**
+ * A copy we installed. `adapterFor`: it's an adapter (see ADAPTERS) run with
+ * the user's CLI at that path, not the agent's own distribution. Stored in a
+ * version folder of its own (`<version>+adapter`).
+ */
+type InstallInfo = { id: string; version: string; launch: LaunchSpec; adapterFor?: string; installedAt?: number };
+
+const ADAPTER_SUFFIX = "+adapter";
+const registryVersion = (v: string) => (v.endsWith(ADAPTER_SUFFIX) ? v.slice(0, -ADAPTER_SUFFIX.length) : v);
 
 /** Split a command line into words, with "double" and 'single' quotes and backslash escapes. */
 export function splitCommand(line: string): string[] {
@@ -294,10 +318,86 @@ async function checkCanChat(spec: LaunchSpec): Promise<string | null> {
   return result;
 }
 
+/** The size of a download, from a HEAD request (compressed: the unpacked copy is bigger). */
+async function archiveSize(url: string): Promise<number | null> {
+  const res = await fetch(url, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(8000) });
+  return Number(res.headers.get("content-length")) || null;
+}
+
+/**
+ * Roughly what `bun add <pkg>` puts on disk: the unpacked size of the package
+ * and its dependencies (and peer dependencies, which Bun installs too), from
+ * npm's metadata. Each resolves to the newest version its range allows, once;
+ * optional ones only if they're for this OS, CPU and C library (and
+ * `optional` is true). File system overhead isn't counted.
+ */
+export async function npmSize(spec: string, { optional }: { optional: boolean }): Promise<number | null> {
+  type Version = {
+    version: string;
+    dist?: { unpackedSize?: number };
+    dependencies?: Record<string, string>;
+    optionalDependencies?: Record<string, string>;
+    peerDependencies?: Record<string, string>;
+    peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+    os?: string[];
+    cpu?: string[];
+  };
+  const docs = new Map<string, Promise<{ "dist-tags"?: Record<string, string>; versions?: Record<string, Version> } | null>>();
+  const doc = (name: string) => {
+    if (!docs.has(name)) {
+      docs.set(
+        name,
+        fetch(`https://registry.npmjs.org/${name.replace("/", "%2F")}`, { headers: { accept: "application/vnd.npm.install-v1+json" }, signal: AbortSignal.timeout(15_000) })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+      );
+    }
+    return docs.get(name)!;
+  };
+  // npm's metadata has no libc field; platform packages say "musl" in their name.
+  const musl = Boolean(PLATFORM?.endsWith("-musl"));
+  const fits = (name: string, v: Version) =>
+    /musl/.test(name) === musl &&
+    (!v.os || v.os.some((o) => o === process.platform || (o.startsWith("!") && o.slice(1) !== process.platform))) &&
+    (!v.cpu || v.cpu.some((c) => c === process.arch || (c.startsWith("!") && c.slice(1) !== process.arch)));
+  const resolve = async (name: string, range: string): Promise<Version | null> => {
+    const d = await doc(name);
+    if (!d?.versions) return null;
+    const tagged = d["dist-tags"]?.[range || "latest"];
+    if (tagged) return d.versions[tagged] ?? null;
+    const best = Object.keys(d.versions).filter((v) => Bun.semver.satisfies(v, range)).sort((a, b) => Bun.semver.order(b, a))[0];
+    return best ? d.versions[best] : null;
+  };
+  const at = spec.lastIndexOf("@");
+  const [name, range] = at > 0 ? [spec.slice(0, at), spec.slice(at + 1)] : [spec, "latest"];
+  const seen = new Set<string>();
+  let total = 0;
+  let queue: [string, string][] = [[name, range]];
+  while (queue.length && seen.size < 3000) {
+    const next: [string, string][] = [];
+    await Promise.all(
+      queue.map(async ([n, r]) => {
+        const v = await resolve(n, r);
+        if (!v || seen.has(`${n}@${v.version}`)) return;
+        seen.add(`${n}@${v.version}`);
+        total += v.dist?.unpackedSize ?? 0;
+        next.push(...Object.entries(v.dependencies ?? {}));
+        next.push(...Object.entries(v.peerDependencies ?? {}).filter(([p]) => !v.peerDependenciesMeta?.[p]?.optional));
+        if (!optional) return;
+        for (const [on, or] of Object.entries(v.optionalDependencies ?? {})) {
+          const ov = await resolve(on, or);
+          if (ov && fits(on, ov)) next.push([on, or]);
+        }
+      }),
+    );
+    queue = next;
+  }
+  return total || null;
+}
+
 /** A word of a command line, quoted if it needs to be. */
 const quoteArg = (s: string) => (/^[\w@%+=:,./~-]+$/.test(s) ? s : `"${s.replace(/(["\\$`])/g, "\\$1")}"`);
 
-const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 
 const pidAlive = (pid: number) => {
   try {
@@ -364,9 +464,9 @@ export class AgentManager {
     modes?: Record<string, string>;
     local?: LocalAgent[];
   } = {};
-  private local = new Map<string, LocalAgent>(); // id -> an agent the user installed themselves
-  private found: { registryId: string; name: string; command: string }[] = []; // registry agents on the PATH, not yet added
-  private adding: { command: string; error: string | null; busy: boolean } | null = null;
+  private local = new Map<string, LocalAgent>(); // registry id -> its existing installation
+  private adding: { id: string; name: string; command: string | null; error: string | null; busy: boolean } | null = null;
+  private sizes = new Map<string, Promise<number | null>>(); // "<id>@<version>[+adapter]" -> bytes on disk, roughly
   private searchPath = process.env.PATH ?? "";
   private searchPathReady: Promise<void> = Promise.resolve();
   private installed = new Map<string, InstallInfo>(); // id -> newest installed copy
@@ -383,7 +483,7 @@ export class AgentManager {
     this.settings = await Bun.file(SETTINGS_FILE)
       .json()
       .catch(() => ({}));
-    this.local = new Map((this.settings.local ?? []).filter((a) => a?.id?.startsWith(LOCAL) && a.cmd).map((a) => [a.id, a]));
+    this.local = new Map((this.settings.local ?? []).filter((a) => a?.id && a.cmd && !a.id.includes(":")).map((a) => [a.id, { id: a.id, cmd: a.cmd, args: a.args ?? [] }]));
     // Needed before a local agent starts; otherwise it can come in the background.
     this.searchPathReady = loginShellPath().then((p) => void (this.searchPath = p));
     if (this.local.size) await this.searchPathReady;
@@ -423,7 +523,7 @@ export class AgentManager {
       this.local.delete(id);
       if (this.settings.agent === id) this.settings.agent = this.installedIds()[0];
       await this.saveSettings();
-      void this.detect();
+      this.sendView();
       return;
     }
     if (this.installing?.id === id || !this.installed.has(id)) return;
@@ -474,7 +574,7 @@ export class AgentManager {
 
   /** Display name from the registry. */
   nameOf(id: string) {
-    return this.local.get(id)?.name ?? this.registry.find((a) => a.id === id)?.name ?? id;
+    return this.registry.find((a) => a.id === id)?.name ?? id;
   }
 
   /** The model, effort level or mode last picked for an agent. */
@@ -521,7 +621,6 @@ export class AgentManager {
     }
     // Another Agent Bridge may have installed or updated agents meanwhile.
     await this.scanInstalled();
-    await this.detect();
     this.sendView();
     void this.updateInstalled();
   }
@@ -531,11 +630,12 @@ export class AgentManager {
     if (this.custom) return;
     for (const [id, current] of [...this.installed]) {
       const latest = this.registry.find((a) => a.id === id);
-      if (!latest || latest.version === current.version || this.installing) continue;
+      if (!latest || latest.version === registryVersion(current.version) || this.installing || this.local.has(id)) continue;
       console.log(`[agents] updating ${id} ${current.version} → ${latest.version}`);
       try {
         // If another Agent Bridge is installing, it'll do the update; we pick it up on the next scan.
-        const done = await withInstallLock(() => this.install(latest, true), { wait: false });
+        // An adapter stays an adapter, for the same CLI.
+        const done = await withInstallLock(() => this.install(latest, true, current.adapterFor), { wait: false });
         if (done === null) continue;
         for (const l of this.updateListeners) l(id);
       } catch (e) {
@@ -545,17 +645,23 @@ export class AgentManager {
   }
 
   /**
-   * Make sure an agent is installed (installing it if needed) and make it the
-   * default for new tabs. Returns false if it couldn't be installed.
+   * Use Eyepatch's managed copy of an agent (installing it if needed) and
+   * make it the default for new tabs. Replaces an existing installation the
+   * agent used. Returns false if it couldn't be installed.
    */
   async choose(id: string): Promise<boolean> {
     if (this.custom) return id === CUSTOM;
     if (this.installing) return false;
     this.installError = null;
     const agent = this.registry.find((a) => a.id === id);
-    if (!this.installed.has(id)) {
-      if (NOT_OFFERED[id]) {
-        this.failInstall(id, NOT_OFFERED[id]);
+    const managed = () => {
+      const info = this.installed.get(id);
+      return info && !info.adapterFor ? info : undefined;
+    };
+    const switching = this.local.has(id) || Boolean(this.installed.get(id)?.adapterFor);
+    if (!managed()) {
+      if (NO_MANAGED_COPY[id] || HIDDEN[id]) {
+        this.failInstall(id, NO_MANAGED_COPY[id] ?? HIDDEN[id]);
         return false;
       }
       if (!agent) {
@@ -566,7 +672,7 @@ export class AgentManager {
         await withInstallLock(
           async () => {
             await this.scanInstalled(); // another Agent Bridge may have just installed it
-            if (!this.installed.has(id)) await this.install(agent, false);
+            if (!managed()) await this.install(agent, false);
           },
           { wait: true, onWait: () => this.startProgress(agent, false, "waiting") },
         );
@@ -577,9 +683,11 @@ export class AgentManager {
         if ((this.installing as InstallProgress | null)?.phase === "waiting") this.installing = null;
       }
     }
+    this.local.delete(id);
     this.settings.agent = id;
     await this.saveSettings();
     this.sendView();
+    if (switching) for (const l of this.updateListeners) l(id); // restart it as the managed copy
     return true;
   }
 
@@ -606,65 +714,115 @@ export class AgentManager {
     return [...new Set(names.filter(Boolean))];
   }
 
-  /** Look for registry agents installed by hand, to offer in Settings. */
-  private async detect() {
-    if (this.custom) return;
-    await this.searchPathReady;
-    const used = new Set([...this.local.values()].map((a) => a.registryId ?? a.cmd));
-    const found: typeof this.found = [];
-    for (const agent of this.registry) {
-      if (used.has(agent.id)) continue;
-      const npx = agent.distribution.npx;
-      const binary = PLATFORM ? agent.distribution.binary?.[PLATFORM] : undefined;
-      const args = npx?.args ?? binary?.args ?? Object.values(agent.distribution.binary ?? {})[0]?.args ?? [];
-      for (const name of AgentManager.localCommandNames(agent)) {
-        const cmd = this.which(name);
-        if (!cmd) continue;
-        // A managed copy's own folder isn't "installed by hand".
-        if (cmd.startsWith(AGENTS_DIR + path.sep)) continue;
-        found.push({ registryId: agent.id, name: agent.name, command: [name, ...args].map(quoteArg).join(" ") });
-        break;
-      }
-    }
-    this.found = found;
+  /** The ACP arguments the registry gives for an agent (e.g. `--acp`). */
+  private static acpArgs(agent: RegistryAgent): string[] {
+    const binary = PLATFORM ? agent.distribution.binary?.[PLATFORM] : undefined;
+    return agent.distribution.npx?.args ?? binary?.args ?? Object.values(agent.distribution.binary ?? {})[0]?.args ?? [];
   }
 
   /**
-   * Use an agent the user installed themselves: `command` is how to start it
-   * in ACP mode. Checks that it speaks ACP first, and makes it the default.
+   * Look for an existing installation of a registry agent. `command` is our
+   * best guess at how to start it in ACP mode, even when nothing was found
+   * (Settings offers it to edit); `looksFor` is what we looked for.
    */
-  async addLocal(command: string, registryId?: string): Promise<string | null> {
-    if (this.custom || this.adding?.busy) return null;
-    this.adding = { command, error: null, busy: true };
+  private async findExisting(agent: RegistryAgent): Promise<{ found: string | null; command: string; looksFor: string[]; adapter: boolean }> {
+    await this.searchPathReady;
+    const adapter = ADAPTERS[agent.id];
+    // `command`: the adapter installed by hand, for "Change command".
+    if (adapter) return { found: this.which(adapter.cli), command: adapter.bin, looksFor: [adapter.cli], adapter: true };
+    const names = AgentManager.localCommandNames(agent);
+    const args = AgentManager.acpArgs(agent);
+    for (const name of names) {
+      const cmd = this.which(name);
+      // A managed copy's own folder isn't an existing installation.
+      if (cmd && !cmd.startsWith(AGENTS_DIR + path.sep)) return { found: cmd, command: [name, ...args].map(quoteArg).join(" "), looksFor: names, adapter: false };
+    }
+    return { found: null, command: [names[0] ?? agent.id, ...args].map(quoteArg).join(" "), looksFor: names, adapter: false };
+  }
+
+  /** What Settings shows when you open an agent in "Add an agent": its two ways to install. */
+  async inspect(id: string) {
+    const agent = this.registry.find((a) => a.id === id);
+    if (!agent) return null;
+    const how = howToInstall(agent);
+    const managedReason = NO_MANAGED_COPY[id] ?? ("reason" in how ? how.reason : null);
+    const existing = await this.findExisting(agent);
+    return {
+      id,
+      managed: { available: !managedReason, reason: managedReason, size: managedReason ? null : await this.sizeOf(agent, false) },
+      existing: {
+        found: existing.found,
+        command: existing.command,
+        looksFor: existing.looksFor,
+        adapter: existing.adapter ? { cli: ADAPTERS[id].cli, size: await this.sizeOf(agent, true) } : null,
+        docs: agent.website ?? agent.repository ?? null,
+      },
+    };
+  }
+
+  /** Roughly how much disk a copy would use (an adapter: without its bundled CLI); null if unknown. */
+  private sizeOf(agent: RegistryAgent, adapter: boolean): Promise<number | null> {
+    const key = `${agent.id}@${agent.version}${adapter ? ADAPTER_SUFFIX : ""}`;
+    let size = this.sizes.get(key);
+    if (!size) {
+      const how = howToInstall(agent);
+      size = (
+        adapter ? npmSize(ADAPTERS[agent.id].package, { optional: false })
+          : "binary" in how ? archiveSize(how.binary.archive)
+            : "npx" in how ? npmSize(how.npx.package, { optional: true })
+              : Promise.resolve(null)
+      ).catch(() => null);
+      this.sizes.set(key, size);
+    }
+    // Don't keep Settings waiting on a slow registry.
+    return Promise.race([size, Bun.sleep(8000).then(() => null)]);
+  }
+
+  /**
+   * Use an agent's existing installation, and make it the default. With no
+   * `command`, the one we found (for an adapter: install the adapter, pointed
+   * at the user's CLI). Checks it can hold a conversation first. Replaces
+   * Eyepatch's managed copy, if the agent had one.
+   */
+  async useExisting(id: string, command?: string): Promise<boolean> {
+    if (this.custom || this.adding?.busy || this.installing) return false;
+    const agent = this.registry.find((a) => a.id === id);
+    if (!agent) return false;
+    this.installError = null;
+    this.adding = { id, name: agent.name, command: command ?? null, error: null, busy: true };
     this.sendView();
     try {
       await this.searchPathReady;
-      const [name, ...args] = splitCommand(command.trim());
-      if (!name) throw new Error("Enter the command that starts the agent");
-      const cmd = this.which(name);
-      if (!cmd) throw new Error(`Couldn’t find ${name}`);
-      const spec: LaunchSpec = { cmd, args, env: this.localEnv() };
-      const problem = await checkCanChat(spec);
-      if (problem) throw new Error(`${name} ${problem}`);
-      const agent = registryId ? this.registry.find((a) => a.id === registryId) : undefined;
-      const base = slugify(agent?.id ?? path.basename(name).replace(/\.(exe|cmd|bat)$/i, "")) || "agent";
-      let id = LOCAL + base;
-      for (let n = 2; this.local.has(id); n++) id = `${LOCAL}${base}-${n}`;
-      this.local.set(id, { id, name: agent?.name ?? path.basename(name), cmd, args, ...(agent ? { registryId: agent.id } : {}) });
+      if (!command && ADAPTERS[id]) {
+        const cli = this.which(ADAPTERS[id].cli);
+        if (!cli) throw new Error(`Couldn’t find ${ADAPTERS[id].cli}`);
+        await withInstallLock(() => this.install(agent, false, cli), { wait: true, onWait: () => this.startProgress(agent, false, "waiting") });
+        this.local.delete(id);
+      } else {
+        const line = command ?? (await this.findExisting(agent)).command;
+        const [name, ...args] = splitCommand(line.trim());
+        if (!name) throw new Error("Enter the command that starts the agent");
+        const cmd = this.which(name);
+        if (!cmd) throw new Error(`Couldn’t find ${name}`);
+        const problem = await checkCanChat({ cmd, args, env: this.localEnv() });
+        if (problem) throw new Error(`${name} ${problem}`);
+        this.local.set(id, { id, cmd, args });
+      }
+      this.adding = null;
       this.settings.agent = id;
       await this.saveSettings();
-      this.adding = null;
-      await this.detect();
-      return id;
+      for (const l of this.updateListeners) l(id); // restart it if it's running another way
+      return true;
     } catch (e) {
-      this.adding = { command, error: (e as Error).message, busy: false };
-      return null;
+      this.adding = { id, name: agent.name, command: command ?? null, error: (e as Error).message, busy: false };
+      return false;
     } finally {
+      if ((this.installing as InstallProgress | null)?.phase === "waiting") this.installing = null;
       this.sendView();
     }
   }
 
-  /** Forget a failed attempt to add a local agent. */
+  /** Forget a failed attempt to use an existing installation. */
   clearAdding() {
     if (this.adding?.busy) return;
     this.adding = null;
@@ -684,8 +842,11 @@ export class AgentManager {
         try {
           const info: InstallInfo = await Bun.file(path.join(AGENTS_DIR, id, v, INSTALL_INFO)).json();
           const prev = found.get(info.id);
-          // Prefer the copy matching the registry, else whichever was installed last.
-          if (!prev || this.registry.find((a) => a.id === info.id)?.version === info.version) found.set(info.id, info);
+          // Prefer the copy matching the registry, then whichever was installed
+          // last (a managed copy and an adapter can both be there for a moment).
+          const current = (i: InstallInfo) => this.registry.find((a) => a.id === i.id)?.version === registryVersion(i.version);
+          const score = (i: InstallInfo) => (current(i) ? 2e13 : 0) + (i.installedAt ?? 0);
+          if (!prev || score(info) > score(prev)) found.set(info.id, info);
         } catch {
           // Not a finished install (e.g. interrupted); ignore.
         }
@@ -699,17 +860,21 @@ export class AgentManager {
     this.sendView();
   }
 
-  private async install(agent: RegistryAgent, update: boolean) {
-    const how = howToInstall(agent);
+  /** `adapterFor`: install the agent's adapter (see ADAPTERS) for the user's CLI at that path, instead of the agent. */
+  private async install(agent: RegistryAgent, update: boolean, adapterFor?: string) {
+    const adapter = adapterFor ? ADAPTERS[agent.id] : undefined;
+    const how: ReturnType<typeof howToInstall> = adapter ? { npx: { package: adapter.package } } : howToInstall(agent);
     if ("reason" in how) throw new Error(how.reason);
-    const dest = versionDir(agent.id, agent.version);
+    const version = agent.version + (adapter ? ADAPTER_SUFFIX : "");
+    const dest = versionDir(agent.id, version);
     const tmp = `${dest}.partial`;
     await fs.rm(tmp, { recursive: true, force: true });
     await fs.mkdir(tmp, { recursive: true });
     this.startProgress(agent, update, "binary" in how ? "downloading" : "npm");
     try {
-      const launch = "binary" in how ? await this.installBinary(how.binary, tmp) : await this.installNpm(how.npx, tmp);
-      const info: InstallInfo = { id: agent.id, version: agent.version, launch };
+      const launch = "binary" in how ? await this.installBinary(how.binary, tmp) : await this.installNpm(how.npx, tmp, { optional: !adapter });
+      if (adapter) launch.env = { ...launch.env, [adapter.env]: adapterFor! };
+      const info: InstallInfo = { id: agent.id, version, launch, installedAt: Date.now(), ...(adapter ? { adapterFor } : {}) };
       if (!update) {
         // Some registry entries speak ACP but can't hold a conversation (e.g.
         // marketplaces or tool servers). Find out before calling it installed.
@@ -721,7 +886,7 @@ export class AgentManager {
       await fs.rm(dest, { recursive: true, force: true });
       await fs.rename(tmp, dest);
       this.installed.set(agent.id, info);
-      console.log(`[agents] installed ${agent.id} ${agent.version}`);
+      console.log(`[agents] installed ${agent.id} ${version}`);
     } catch (e) {
       await fs.rm(tmp, { recursive: true, force: true }).catch(() => {});
       await fs.rmdir(path.dirname(dest)).catch(() => {}); // only if nothing else is installed there
@@ -782,11 +947,12 @@ export class AgentManager {
     return { ...spec, cmd: rel(spec.cmd), args: spec.args.map(rel) };
   }
 
-  private async installNpm(npx: NpxDist, tmp: string): Promise<LaunchSpec> {
+  /** `optional: false` leaves out optional dependencies (an adapter's bundled CLI). */
+  private async installNpm(npx: NpxDist, tmp: string, { optional = true } = {}): Promise<LaunchSpec> {
     await Bun.write(path.join(tmp, "package.json"), JSON.stringify({ private: true }));
     // Lifecycle scripts don't run (Bun's default for untrusted packages);
     // every npm agent we offer was tested to work without them.
-    await run([process.execPath, "add", "--no-summary", npx.package], {
+    await run([process.execPath, "add", "--no-summary", ...(optional ? [] : ["--omit=optional"]), npx.package], {
       cwd: tmp,
       env: { ...BUN_ENV, BUN_INSTALL_CACHE_DIR: BUN_CACHE },
       onOutput: (line) => this.progress({ detail: line.slice(0, 200) }, true),
@@ -801,6 +967,9 @@ export class AgentManager {
     const card = (a: RegistryAgent) => {
       const how = howToInstall(a);
       const inst = this.installed.get(a.id);
+      const local = this.local.get(a.id);
+      // How it's installed: Eyepatch's managed copy, or the user's own (maybe through our adapter).
+      const mode = local || inst?.adapterFor ? "existing" : inst ? "managed" : null;
       return {
         id: a.id,
         name: a.name,
@@ -808,9 +977,11 @@ export class AgentManager {
         icon: a.icon ?? null,
         website: a.website ?? a.repository ?? null,
         version: a.version,
-        installedVersion: inst?.version ?? null,
+        installedVersion: local ? "existing" : inst ? registryVersion(inst.version) : null,
+        mode,
+        command: local ? [local.cmd, ...local.args].map(quoteArg).join(" ") : (inst?.adapterFor ?? null),
         kind: "binary" in how ? "download" : "npx" in how ? "npm" : null,
-        unavailable: (NOT_OFFERED[a.id] ?? ("reason" in how ? how.reason : null)) as string | null,
+        unavailable: (NO_MANAGED_COPY[a.id] ?? ("reason" in how ? how.reason : null)) as string | null,
       };
     };
     const byFeatured = (a: RegistryAgent) => {
@@ -818,38 +989,27 @@ export class AgentManager {
       return i < 0 ? FEATURED.length : i;
     };
     const list = [...this.registry]
+      .filter((a) => !HIDDEN[a.id] || this.isInstalled(a.id))
       .sort((a, b) => byFeatured(a) - byFeatured(b) || a.name.localeCompare(b.name))
       .map((a) => ({ ...card(a), featured: FEATURED.includes(a.id) }));
     // Keep an installed agent pickable even if it left the registry.
-    for (const [id, info] of this.installed) {
-      if (!list.some((a) => a.id === id)) {
-        list.push({ id, name: id, description: null, icon: null, website: null, version: info.version, installedVersion: info.version, kind: null, unavailable: null, featured: false });
-      }
-    }
-    // Agents the user installed: run as they are, with no version of ours.
-    for (const a of this.local.values()) {
-      const reg = a.registryId ? this.registry.find((r) => r.id === a.registryId) : undefined;
+    for (const id of this.installedIds()) {
+      if (id === CUSTOM || list.some((a) => a.id === id)) continue;
+      const inst = this.installed.get(id);
+      const local = this.local.get(id);
       list.push({
-        id: a.id,
-        name: a.name,
-        description: reg?.description ?? null,
-        icon: reg?.icon ?? null,
-        website: reg?.website ?? reg?.repository ?? null,
-        version: "local",
-        installedVersion: "local",
-        kind: "local",
-        unavailable: null,
-        featured: false,
-        command: [a.cmd, ...a.args].map(quoteArg).join(" "),
-      } as (typeof list)[number]);
+        id, name: id, description: null, icon: null, website: null, version: inst?.version ?? "existing",
+        installedVersion: inst ? registryVersion(inst.version) : "existing",
+        mode: local || inst?.adapterFor ? "existing" : "managed",
+        command: local ? [local.cmd, ...local.args].map(quoteArg).join(" ") : (inst?.adapterFor ?? null),
+        kind: null, unavailable: null, featured: false,
+      });
     }
-    const icons = new Map(this.registry.map((r) => [r.id, r.icon ?? null]));
     return {
       defaultAgent: this.defaultId,
       custom: this.custom,
       agentsDir: AGENTS_DIR.startsWith(os.homedir() + path.sep) ? "~" + AGENTS_DIR.slice(os.homedir().length) : AGENTS_DIR,
       list,
-      found: this.found.map((f) => ({ ...f, icon: icons.get(f.registryId) ?? null })),
       adding: this.adding,
       installing: this.installing,
       installError: this.installError,

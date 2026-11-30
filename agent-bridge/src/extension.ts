@@ -17,8 +17,9 @@ export type FromExtension =
   | { type: "agent_select"; tabId: number; id: string }
   | { type: "agent_install"; id: string }
   | { type: "agent_remove"; id: string }
-  | { type: "agent_add_local"; command: string; registryId?: string }
-  | { type: "agent_add_local_clear" }
+  | { type: "agent_use_existing"; id: string; command?: string }
+  | { type: "agent_use_existing_clear" }
+  | { type: "agent_inspect"; id: string }
   | { type: "options_open" }
   | { type: "options_close" }
   | { type: "agents_refresh" }

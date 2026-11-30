@@ -231,11 +231,14 @@ export class Chats {
       case "agent_remove":
         void this.remove(msg.id);
         break;
-      case "agent_add_local":
-        void this.addLocal(msg.command, msg.registryId);
+      case "agent_use_existing":
+        void this.useExisting(msg.id, msg.command);
         break;
-      case "agent_add_local_clear":
+      case "agent_use_existing_clear":
         this.catalog.clearAdding();
+        break;
+      case "agent_inspect":
+        void this.catalog.inspect(msg.id).then((details) => details && this.extension.send({ type: "options_event", event: { type: "agent_details", details } }));
         break;
       case "options_open":
         this.optionsOpen = true;
@@ -273,10 +276,9 @@ export class Chats {
     if (this.optionsOpen) this.process(id);
   }
 
-  /** Start using an agent the user installed themselves. */
-  private async addLocal(command: string, registryId?: string) {
-    const id = await this.catalog.addLocal(command, registryId);
-    if (!id) return;
+  /** Use an agent's existing installation instead of Eyepatch's managed copy. */
+  private async useExisting(id: string, command?: string) {
+    if (!(await this.catalog.useExisting(id, command))) return;
     this.adoptDefault();
     if (this.optionsOpen) this.process(id);
   }

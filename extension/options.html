@@ -38,10 +38,11 @@
 
     <dialog id="add-dialog" class="dialog" aria-labelledby="add-h">
       <div class="dialog-head">
+        <button id="add-back" type="button" class="icon-btn" aria-label="Back to all agents" hidden><svg data-icon="arrow-left"></svg></button>
         <h2 id="add-h">Add an agent</h2>
         <button id="add-close" type="button" class="icon-btn" aria-label="Close"><svg data-icon="x"></svg></button>
       </div>
-      <div class="dialog-search"><label class="search"><svg data-icon="search" data-size="16"></svg><input id="add-filter" type="search" placeholder="Search agents" aria-label="Search agents" /></label></div>
+      <div id="add-search" class="dialog-search"><label class="search"><svg data-icon="search" data-size="16"></svg><input id="add-filter" type="search" placeholder="Search agents" aria-label="Search agents" /></label></div>
       <div id="add-list" class="add-list" role="list"></div>
     </dialog>
     <dialog id="install-dialog" class="dialog" aria-labelledby="install-h">

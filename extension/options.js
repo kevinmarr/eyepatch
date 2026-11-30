@@ -50,6 +50,10 @@ function connectPort() {
   port.onMessage.addListener((msg) => {
     if (msg.type === "state") render(msg.state);
     else if (msg.type === "mod_imported") imported(msg);
+    else if (msg.type === "agent_details") {
+      agentDetails.set(msg.details.id, msg.details);
+      renderAddDialog();
+    }
     else if (msg.type === "mod_update_failed") {
       updatingMod = null;
       showModsStatus([`Couldn’t update ${msg.id}: ${msg.error}`]);
@@ -223,9 +227,10 @@ function agentRow(a, auth, agents) {
   if (confirming === `agent:${a.id}`) {
     const others = installedAgents(state).filter((x) => x.id !== a.id);
     let consequence = others.length ? `Tabs using ${esc(a.name)} switch to ${esc(others[0].name)}.` : `Tabs using ${esc(a.name)} can’t chat until you install another agent.`;
-    // An agent the user installed stays on their computer; Eyepatch just stops using it.
-    const verb = a.command ? "Remove" : "Uninstall";
-    if (a.command) consequence += " It stays installed on your computer.";
+    // An existing installation stays on the computer; Eyepatch just stops using it.
+    const existing = a.mode === "existing";
+    const verb = existing ? "Remove" : "Uninstall";
+    if (existing) consequence += " It stays installed on your computer.";
     return `<div class="confirm"><div class="main"><span class="name">${verb} ${esc(a.name)}?</span><span class="sub">${consequence}</span></div>
       <div class="actions"><button type="button" class="btn quiet" data-do="confirm-cancel">Cancel</button><button type="button" class="btn danger" data-do="uninstall">${verb}</button></div></div>`;
   }
@@ -247,7 +252,7 @@ function agentRow(a, auth, agents) {
   else if (unauthenticated) sub = `<span class="sub danger">Not authenticated</span>`;
   else if (updating) sub = `<span class="sub">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}Updating…</span>`;
   else if (account) sub = `<span class="sub">${esc(account)}</span>`;
-  else if (a.command) sub = `<span class="sub mono" title="${esc(a.command)}">${esc(a.command)}</span>`;
+  else if (a.mode === "existing" && a.command) sub = `<span class="sub mono" title="${esc(a.command)}">${esc(a.command)}</span>`;
 
   let actions = "";
   if (inFlow) {
@@ -259,7 +264,7 @@ function agentRow(a, auth, agents) {
     else if (unauthenticated && auth.methods.length) actions += `<button type="button" class="btn primary" data-do="auth">Authenticate</button>`;
     const items = [];
     if (auth?.methods.length && !unauthenticated) items.push(`<button type="button" class="menu-item" role="menuitem" data-do="auth">Reauthenticate</button>`);
-    if (!a.custom) items.push(`<button type="button" class="menu-item danger" role="menuitem" data-do="ask-uninstall" ${agents.installing?.id === a.id ? "disabled" : ""}>${a.command ? "Remove" : "Uninstall"}</button>`);
+    if (!a.custom) items.push(`<button type="button" class="menu-item danger" role="menuitem" data-do="ask-uninstall" ${agents.installing?.id === a.id ? "disabled" : ""}>${a.mode === "existing" ? "Remove" : "Uninstall"}</button>`);
     if (items.length) {
       actions +=
         `<div class="menu-anchor"><button type="button" class="icon-btn lg" data-do="menu" aria-label="More actions for ${esc(a.name)}" aria-haspopup="menu" aria-expanded="${menuFor === a.id}">${icon("ellipsis-vertical")}</button>` +
@@ -390,16 +395,17 @@ function renderAddStatus(s) {
         `<div class="actions"><button type="button" class="btn primary" data-install="${esc(a.id)}">Try again</button></div></div>`,
     );
   }
+  // Using an existing installation: checking it (an adapter shows as an install above).
   const adding = agents?.adding;
-  if (s.connected && adding) {
-    const name = adding.command.trim().split(/\s+/)[0]?.split(/[\\/]/).pop() || "agent";
+  if (s.connected && adding && !(adding.busy && ins?.id === adding.id)) {
+    const a = agents.list.find((x) => x.id === adding.id) ?? { name: adding.name };
     parts.push(
       adding.busy
-        ? `<div class="row agent">${tile({ name })}<div class="main"><span class="name">${esc(name)}</span><span class="sub">Checking ${esc(name)}…</span></div></div>` +
+        ? `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(adding.name)}</span><span class="sub">Checking your ${esc(adding.name)}…</span></div></div>` +
             `<div class="install-status"><div class="progress"><span style="width: 100%"></span></div></div>`
-        : `<div class="row agent">${tile({ name })}<div class="main"><span class="name">${esc(name)}</span><span class="sub danger">Couldn’t add: ${esc(adding.error)}</span></div>` +
-            `<div class="actions"><button type="button" class="btn primary" data-do="local-retry">Try again</button>` +
-            `<button type="button" class="icon-btn lg" data-do="local-dismiss" aria-label="Dismiss" title="Dismiss">${icon("x")}</button></div></div>`,
+        : `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(adding.name)}</span><span class="sub danger">Couldn’t use your ${esc(adding.name)}: ${esc(adding.error)}</span></div>` +
+            `<div class="actions"><button type="button" class="btn primary" data-do="existing-retry">Try again</button>` +
+            `<button type="button" class="icon-btn lg" data-do="existing-dismiss" aria-label="Dismiss" title="Dismiss">${icon("x")}</button></div></div>`,
     );
   }
   if (s.connected && agents?.registryError) {
@@ -412,90 +418,139 @@ $("add-status").addEventListener("click", (e) => {
   const id = e.target.closest("[data-install]")?.dataset.install;
   if (id) post({ type: "agent_install", id });
   if (e.target.closest("[data-do=refresh]")) post({ type: "agents_refresh" });
-  if (e.target.closest("[data-do=local-dismiss]")) post({ type: "agent_add_local_clear" });
-  if (e.target.closest("[data-do=local-retry]")) {
-    const command = state.agents.adding?.command ?? "";
-    post({ type: "agent_add_local_clear" });
-    openAddDialog(command);
+  if (e.target.closest("[data-do=existing-dismiss]")) post({ type: "agent_use_existing_clear" });
+  if (e.target.closest("[data-do=existing-retry]")) {
+    const { id, command } = state.agents.adding ?? {};
+    post({ type: "agent_use_existing_clear" });
+    // Back to the agent, with its command open to fix.
+    openAddDialog({ id, command: command ?? agentDetails.get(id)?.existing.command ?? "" });
   }
 });
 
 // ---------- add an agent ----------
 
+// The list of agents, then one agent's two ways in: Eyepatch's managed copy,
+// or an existing installation (which Agent Bridge looks for when it opens).
+
 $("add-btn").addEventListener("click", () => openAddDialog());
 $("add-close").addEventListener("click", () => $("add-dialog").close());
+$("add-back").addEventListener("click", () => showAgent(null));
 $("add-filter").addEventListener("input", renderAddDialog);
 $("add-dialog").addEventListener("click", (e) => e.target === $("add-dialog") && $("add-dialog").close());
 
-let commandOpen = false; // the "Use a command" form is showing
+const agentDetails = new Map(); // agent id -> what Agent Bridge found for it (see inspect in agents.ts)
+let shownAgent = null; // the agent open in the dialog, or null for the list
+let commandOpen = false; // its "Change command" field is showing
+let commandDraft = "";
 
-function openAddDialog(command = "") {
+/** `id`: open straight to that agent, with `command` in its command field (to fix after a failure). */
+function openAddDialog({ id = null, command = null } = {}) {
   $("add-filter").value = "";
-  commandOpen = Boolean(command);
   $("add-dialog").showModal();
-  renderAddDialog();
-  if (command) {
-    $("local-command").value = command;
-    $("local-command").focus();
-  } else $("add-filter").focus();
+  showAgent(id, command);
+  if (!id) $("add-filter").focus();
 }
+
+function showAgent(id, command = null) {
+  shownAgent = id;
+  commandOpen = command != null;
+  commandDraft = command ?? "";
+  if (id) post({ type: "agent_inspect", id }); // fresh each time: it may have been installed meanwhile
+  renderAddDialog();
+  if (commandOpen) $("existing-command")?.focus();
+  else if (id) $("add-list").querySelector(".option:not([disabled])")?.focus();
+}
+
+const fmtBytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
 
 function renderAddDialog() {
   if (!$("add-dialog").open || !state?.agents) return;
-  const q = $("add-filter").value.trim().toLowerCase();
-  // Agents that can't be installed on this computer aren't worth listing.
-  const list = state.agents.list
-    .filter((a) => !a.unavailable && (!q || a.name.toLowerCase().includes(q)))
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
-  // Agents installed by hand that Agent Bridge found: run as they are.
-  const found = (state.agents.found ?? []).filter((f) => !q || f.name.toLowerCase().includes(q));
-  const managed = list.filter((a) => a.kind !== "local");
-  const options = managed
-    .map((a) =>
-      a.installedVersion
-        ? `<button type="button" class="option" role="listitem" disabled>${tile(a)}<span class="main"><span class="name">${esc(a.name)}</span></span><span class="installed">${icon("check", { size: 14 })}Installed</span></button>`
-        : `<button type="button" class="option" role="listitem" data-add="${esc(a.id)}">${tile(a)}<span class="main"><span class="name">${esc(a.name)}</span></span></button>`,
-    )
-    .join("");
-  const foundHtml = found.length
-    ? `<p class="menu-label">On this computer</p>` +
-      found
-        .map(
-          (f) =>
-            `<button type="button" class="option" role="listitem" data-local="${esc(f.command)}" data-registry="${esc(f.registryId)}">${tile(f)}<span class="main"><span class="name">${esc(f.name)}</span><span class="sub mono">${esc(f.command)}</span></span></button>`,
-        )
-        .join("") +
-      (options ? `<p class="menu-label">Install</p>` : "")
-    : "";
-  const command = commandOpen
-    ? `<form id="local-form" class="local-form"><input id="local-command" class="field mono" name="command" autocomplete="off" spellcheck="false" placeholder="gemini --acp" aria-label="Command that starts the agent" />` +
-      `<button type="submit" class="send" aria-label="Add">${icon("arrow-up", { stroke: 2.25 })}</button></form>`
-    : `<button type="button" class="option" role="listitem" data-do="command"><span class="tile">${icon("square-terminal", { size: 16 })}</span><span class="main"><span class="name">Use a command</span></span></button>`;
-  const html = foundHtml + (options || (found.length ? "" : `<p class="muted" style="padding: 8px 14px">No agents match.</p>`)) + command;
+  const a = shownAgent && state.agents.list.find((x) => x.id === shownAgent);
+  if (shownAgent && !a) shownAgent = null;
+  $("add-back").hidden = !a;
+  $("add-h").textContent = a ? a.name : "Add an agent";
+  $("add-search").hidden = Boolean(a);
+  const html = a ? agentWays(a, agentDetails.get(a.id)) : agentList();
   // Rebuild only on change, so a command being typed keeps its focus.
-  if ($("add-list").dataset.html !== html) $("add-list").innerHTML = $("add-list").dataset.html = html;
+  if ($("add-list").dataset.html !== html) {
+    const draft = $("existing-command")?.value;
+    $("add-list").innerHTML = $("add-list").dataset.html = html;
+    if (draft != null && $("existing-command")) $("existing-command").value = draft;
+  }
 }
+
+function agentList() {
+  const q = $("add-filter").value.trim().toLowerCase();
+  const list = state.agents.list
+    .filter((a) => !q || a.name.toLowerCase().includes(q))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+  return (
+    list
+      .map(
+        (a) =>
+          `<button type="button" class="option" role="listitem" data-agent-id="${esc(a.id)}">${tile(a)}<span class="main"><span class="name">${esc(a.name)}</span></span>` +
+          (a.installedVersion ? `<span class="installed">${icon("check", { size: 14 })}Installed</span>` : "") +
+          `${icon("chevron-right", { size: 15 })}</button>`,
+      )
+      .join("") || `<p class="muted" style="padding: 8px 14px">No agents match.</p>`
+  );
+}
+
+/** One agent: "Eyepatch managed" and "Existing installation", either of which may be unavailable. */
+function agentWays(a, d) {
+  const name = esc(a.name);
+  const current = (mode) => (a.mode === mode ? `<span class="installed">${icon("check", { size: 14 })}In use</span>` : "");
+  const busy = Boolean(state.agents.installing && !state.agents.installing.update) || Boolean(state.agents.adding?.busy);
+
+  const size = d?.managed.size ? ` Uses approximately ${fmtBytes(d.managed.size)} of disk space.` : "";
+  const managed =
+    `<button type="button" class="option way" role="listitem" data-way="managed"${a.unavailable || busy ? " disabled" : ""}>` +
+    `<span class="main"><span class="name">Eyepatch managed</span>` +
+    `<span class="sub">Eyepatch downloads and auto-updates its own installation of ${name}.${size}</span>` +
+    (a.unavailable ? `<span class="sub reason">${esc(a.unavailable)}</span>` : "") +
+    `</span>${current("managed")}</button>`;
+
+  let found;
+  if (!d) found = `<span class="sub reason">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}Looking on this computer…</span>`;
+  else if (d.existing.found) found = `<span class="sub mono">${esc(d.existing.adapter ? d.existing.found : d.existing.command)}</span>`;
+  else found = `<span class="sub reason">Not found on this computer (looked for ${esc(d.existing.looksFor.join(", "))})</span>`;
+  const existing =
+    `<button type="button" class="option way" role="listitem" data-way="existing"${!d?.existing.found || busy ? " disabled" : ""}>` +
+    `<span class="main"><span class="name">Existing installation</span>` +
+    `<span class="sub">Point Eyepatch at an existing installation of ${name}. Uses less disk space.</span>${found}</span>` +
+    `${current("existing")}</button>`;
+
+  // When the guess is wrong: the command to start it in ACP mode, and where its docs say what that is.
+  const docs = d?.existing.docs ? `<a href="${esc(d.existing.docs)}" target="_blank" rel="noreferrer">How to set up ${name} for ACP</a>` : "";
+  const links = d
+    ? `<div class="way-links">${commandOpen ? "" : `<button type="button" class="link" data-do="change-command">Change command</button>`}${docs}</div>`
+    : "";
+  const form = commandOpen
+    ? `<form id="existing-form" class="local-form"><input id="existing-command" class="field mono" name="command" autocomplete="off" spellcheck="false" value="${esc(commandDraft || d?.existing.command || "")}" aria-label="Command that starts ${name} in ACP mode" />` +
+      `<button type="submit" class="btn primary"${busy ? " disabled" : ""}>Use</button></form>`
+    : "";
+  return (a.description ? `<p class="muted way-desc">${esc(a.description)}</p>` : "") + `<div class="ways" role="list">${managed}${existing}</div>` + form + links;
+}
+
 $("add-list").addEventListener("click", (e) => {
-  if (e.target.closest("[data-do=command]")) {
+  const open = e.target.closest("[data-agent-id]")?.dataset.agentId;
+  if (open) return showAgent(open);
+  if (e.target.closest("[data-do=change-command]")) {
     commandOpen = true;
+    commandDraft = agentDetails.get(shownAgent)?.existing.command ?? "";
     renderAddDialog();
-    return $("local-command").focus();
+    return $("existing-command").focus();
   }
-  const local = e.target.closest("[data-local]");
-  if (local) {
-    post({ type: "agent_add_local", command: local.dataset.local, registryId: local.dataset.registry });
-    return $("add-dialog").close();
-  }
-  const id = e.target.closest("[data-add]")?.dataset.add;
-  if (!id) return;
-  post({ type: "agent_install", id });
+  const way = e.target.closest("[data-way]:not([disabled])")?.dataset.way;
+  if (!way) return;
+  post(way === "managed" ? { type: "agent_install", id: shownAgent } : { type: "agent_use_existing", id: shownAgent });
   $("add-dialog").close();
 });
 $("add-list").addEventListener("submit", (e) => {
   e.preventDefault();
-  const command = $("local-command").value.trim();
+  const command = $("existing-command").value.trim();
   if (!command) return;
-  post({ type: "agent_add_local", command });
+  post({ type: "agent_use_existing", id: shownAgent, command });
   $("add-dialog").close();
 });
 
