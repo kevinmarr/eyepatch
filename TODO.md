@@ -52,46 +52,46 @@ the side panel, or not at all:
 
 Settings → Add an agent lists every registry agent; opening one offers
 "Eyepatch managed" or "Existing installation" (`inspect` / `useExisting` in
-`agent-bridge/src/agents.ts`). Before merging, finish what couldn't be done
-from a sandbox that blocked agentclientprotocol.com and its registry CDN:
+`agent-bridge/src/agents.ts`).
 
-- **Check the guessed commands against the live registry.** For each agent
-  in `registry.json` (https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json),
-  find the command a hand install puts on the PATH and the arguments that
-  start it in ACP mode, from the agent's own docs. Today
-  `localCommandNames` guesses: `KNOWN_COMMANDS` (written from memory:
-  gemini, copilot, opencode, pi-acp), then the npm package's unscoped name,
-  then the archive's command; and it reuses the registry's args, which may
-  not match a hand-installed version (Gemini's flag has been renamed
-  before). Fix `KNOWN_COMMANDS`, add per-agent ACP args where they differ,
-  and say in a comment where each came from. Also review `HIDDEN` and
-  `NO_MANAGED_COPY` against the current registry.
-- **ACP documentation link.** The "How to set up <agent> for ACP" link goes
-  to the agent's `website`/`repository` from the registry. Look for a page on
-  https://agentclientprotocol.com that tells users how to start an agent in
-  ACP mode (or a per-agent page) and link that instead, or as well, if it
-  exists. Check where each featured agent's `website`/`repository` lands.
-- **Other agents with an adapter.** Claude's existing installation is our
-  copy of `@agentclientprotocol/claude-agent-acp` (npm, without its bundled
-  Claude Code, ~50 MB vs ~450 MB) run with `CLAUDE_CODE_EXECUTABLE` set to
-  the user's `claude` (`ADAPTERS` in agents.ts). Check whether other agents
-  (e.g. Codex's `codex-acp`) are adapters that can use the user's CLI the
-  same way. Also: the adapter installs npm's latest, not the registry's
-  version; and confirm that it really uses the user's existing `claude`
-  login.
-- **Sizes.** "Uses approximately…" is npm's unpacked sizes summed over the
-  dependency tree (close: 52 MB estimated vs 50 MB for Claude's adapter) or,
-  for downloaded agents, the archive's compressed size, which understates
-  what it unpacks to. Calibrate the archive case against real installs.
+Done (checked against the live registry and each agent's docs, Nov 2026):
+commands, ACP args and setup links for a hand-installed copy are in
+`HAND_INSTALLED`, with sources in comments; `HIDDEN` drops the retired
+`github-copilot` entry and hides `opencode-v2` (a duplicate of OpenCode).
+agentclientprotocol.com has no "start an agent in ACP mode" page, so the
+link goes to each agent's own ACP page where there is one. Codex
+(`CODEX_PATH`), Amp (`AMP_CLI_PATH`) and pi (`PI_ACP_PI_COMMAND`) became
+adapters like Claude's, and adapters install the registry's version.
+Downloaded agents' sizes are now read from the archive (zip central
+directory, gzip trailer), within 4% of real installs. Gemini and OpenCode
+installed by hand passed the ACP check as existing installations.
+
+Still to do:
+
+- **Try the new adapters.** Codex, Amp and pi through their adapters, with
+  the user's own CLI, were never run (only Claude's was). Check that each
+  holds a conversation on Bun. Codex's adapter warns that a `codex` version
+  other than the one it depends on may not work. pi-acp checks `pi
+  --version` from the PATH whatever `PI_ACP_PI_COMMAND` says, so adapters
+  get the login shell's PATH. Also confirm that Claude's adapter really uses
+  the user's existing `claude` login.
+- **Registry entries that disagree with their docs:** siGit's registry
+  entry passes no args, but its docs say ACP needs `--acp`, so the managed
+  copy may open the terminal UI (the existing installation passes `--acp`).
+  Factory's docs say `droid exec --output-format acp`; the registry uses
+  `acp-daemon` (kept). Gemini before v0.33 only takes `--experimental-acp`.
 - **Test with real agents**, on macOS with Chrome starting Agent Bridge
   (the login-shell PATH lookup should find Homebrew and npm installs), the
-  agents Eyepatch can't run (pi ACP, Nova, Qoder, MiniMax Code) through
-  your own Node, and Windows (`.cmd` shims, `Bun.which`).
+  agents Eyepatch can't run (Nova, Qoder, MiniMax Code) through your own
+  Node, and Windows (`.cmd` shims, `Bun.which`).
 - **Exposure through `CLAUDE_CODE_EXECUTABLE`.** The adapter then passes MCP
   servers on the `claude` command line, so a conversation's browser-tools
   token (`EYEPATCH_TOOLS_TOKEN`, see `tools.ts`) shows in `ps`. The socket it
   opens is owner-only (0600) on macOS and Linux; check the named pipe's ACL
-  on Windows.
+  on Windows. Check whether Codex's and Amp's adapters do the same.
+- **GM notifications:** `bun run test:gm` fails "notification: remove calls
+  ondone" (Eyepatch doesn't call `ondone` when a script removes its
+  notification; Violentmonkey does).
 
 ## 4. Mods
 

@@ -29,7 +29,8 @@ import { HOME, MODS_DIR } from "./config.ts";
  * EYEPATCH_AGENT="cmd args..." overrides all of this with a custom command.
  */
 
-const REGISTRY_URL = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
+// EYEPATCH_REGISTRY_URL: for tests, which use their own registry.json.
+const REGISTRY_URL = process.env.EYEPATCH_REGISTRY_URL || "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
 const AGENTS_DIR = path.join(HOME, "agents");
 const REGISTRY_CACHE = path.join(HOME, "registry.json");
 const SETTINGS_FILE = path.join(HOME, "settings.json");
@@ -39,13 +40,14 @@ const BUN_CACHE = path.join(HOME, "cache", "bun");
 
 /**
  * Registry entries we don't list at all (reviewed against the registry,
- * Nov 2026): they aren't agents you can chat with, or are retired or broken.
+ * Nov 2026): they aren't agents you can chat with, or are retired or
+ * duplicates.
  */
 const HIDDEN: Record<string, string> = {
   "agoragentic-acp": "It's an agent marketplace, not a coding agent",
   harn: "It's a language for writing agent pipelines, not a coding agent",
   kimi: "Archived by Moonshot AI in favor of Kimi Code",
-  "github-copilot": "Use the other GitHub Copilot entry (this package is broken)",
+  "opencode-v2": "Same as OpenCode, kept in the registry for older installs",
 };
 
 /**
@@ -61,13 +63,26 @@ const NO_MANAGED_COPY: Record<string, string> = {
 };
 
 /**
- * Agents whose ACP support is an adapter around a CLI the user may already
- * have. Their "existing installation" is our copy of the adapter (from npm,
- * without the CLI it would otherwise bundle), pointed at the user's CLI.
+ * Agents whose ACP support is an adapter that runs a CLI the user may
+ * already have. Their "existing installation" is our copy of the adapter
+ * (from npm, without the CLI it would otherwise bundle), told where the
+ * user's CLI is with `env`. `sameVersions`: the npm package's versions are
+ * the registry's, so we install the registry's (otherwise we do when the
+ * registry lists that npm package, or npm's latest).
  */
-const ADAPTERS: Record<string, { cli: string; package: string; bin: string; env: string }> = {
-  // CLAUDE_CODE_EXECUTABLE: see https://github.com/agentclientprotocol/claude-agent-acp
+const ADAPTERS: Record<string, { cli: string; package: string; bin: string; env: string; sameVersions?: boolean }> = {
+  // https://github.com/agentclientprotocol/claude-agent-acp (src/claude-cli.ts). Skips its bundled claude, ~450 MB.
   "claude-acp": { cli: "claude", package: "@agentclientprotocol/claude-agent-acp", bin: "claude-agent-acp", env: "CLAUDE_CODE_EXECUTABLE" },
+  // https://github.com/agentclientprotocol/codex-acp (src/index.ts): it runs `codex app-server`. Skips the
+  // codex binary from @openai/codex's optional dependencies, ~400 MB. Its README warns that other codex
+  // versions than the one it depends on may not work.
+  "codex-acp": { cli: "codex", package: "@agentclientprotocol/codex-acp", bin: "codex-acp", env: "CODEX_PATH" },
+  // https://github.com/tao12345666333/amp-acp (README): AMP_CLI_PATH. The npm package still brings
+  // @ampcode/cli (~15 MB in all, vs ~90 MB for the registry's download).
+  "amp-acp": { cli: "amp", package: "amp-acp", bin: "amp-acp", env: "AMP_CLI_PATH", sameVersions: true },
+  // https://github.com/svkozak/pi-acp: runs `pi --mode rpc`. PI_ACP_PI_COMMAND is read in dist/index.js
+  // (0.0.35) but not in the README; its version check runs `pi` from the PATH regardless.
+  "pi-acp": { cli: "pi", package: "pi-acp", bin: "pi-acp", env: "PI_ACP_PI_COMMAND" },
 };
 
 /** Shown first in the picker; the rest are under "More agents". */
@@ -77,15 +92,56 @@ const FEATURED = ["claude-acp", "codex-acp", "gemini", "github-copilot-cli", "cu
 export const CUSTOM = "custom";
 
 /**
- * Commands a registry agent goes by when installed by hand, when it isn't
- * its npm package's name or its archive's command (see localCommandNames).
- * Guessed, not checked against each agent's docs yet (see TODO.md).
+ * A registry agent installed by hand, from each agent's own docs (checked
+ * Nov 2026; agents with adapters are in ADAPTERS instead).
+ * - `commands`: what its usual install puts on the PATH, most likely first,
+ *   when that isn't its npm package's or archive's command (see
+ *   localCommandNames).
+ * - `args`: what starts it in ACP mode, when that isn't the registry's.
+ * - `docs`: the page saying how to start it in ACP mode (or set it up in an
+ *   editor over ACP), when the registry's website/repository isn't it.
+ *   agentclientprotocol.com has no such page of its own; its Agents page
+ *   (get-started/agents) links some of these.
  */
-const KNOWN_COMMANDS: Record<string, string[]> = {
-  gemini: ["gemini"],
-  "github-copilot-cli": ["copilot"],
-  opencode: ["opencode"],
-  "pi-acp": ["pi-acp"],
+const HAND_INSTALLED: Record<string, { commands?: string[]; args?: string[]; docs?: string }> = {
+  // The CLI's own ACP mode (`agy acp`); the registry runs a separate agy_acp_server.par.
+  "antigravity-acp": { commands: ["agy"], args: ["acp"], docs: "https://antigravity.google/docs/ide/extensions/acp" },
+  auggie: { docs: "https://docs.augmentcode.com/cli/acp" },
+  bob: { docs: "https://bob.ibm.com/docs/shell/features/acp" },
+  cline: { docs: "https://docs.cline.bot/usage/acp" },
+  "codebuddy-code": { commands: ["codebuddy", "cbc"], docs: "https://www.codebuddy.cn/docs/cli/acp" },
+  "cortex-code": { docs: "https://docs.snowflake.com/en/user-guide/cortex-code/cortex-code-acp" },
+  "crow-cli": { docs: "https://crow-ai.dev/docs/clients/" },
+  // cursor.com/install links both; `agent` first would also find Autohand's `agent` (its installers add one).
+  cursor: { commands: ["cursor-agent", "agent"] },
+  deepagents: { docs: "https://docs.langchain.com/oss/javascript/deepagents/acp" },
+  devin: { docs: "https://docs.devin.ai/cli/acp/zed" },
+  dimcode: { commands: ["dim"], docs: "https://dimagent.cn/docs/acp" },
+  dirac: { commands: ["dirac"], docs: "https://github.com/dirac-run/dirac/blob/master/cli/README.md" },
+  // Factory's docs say `--output-format acp`; the registry has used acp-daemon since droid 0.197, so a current droid takes it.
+  "factory-droid": { docs: "https://docs.factory.com/ide-integrations" },
+  "fast-agent": { docs: "https://fast-agent.ai/acp/" },
+  // `--acp` since v0.33; older versions only take --experimental-acp (Change command).
+  gemini: { commands: ["gemini"], docs: "https://geminicli.com/docs/cli/acp-mode/" },
+  "github-copilot-cli": { commands: ["copilot"], docs: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server" },
+  "grok-build": { commands: ["grok"], docs: "https://docs.x.ai/build/cli/headless-scripting" },
+  junie: { docs: "https://junie.jetbrains.com/docs/junie-cli-acp.html" },
+  // npm's @kilocode/cli would otherwise be guessed as `cli`.
+  kilo: { commands: ["kilo"], docs: "https://kilo.ai/docs/code-with-ai/platforms/cli" },
+  kimchi: { docs: "https://docs.kimchi.dev/docs/coding-acp" },
+  "kimi-code": { commands: ["kimi"], docs: "https://moonshotai.github.io/kimi-code/en/guides/ides.html" },
+  // The registry runs @minimax-ai/code-acp, a launcher that finds or installs mcode (it has no setting for where).
+  "minimax-code": { commands: ["mcode"], docs: "https://code.minimax.io/docs/cli/integrations" },
+  "mistral-vibe": { docs: "https://docs.mistral.ai/vibe/code/use-vibe-in-other-ides" },
+  "muse-code": { commands: ["muse"], docs: "https://dev.meta.ai/docs/muse-code" },
+  opencode: { docs: "https://opencode.ai/docs/cli/acp/" },
+  poolside: { commands: ["pool"], docs: "https://github.com/poolsideai/pool#run-as-an-acp-server-pool-acp" },
+  qoder: { commands: ["qoder", "qodercli"], docs: "https://docs.qoder.com/cli/acp" },
+  // The registry also passes --experimental-skills, which is now ignored.
+  "qwen-code": { commands: ["qwen"], args: ["--acp"], docs: "https://qwenlm.github.io/qwen-code-docs/en/users/integration-zed/" },
+  // docs/acp.md: ACP clients must pass --acp (the registry passes nothing).
+  sigit: { args: ["--acp"], docs: "https://github.com/getsigit/sigit/blob/main/docs/acp.md" },
+  stakpak: { docs: "https://stakpak.gitbook.io/docs/how-it-works/agent-client-protocol-acp" },
 };
 
 /** A registry agent's existing installation: the user's own command. */
@@ -103,7 +159,7 @@ type RegistryAgent = {
   icon?: string;
   website?: string;
   repository?: string;
-  distribution: { binary?: Record<string, BinaryTarget>; npx?: NpxDist; uvx?: unknown };
+  distribution: { binary?: Record<string, BinaryTarget>; npx?: NpxDist; uvx?: { package: string; args?: string[] } };
 };
 
 /**
@@ -114,6 +170,16 @@ type RegistryAgent = {
 type InstallInfo = { id: string; version: string; launch: LaunchSpec; adapterFor?: string; installedAt?: number };
 
 const ADAPTER_SUFFIX = "+adapter";
+
+/** An npm package spec without its version. */
+const packageName = (spec: string) => spec.replace(/(.)@[^@/]*$/, "$1");
+
+/** An agent's adapter package (see ADAPTERS), at the registry's version when the registry lists that package. */
+function adapterPackage(agent: RegistryAgent): string {
+  const { package: pkg, sameVersions } = ADAPTERS[agent.id];
+  const listed = agent.distribution.npx?.package;
+  return listed && packageName(listed) === pkg ? listed : sameVersions ? `${pkg}@${agent.version}` : pkg;
+}
 const registryVersion = (v: string) => (v.endsWith(ADAPTER_SUFFIX) ? v.slice(0, -ADAPTER_SUFFIX.length) : v);
 
 /** Split a command line into words, with "double" and 'single' quotes and backslash escapes. */
@@ -151,7 +217,7 @@ async function loginShellPath(): Promise<string> {
   const own = process.env.PATH ?? "";
   if (process.platform === "win32") return own;
   const home = os.homedir();
-  const usual = ["/opt/homebrew/bin", "/usr/local/bin", `${home}/.local/bin`, `${home}/.bun/bin`, `${home}/.npm-global/bin`, `${home}/.volta/bin`];
+  const usual = ["/opt/homebrew/bin", "/usr/local/bin", `${home}/.local/bin`, `${home}/.bun/bin`, `${home}/.npm-global/bin`, `${home}/.volta/bin`, `${home}/.opencode/bin`];
   let fromShell = "";
   try {
     const marker = "__EYEPATCH_PATH__=";
@@ -225,7 +291,7 @@ function versionDir(id: string, version: string) {
 
 /** An npm package's "bin": the one named after it, or its only one. */
 async function npmBin(dir: string, pkgSpec: string): Promise<string> {
-  const name = pkgSpec.replace(/(.)@[^@/]*$/, "$1");
+  const name = packageName(pkgSpec);
   const pkgDir = path.join(dir, "node_modules", name);
   const pkg = await Bun.file(path.join(pkgDir, "package.json")).json();
   const bins: Record<string, string> = typeof pkg.bin === "string" ? { [name.split("/").pop()!]: pkg.bin } : (pkg.bin ?? {});
@@ -318,10 +384,58 @@ async function checkCanChat(spec: LaunchSpec): Promise<string | null> {
   return result;
 }
 
-/** The size of a download, from a HEAD request (compressed: the unpacked copy is bigger). */
-async function archiveSize(url: string): Promise<number | null> {
-  const res = await fetch(url, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(8000) });
-  return Number(res.headers.get("content-length")) || null;
+/**
+ * Roughly how much a downloaded agent takes once unpacked, without
+ * downloading it: a zip's central directory lists each file's size, and a
+ * gzip's last 4 bytes are its uncompressed size (for a .tar.gz, the tar's,
+ * which is about what it unpacks to), both read with Range requests. Checked
+ * against real installs of every darwin-aarch64 archive in the registry (Nov
+ * 2026): within 4%. Other archives (e.g. .tar.bz2) are guessed at
+ * UNPACKED_RATIO times the download (the median there was 2.6, the range 1.0
+ * to 4.2); a bare executable is its download.
+ */
+const UNPACKED_RATIO = 2.6;
+
+/** What a download is, from its file name: "raw" is a bare executable. */
+const archiveKindOf = (name: string) => (/\.zip$/i.test(name) ? "zip" : /\.(tar\.gz|tgz|tar\.xz|tar\.bz2|tar)$/i.test(name) ? "tar" : "raw");
+
+export async function archiveSize(url: string): Promise<number | null> {
+  // "identity": some hosts (dl.google.com) otherwise send these gzipped.
+  const opts = { redirect: "follow", headers: { "accept-encoding": "identity" }, signal: AbortSignal.timeout(8000) } as const;
+  const res = await fetch(url, { ...opts, method: "HEAD" });
+  const total = Number(res.headers.get("content-length")) || 0;
+  if (!total) return null;
+  const range = async (start: number, end: number) => {
+    const r = await fetch(url, { ...opts, headers: { ...opts.headers, range: `bytes=${start}-${end}` }, decompress: false });
+    if (r.status !== 206) throw new Error("no range requests");
+    return new DataView(await r.arrayBuffer());
+  };
+  const name = new URL(url).pathname.toLowerCase();
+  const kind = archiveKindOf(name);
+  if (kind === "raw" || name.endsWith(".tar")) return total;
+  try {
+    if (name.endsWith(".zip")) {
+      const tail = await range(Math.max(0, total - 22 - 0xffff), total - 1); // end of central directory, after a comment of up to 64 KB
+      let i = tail.byteLength - 22;
+      while (i >= 0 && tail.getUint32(i, true) !== 0x06054b50) i--;
+      const [cdSize, cdOffset] = i >= 0 ? [tail.getUint32(i + 12, true), tail.getUint32(i + 16, true)] : [0, 0];
+      if (!cdSize || cdOffset === 0xffffffff) throw new Error("not a zip we can read (zip64?)");
+      const cd = await range(cdOffset, cdOffset + cdSize - 1);
+      let sum = 0;
+      for (let p = 0; p + 46 <= cd.byteLength && cd.getUint32(p, true) === 0x02014b50; ) {
+        const size = cd.getUint32(p + 24, true);
+        if (size === 0xffffffff) throw new Error("zip64 entry");
+        sum += size;
+        p += 46 + cd.getUint16(p + 28, true) + cd.getUint16(p + 30, true) + cd.getUint16(p + 32, true);
+      }
+      return sum;
+    }
+    if (/\.(tar\.gz|tgz)$/.test(name)) {
+      const isize = (await range(total - 4, total - 1)).getUint32(0, true); // modulo 4 GB
+      if (isize >= total) return isize;
+    }
+  } catch {}
+  return Math.round(total * UNPACKED_RATIO);
 }
 
 /**
@@ -361,6 +475,9 @@ export async function npmSize(spec: string, { optional }: { optional: boolean })
     (!v.os || v.os.some((o) => o === process.platform || (o.startsWith("!") && o.slice(1) !== process.platform))) &&
     (!v.cpu || v.cpu.some((c) => c === process.arch || (c.startsWith("!") && c.slice(1) !== process.arch)));
   const resolve = async (name: string, range: string): Promise<Version | null> => {
+    // An alias, "npm:<package>@<range>" (e.g. @openai/codex's platform binaries).
+    const alias = /^npm:(@?[^@]+)(?:@(.*))?$/.exec(range);
+    if (alias) [name, range] = [alias[1], alias[2] ?? "latest"];
     const d = await doc(name);
     if (!d?.versions) return null;
     const tagged = d["dist-tags"]?.[range || "latest"];
@@ -550,7 +667,10 @@ export class AgentManager {
     const local = this.local.get(id);
     if (local) return { cmd: local.cmd, args: local.args, env: this.localEnv() };
     const info = this.installed.get(id);
-    return info && resolveLaunch(info.launch, versionDir(id, info.version));
+    if (!info) return undefined;
+    const spec = resolveLaunch(info.launch, versionDir(id, info.version));
+    // An adapter's CLI may want the user's PATH too (pi-acp runs `pi --version`; npm CLIs need node).
+    return info.adapterFor ? { ...spec, env: { ...this.localEnv(), ...spec.env } } : spec;
   }
 
   /** The agent is starting: mark its copy as in use by this process. */
@@ -707,17 +827,19 @@ export class AgentManager {
 
   /** The commands a hand-installed copy of a registry agent may go by, most likely first. */
   private static localCommandNames(agent: RegistryAgent): string[] {
-    const names = [...(KNOWN_COMMANDS[agent.id] ?? [])];
-    const npx = agent.distribution.npx;
-    if (npx) names.push(npx.package.replace(/(.)@[^@/]*$/, "$1").split("/").pop()!);
+    const names = [...(HAND_INSTALLED[agent.id]?.commands ?? [])];
+    const { npx, uvx } = agent.distribution;
+    if (npx) names.push(packageName(npx.package).split("/").pop()!);
+    if (uvx) names.push(uvx.package.split(/[=<>~!@[ ]/)[0]);
     for (const t of Object.values(agent.distribution.binary ?? {})) names.push(path.basename(t.cmd.replace(/\\/g, "/")).replace(/\.exe$/i, ""));
     return [...new Set(names.filter(Boolean))];
   }
 
-  /** The ACP arguments the registry gives for an agent (e.g. `--acp`). */
+  /** The arguments that start a hand-installed copy in ACP mode (e.g. `--acp`): usually the registry's. */
   private static acpArgs(agent: RegistryAgent): string[] {
-    const binary = PLATFORM ? agent.distribution.binary?.[PLATFORM] : undefined;
-    return agent.distribution.npx?.args ?? binary?.args ?? Object.values(agent.distribution.binary ?? {})[0]?.args ?? [];
+    const { npx, uvx, binary } = agent.distribution;
+    const own = PLATFORM ? binary?.[PLATFORM] : undefined;
+    return HAND_INSTALLED[agent.id]?.args ?? npx?.args ?? own?.args ?? Object.values(binary ?? {})[0]?.args ?? uvx?.args ?? [];
   }
 
   /**
@@ -755,7 +877,7 @@ export class AgentManager {
         command: existing.command,
         looksFor: existing.looksFor,
         adapter: existing.adapter ? { cli: ADAPTERS[id].cli, size: await this.sizeOf(agent, true) } : null,
-        docs: agent.website ?? agent.repository ?? null,
+        docs: HAND_INSTALLED[id]?.docs ?? agent.website ?? agent.repository ?? null,
       },
     };
   }
@@ -767,7 +889,7 @@ export class AgentManager {
     if (!size) {
       const how = howToInstall(agent);
       size = (
-        adapter ? npmSize(ADAPTERS[agent.id].package, { optional: false })
+        adapter ? npmSize(adapterPackage(agent), { optional: false })
           : "binary" in how ? archiveSize(how.binary.archive)
             : "npx" in how ? npmSize(how.npx.package, { optional: true })
               : Promise.resolve(null)
@@ -863,7 +985,7 @@ export class AgentManager {
   /** `adapterFor`: install the agent's adapter (see ADAPTERS) for the user's CLI at that path, instead of the agent. */
   private async install(agent: RegistryAgent, update: boolean, adapterFor?: string) {
     const adapter = adapterFor ? ADAPTERS[agent.id] : undefined;
-    const how: ReturnType<typeof howToInstall> = adapter ? { npx: { package: adapter.package } } : howToInstall(agent);
+    const how: ReturnType<typeof howToInstall> = adapter ? { npx: { package: adapterPackage(agent) } } : howToInstall(agent);
     if ("reason" in how) throw new Error(how.reason);
     const version = agent.version + (adapter ? ADAPTER_SUFFIX : "");
     const dest = versionDir(agent.id, version);
@@ -879,7 +1001,8 @@ export class AgentManager {
         // Some registry entries speak ACP but can't hold a conversation (e.g.
         // marketplaces or tool servers). Find out before calling it installed.
         this.progress({ phase: "checking" });
-        const problem = await checkCanChat(resolveLaunch(launch, tmp));
+        const spec = resolveLaunch(launch, tmp);
+        const problem = await checkCanChat(adapter ? { ...spec, env: { ...this.localEnv(), ...spec.env } } : spec);
         if (problem) throw new Error(`${agent.name} ${problem}, so it can't be used with Eyepatch`);
       }
       await Bun.write(path.join(tmp, INSTALL_INFO), JSON.stringify(info, null, 2));
@@ -914,7 +1037,7 @@ export class AgentManager {
     if (!res.ok || !res.body) throw new Error(`Download failed (HTTP ${res.status})`);
     const total = Number(res.headers.get("content-length")) || null;
     const name = path.basename(url.pathname);
-    const archiveKind = /\.zip$/i.test(name) ? "zip" : /\.(tar\.gz|tgz|tar\.xz|tar\.bz2|tar)$/i.test(name) ? "tar" : "raw"; // raw: a bare executable
+    const archiveKind = archiveKindOf(name);
     const file = path.join(tmp, archiveKind === "raw" ? path.basename(target.cmd) : `download-${name}`);
     const hash = new Bun.CryptoHasher("sha256");
     const out = Bun.file(file).writer();
