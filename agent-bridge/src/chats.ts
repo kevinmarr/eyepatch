@@ -231,15 +231,6 @@ export class Chats {
       case "agent_remove":
         void this.remove(msg.id);
         break;
-      case "agent_use_existing":
-        void this.useExisting(msg.id);
-        break;
-      case "agent_use_existing_clear":
-        this.catalog.clearAdding();
-        break;
-      case "agent_inspect":
-        void this.catalog.inspect(msg.id).then((details) => details && this.extension.send({ type: "options_event", event: { type: "agent_details", details } }));
-        break;
       case "options_open":
         this.optionsOpen = true;
         for (const id of this.catalog.installedIds()) this.process(id)?.auth.send();
@@ -272,13 +263,6 @@ export class Chats {
   /** Install an agent from the Options page. It becomes the agent for new tabs. */
   private async install(id: string) {
     if (!(await this.catalog.choose(id))) return;
-    this.adoptDefault();
-    if (this.optionsOpen) this.process(id);
-  }
-
-  /** Use an agent's existing installation instead of Eyepatch's managed copy. */
-  private async useExisting(id: string) {
-    if (!(await this.catalog.useExisting(id))) return;
     this.adoptDefault();
     if (this.optionsOpen) this.process(id);
   }

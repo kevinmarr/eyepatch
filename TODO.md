@@ -50,53 +50,19 @@ the side panel, or not at all:
 
 ## 3. Agents
 
-Settings → Add an agent lists every registry agent; opening one offers
-"Eyepatch managed" or "Existing installation" (`inspect` / `useExisting` in
-`agent-bridge/src/agents.ts`).
-
-Done (checked against the live registry and each agent's docs, Nov 2026):
-commands, ACP args and setup links for a hand-installed copy are in
-`HAND_INSTALLED`, with sources in comments; `HIDDEN` drops the retired
-`github-copilot` entry and hides `opencode-v2` (a duplicate of OpenCode).
-agentclientprotocol.com has no "start an agent in ACP mode" page, so the
-link goes to each agent's own ACP page where there is one. Codex
-(`CODEX_PATH`), Amp (`AMP_CLI_PATH`) and pi (`PI_ACP_PI_COMMAND`) became
-adapters like Claude's, and adapters install the registry's version.
-Downloaded agents' sizes are now read from the archive (zip central
-directory, gzip trailer), within 4% of real installs. Gemini and OpenCode
-installed by hand passed the ACP check as existing installations.
-
-The agent view is two radio cards with an Install / Use button. There's no
-way to edit the command any more: a wrong command is a bug in
-`HAND_INSTALLED`. Older versions' ACP flags are tried in turn (`olderArgs`:
-Gemini's `--experimental-acp`), and an agent that quits without answering
-`initialize` now fails the check instead of passing it. For anything else
-(wrappers, unusual flags), `EYEPATCH_AGENT` still takes any command.
-
-Still to do:
-
-- **Try the new adapters.** Codex, Amp and pi through their adapters, with
-  the user's own CLI, were never run (only Claude's was). Check that each
-  holds a conversation on Bun. Codex's adapter warns that a `codex` version
-  other than the one it depends on may not work. pi-acp checks `pi
-  --version` from the PATH whatever `PI_ACP_PI_COMMAND` says, so adapters
-  get the login shell's PATH. Also confirm that Claude's adapter really uses
-  the user's existing `claude` login.
-- **Registry entries that disagree with their docs:** siGit's registry
-  entry passes no args, but its docs say ACP needs `--acp`, so the managed
-  copy may open the terminal UI (the existing installation passes `--acp`).
-  Factory's docs say `droid exec --output-format acp`; the registry uses
-  `acp-daemon` (kept). The `olderArgs` fallback is untested against a real
-  pre-0.33 Gemini.
-- **Test with real agents**, on macOS with Chrome starting Agent Bridge
-  (the login-shell PATH lookup should find Homebrew and npm installs), the
-  agents Eyepatch can't run (Nova, Qoder, MiniMax Code) through your own
-  Node, and Windows (`.cmd` shims, `Bun.which`).
-- **Exposure through `CLAUDE_CODE_EXECUTABLE`.** The adapter then passes MCP
-  servers on the `claude` command line, so a conversation's browser-tools
-  token (`EYEPATCH_TOOLS_TOKEN`, see `tools.ts`) shows in `ps`. The socket it
-  opens is owner-only (0600) on macOS and Linux; check the named pipe's ACL
-  on Windows. Check whether Codex's and Amp's adapters do the same.
+- **Use an agent you already installed** instead of a managed copy, for
+  people who want to control the version or save disk space (Claude's
+  managed copy is ~470 MB; an adapter pointed at your own `claude` is ~50
+  MB). Built and then parked, since nobody had asked for it yet: branch
+  `parked/agents-use-existing-installations` (Settings → Add an agent offers
+  "Eyepatch managed" or "Existing installation"; adapters for Claude, Codex,
+  Amp and pi; per-agent commands, ACP args and setup links checked against
+  each agent's docs, Nov 2026; download sizes read from archives). Its
+  TODO.md lists what was left. It's ~1,000 lines and its per-agent tables
+  need upkeep as agents change. Today only the `EYEPATCH_AGENT` env var
+  does this, for one agent and outside the UI. It would also unlock the
+  agents in `NOT_OFFERED` (`agent-bridge/src/agents.ts`): pi ACP, and Nova,
+  Qoder and MiniMax Code, which don't run on Bun but would on your own Node.
 - **GM notifications:** `bun run test:gm` fails "notification: remove calls
   ondone" (Eyepatch doesn't call `ondone` when a script removes its
   notification; Violentmonkey does).

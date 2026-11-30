@@ -50,10 +50,6 @@ function connectPort() {
   port.onMessage.addListener((msg) => {
     if (msg.type === "state") render(msg.state);
     else if (msg.type === "mod_imported") imported(msg);
-    else if (msg.type === "agent_details") {
-      agentDetails.set(msg.details.id, msg.details);
-      renderAddDialog();
-    }
     else if (msg.type === "mod_update_failed") {
       updatingMod = null;
       showModsStatus([`Couldn’t update ${msg.id}: ${msg.error}`]);
@@ -209,7 +205,7 @@ function renderAgents(s) {
       startAuth(a, auth);
       requestAnimationFrame(() => box.scrollIntoView({ block: "center" }));
     }
-    const key = JSON.stringify([a, agents.installing?.id === a.id && agents.installing, agents.adding?.id === a.id && agents.adding, agents.installError?.id === a.id && agents.installError, auth && { ...auth, signIn: auth.signIn && { ...auth.signIn, output: null } }, picking === a.id, menuFor === a.id, confirming === `agent:${a.id}`]);
+    const key = JSON.stringify([a, agents.installing?.id === a.id && agents.installing, auth && { ...auth, signIn: auth.signIn && { ...auth.signIn, output: null } }, picking === a.id, menuFor === a.id, confirming === `agent:${a.id}`]);
     if (rowKeys.get(a.id) === key) {
       const out = box.querySelector(".terminal");
       if (out && auth?.signIn) setOutput(out, auth.signIn.output);
@@ -226,13 +222,9 @@ function renderAgents(s) {
 function agentRow(a, auth, agents) {
   if (confirming === `agent:${a.id}`) {
     const others = installedAgents(state).filter((x) => x.id !== a.id);
-    let consequence = others.length ? `Tabs using ${esc(a.name)} switch to ${esc(others[0].name)}.` : `Tabs using ${esc(a.name)} can’t chat until you install another agent.`;
-    // An existing installation stays on the computer; Eyepatch just stops using it.
-    const existing = a.mode === "existing";
-    const verb = existing ? "Remove" : "Uninstall";
-    if (existing) consequence += " It stays installed on your computer.";
-    return `<div class="confirm"><div class="main"><span class="name">${verb} ${esc(a.name)}?</span><span class="sub">${consequence}</span></div>
-      <div class="actions"><button type="button" class="btn quiet" data-do="confirm-cancel">Cancel</button><button type="button" class="btn danger" data-do="uninstall">${verb}</button></div></div>`;
+    const consequence = others.length ? `Tabs using ${esc(a.name)} switch to ${esc(others[0].name)}.` : `Tabs using ${esc(a.name)} can’t chat until you install another agent.`;
+    return `<div class="confirm"><div class="main"><span class="name">Uninstall ${esc(a.name)}?</span><span class="sub">${consequence}</span></div>
+      <div class="actions"><button type="button" class="btn quiet" data-do="confirm-cancel">Cancel</button><button type="button" class="btn danger" data-do="uninstall">Uninstall</button></div></div>`;
   }
   // Whatever the agent reports about the account, as it reports it.
   const account = (auth?.accounts ?? [])
@@ -243,12 +235,8 @@ function agentRow(a, auth, agents) {
   const inFlow = Boolean(auth?.signIn) || picking === a.id;
   const failed = Boolean(auth?.error) && !inFlow;
 
-  const progress = installProgress(agents, a.id);
-  const failure = progress || auth?.signIn || picking === a.id ? null : installFailure(agents, a.id);
   let sub = "";
-  if (progress) sub = progress.sub;
-  else if (failure) sub = failure.sub;
-  else if (auth?.signIn) sub = `<span class="sub">Authenticating</span>`;
+  if (auth?.signIn) sub = `<span class="sub">Authenticating</span>`;
   else if (picking === a.id) sub = `<span class="sub">Choose how to authenticate</span>`;
   else if (auth?.restartPending) sub = `<span class="sub">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}Restarting after the current reply…</span>`;
   else if (auth?.checking) sub = `<span class="sub">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}Checking…</span>`;
@@ -256,9 +244,8 @@ function agentRow(a, auth, agents) {
   else if (unauthenticated) sub = `<span class="sub danger">Not authenticated</span>`;
   else if (updating) sub = `<span class="sub">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}Updating…</span>`;
   else if (account) sub = `<span class="sub">${esc(account)}</span>`;
-  else if (a.mode === "existing" && a.command) sub = `<span class="sub mono" title="${esc(a.command)}">${esc(a.command)}</span>`;
 
-  let actions = failure?.action ?? "";
+  let actions = "";
   if (inFlow) {
     actions = `<button type="button" class="icon-btn lg" data-do="cancel" aria-label="Cancel authentication for ${esc(a.name)}" title="Cancel">${icon("x")}</button>`;
   } else {
@@ -268,8 +255,7 @@ function agentRow(a, auth, agents) {
     else if (unauthenticated && auth.methods.length) actions += `<button type="button" class="btn primary" data-do="auth">Authenticate</button>`;
     const items = [];
     if (auth?.methods.length && !unauthenticated) items.push(`<button type="button" class="menu-item" role="menuitem" data-do="auth">Reauthenticate</button>`);
-    if (!a.custom) items.push(`<button type="button" class="menu-item" role="menuitem" data-do="change-way">Change installation</button>`);
-    if (!a.custom) items.push(`<button type="button" class="menu-item danger" role="menuitem" data-do="ask-uninstall" ${agents.installing?.id === a.id ? "disabled" : ""}>${a.mode === "existing" ? "Remove" : "Uninstall"}</button>`);
+    if (!a.custom) items.push(`<button type="button" class="menu-item danger" role="menuitem" data-do="ask-uninstall" ${agents.installing?.id === a.id ? "disabled" : ""}>Uninstall</button>`);
     if (items.length) {
       actions +=
         `<div class="menu-anchor"><button type="button" class="icon-btn lg" data-do="menu" aria-label="More actions for ${esc(a.name)}" aria-haspopup="menu" aria-expanded="${menuFor === a.id}">${icon("ellipsis-vertical")}</button>` +
@@ -297,7 +283,7 @@ function agentRow(a, auth, agents) {
       : `<div class="inset-box"><div class="browser">${icon("loader-circle", { size: 15, stroke: 2.25, cls: "spin" })}<span>Continue in your browser</span></div></div>`;
   }
 
-  return `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(a.name)}</span>${sub}</div><div class="actions">${actions}</div></div>${progress?.bar ?? flow}`;
+  return `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(a.name)}</span>${sub}</div><div class="actions">${actions}</div></div>${flow}`;
 }
 
 function startAuth(a, auth) {
@@ -312,10 +298,6 @@ $("agents").addEventListener("click", (e) => {
   if (!box) return;
   const a = installedAgents(state).find((x) => x.id === box.dataset.agent);
   const auth = state.auths[a.id];
-  // A switch to the other way of installing it that failed (see installFailure).
-  const retry = e.target.closest("[data-install]")?.dataset.install;
-  if (retry) return post({ type: "agent_install", id: retry });
-  if (e.target.closest("[data-do=existing-dismiss]")) return post({ type: "agent_use_existing_clear" });
   const method = e.target.closest("[data-method]")?.dataset.method;
   if (method) {
     picking = null;
@@ -331,9 +313,6 @@ $("agents").addEventListener("click", (e) => {
   else if (what === "cancel") {
     if (auth?.signIn) post({ type: "auth_cancel", agentId: a.id });
     picking = null;
-  } else if (what === "change-way") {
-    menuFor = null;
-    openAddDialog(a.id);
   } else if (what === "ask-uninstall") {
     menuFor = null;
     confirming = `agent:${a.id}`;
@@ -381,13 +360,11 @@ function setOutput(pre, text) {
 
 const fmtMB = (n) => `${Math.round(n / 1e6)} MB`;
 
-/**
- * An install (not an update) or an existing installation's check under way
- * for agent `id`: the line saying so and its progress bar, or null.
- */
-function installProgress(agents, id) {
+function renderAddStatus(s) {
+  const agents = s.agents;
+  const parts = [];
   const ins = agents?.installing;
-  if (ins && !ins.update && ins.id === id) {
+  if (s.connected && ins && !ins.update) {
     const pct = ins.total ? (100 * ins.received) / ins.total : null;
     const what = {
       downloading: `Downloading ${esc(ins.name)}${ins.received ? ` (${fmtMB(ins.received)}${ins.total ? ` of ${fmtMB(ins.total)}` : ""})` : ""}…`,
@@ -397,42 +374,16 @@ function installProgress(agents, id) {
       waiting: `Waiting for another install to finish…`,
       checking: `Installing ${esc(ins.name)}…`,
     }[ins.phase] ?? `Installing ${esc(ins.name)}…`;
-    return { sub: `<span class="sub">${what}</span>`, bar: `<div class="install-status"><div class="progress"><span style="width: ${pct == null || ins.phase !== "downloading" ? 100 : pct.toFixed(1)}%"></span></div></div>` };
-  }
-  // Using an existing installation: checking it (an adapter shows as an install above).
-  if (agents?.adding?.busy && agents.adding.id === id) {
-    return { sub: `<span class="sub">Checking your ${esc(agents.adding.name)}…</span>`, bar: `<div class="install-status"><div class="progress"><span style="width: 100%"></span></div></div>` };
-  }
-  return null;
-}
-
-/** Why installing agent `id`, or using its existing installation, failed (with what to do about it), or null. */
-function installFailure(agents, id) {
-  if (agents?.installError?.id === id) {
-    return { sub: `<span class="sub danger">Couldn’t install: ${esc(agents.installError.message)}</span>`, action: `<button type="button" class="btn primary" data-install="${esc(id)}">Try again</button>` };
-  }
-  if (agents?.adding?.id === id && !agents.adding.busy && agents.adding.error) {
-    return { sub: `<span class="sub danger">${esc(agents.adding.error)}</span>`, action: `<button type="button" class="icon-btn lg" data-do="existing-dismiss" aria-label="Dismiss" title="Dismiss">${icon("x")}</button>` };
-  }
-  return null;
-}
-
-// Installs and checks of agents not installed yet. An installed agent's (a
-// switch to the other way of installing it) show in its own row instead.
-function renderAddStatus(s) {
-  const agents = s.agents;
-  const parts = [];
-  const installed = new Set(installedAgents(s).map((a) => a.id));
-  const ids = [agents?.installing?.update ? null : agents?.installing?.id, agents?.installError?.id, agents?.adding?.id];
-  for (const id of new Set(ids.filter((id) => s.connected && id && !installed.has(id)))) {
-    const a = agents.list.find((x) => x.id === id) ?? (agents.installing?.id === id ? agents.installing : null) ?? { id, name: agents.adding?.id === id ? agents.adding.name : id };
-    const progress = installProgress(agents, id);
-    const failure = progress ? null : installFailure(agents, id);
-    if (!progress && !failure) continue;
     parts.push(
-      `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(a.name)}</span>${(progress ?? failure).sub}</div>` +
-        (failure ? `<div class="actions">${failure.action}</div>` : "") +
-        `</div>${progress?.bar ?? ""}`,
+      `<div class="row agent">${tile(agents.list.find((a) => a.id === ins.id) ?? ins)}<div class="main"><span class="name">${esc(ins.name)}</span><span class="sub">${what}</span></div></div>` +
+        `<div class="install-status"><div class="progress"><span style="width: ${pct == null || ins.phase !== "downloading" ? 100 : pct.toFixed(1)}%"></span></div></div>`,
+    );
+  }
+  if (s.connected && agents?.installError) {
+    const a = agents.list.find((x) => x.id === agents.installError.id) ?? { id: agents.installError.id, name: agents.installError.id };
+    parts.push(
+      `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(a.name)}</span><span class="sub danger">Couldn’t install: ${esc(agents.installError.message)}</span></div>` +
+        `<div class="actions"><button type="button" class="btn primary" data-install="${esc(a.id)}">Try again</button></div></div>`,
     );
   }
   if (s.connected && agents?.registryError) {
@@ -445,157 +396,42 @@ $("add-status").addEventListener("click", (e) => {
   const id = e.target.closest("[data-install]")?.dataset.install;
   if (id) post({ type: "agent_install", id });
   if (e.target.closest("[data-do=refresh]")) post({ type: "agents_refresh" });
-  if (e.target.closest("[data-do=existing-dismiss]")) post({ type: "agent_use_existing_clear" });
 });
 
 // ---------- add an agent ----------
 
-// The list of agents, then one agent's two ways in: Eyepatch's managed copy,
-// or an existing installation (which Agent Bridge looks for when it opens).
-
-$("add-btn").addEventListener("click", () => openAddDialog());
+$("add-btn").addEventListener("click", openAddDialog);
 $("add-close").addEventListener("click", () => $("add-dialog").close());
-// Closing the dialog on an agent whose existing installation failed its check
-// dismisses the error, so it can be tried again (after updating it, say).
-$("add-dialog").addEventListener("close", () => {
-  const adding = state?.agents?.adding;
-  if (shownAgent && adding?.id === shownAgent && !adding.busy) post({ type: "agent_use_existing_clear" });
-});
 $("add-filter").addEventListener("input", renderAddDialog);
 $("add-dialog").addEventListener("click", (e) => e.target === $("add-dialog") && $("add-dialog").close());
 
-const agentDetails = new Map(); // agent id -> what Agent Bridge found for it (see inspect in agents.ts)
-let shownAgent = null; // the agent open in the dialog, or null for the list
-let chosenWay = null; // "managed" or "existing" as picked in its view; null: the default
-let changing = false; // opened from an installed agent's menu to change how it's installed, not to add one
-
-/** `id`: an installed agent, to change how it's installed; otherwise the list of agents to add. */
-function openAddDialog(id = null) {
-  changing = Boolean(id);
+function openAddDialog() {
   $("add-filter").value = "";
   $("add-dialog").showModal();
-  showAgent(id);
-  if (!id) $("add-filter").focus();
-}
-
-function showAgent(id) {
-  shownAgent = id;
-  chosenWay = null;
-  if (id) post({ type: "agent_inspect", id }); // fresh each time: it may have been installed meanwhile
   renderAddDialog();
-  if (id) $("add-list").querySelector("input[name=way]:checked:not([disabled])")?.focus();
+  $("add-filter").focus();
 }
-
-const fmtBytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
 
 function renderAddDialog() {
   if (!$("add-dialog").open || !state?.agents) return;
-  const a = shownAgent && state.agents.list.find((x) => x.id === shownAgent);
-  if (shownAgent && !a) shownAgent = null;
-  $("add-h").textContent = a ? `Choose how to run ${a.name}` : "Add an agent";
-  $("add-search").hidden = Boolean(a);
-  const html = a ? agentWays(a, agentDetails.get(a.id)) : agentList();
-  if ($("add-list").dataset.html !== html) $("add-list").innerHTML = $("add-list").dataset.html = html;
-}
-
-function agentList() {
   const q = $("add-filter").value.trim().toLowerCase();
+  // Agents that can't be installed on this computer aren't worth listing.
   const list = state.agents.list
-    .filter((a) => !a.installedVersion && (!q || a.name.toLowerCase().includes(q)))
+    .filter((a) => !a.unavailable && (!q || a.name.toLowerCase().includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
-  return (
+  $("add-list").innerHTML =
     list
-      .map(
-        (a) =>
-          `<button type="button" class="option" role="listitem" data-agent-id="${esc(a.id)}">${tile(a)}<span class="main"><span class="name">${esc(a.name)}</span></span>` +
-          `${icon("chevron-right", { size: 15 })}</button>`,
+      .map((a) =>
+        a.installedVersion
+          ? `<button type="button" class="option" role="listitem" disabled>${tile(a)}<span class="main"><span class="name">${esc(a.name)}</span></span><span class="installed">${icon("check", { size: 14 })}Installed</span></button>`
+          : `<button type="button" class="option" role="listitem" data-add="${esc(a.id)}">${tile(a)}<span class="main"><span class="name">${esc(a.name)}</span></span></button>`,
       )
-      .join("") || `<p class="muted" style="padding: 8px 14px">No agents match.</p>`
-  );
+      .join("") || `<p class="muted" style="padding: 8px 14px">No agents match.</p>`;
 }
-
-/**
- * One agent: a radio card each for "Eyepatch managed" and "Existing
- * installation", then Install / Use.
- */
-function agentWays(a, d) {
-  const name = esc(a.name);
-  const ins = state.agents.installing;
-  const adding = state.agents.adding;
-  const busy = Boolean(ins && !ins.update) || Boolean(adding?.busy);
-  const error = adding?.id === a.id && !adding.busy && adding.error ? adding.error : null;
-  const managedOff = a.unavailable ?? (d && !d.managed.available ? d.managed.reason || "Not available" : null);
-  const ex = d?.existing;
-  const existingOff = d && !ex.found ? "Not found" : null;
-  const inUse = a.installedVersion ? a.mode : null;
-  const way = chosenWay ?? (error && ex?.found ? "existing" : inUse) ?? (ex?.found || managedOff ? "existing" : "managed");
-
-  const card = ({ value, title, text, detail, off }) =>
-    `<label class="way${off ? " off" : ""}">` +
-    (off ? icon("ban", { size: 18, cls: "way-off" }) : `<input type="radio" name="way" value="${value}"${way === value ? " checked" : ""}${busy ? " disabled" : ""} />`) +
-    `<span class="main"><span class="name">${title}</span><span class="sub">${text}</span>${detail}</span>` +
-    (inUse === value ? `<span class="installed">${icon("check", { size: 14 })}In use</span>` : "") +
-    `</label>`;
-
-  const size = d?.managed.size ? ` Uses approximately ${fmtBytes(d.managed.size)} of disk space.` : "";
-  const managed = card({
-    value: "managed",
-    title: "Eyepatch managed",
-    text: `Eyepatch downloads and auto-updates its own installation of ${name}.${size}`,
-    detail: managedOff ? `<span class="sub reason">${esc(managedOff)}</span>` : "",
-    off: managedOff,
-  });
-
-  let detail;
-  if (!d) detail = `<span class="sub reason">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}Looking on this computer…</span>`;
-  else if (ex.found) detail = `<span class="sub mono">${esc(ex.found)}</span>`;
-  else {
-    const docs = ex.docs ? ` <a href="${esc(ex.docs)}" target="_blank" rel="noreferrer">How to set up ${name} for ACP</a>` : "";
-    detail = `<span class="sub reason">Not found on this computer (looked for ${esc(ex.looksFor.join(", "))}).${docs}</span>`;
-  }
-  if (error) detail += `<span class="sub danger">${esc(error)}</span>`;
-  const existing = card({
-    value: "existing",
-    title: "Existing installation",
-    text: `Point Eyepatch at an existing installation of ${name}. Uses less disk space.`,
-    detail,
-    off: existingOff,
-  });
-
-  let status = "";
-  if (ins && !ins.update) status = `Installing ${esc(ins.name)}…`;
-  else if (adding?.busy) status = `Checking your ${esc(adding.name)}…`;
-  // After a failed check, using it again would fail the same way (until the dialog is closed, see above).
-  const off = way === "managed" ? managedOff : !ex?.found || Boolean(error);
-  // Nothing to do for the way already in use.
-  const label = inUse ? "Switch" : way === "managed" ? "Install" : "Use";
-  const submit = way === inUse ? "" : `<button type="submit" class="btn primary"${busy || off ? " disabled" : ""}>${label}</button>`;
-  const back = changing ? `<button type="button" class="link" data-do="close">Cancel</button>` : `<button type="button" class="link" data-do="back">Back</button>`;
-  return (
-    `<form id="way-form" class="ways"${busy ? ` aria-busy="true"` : ""}><div class="way-cards" role="radiogroup" aria-label="How to run ${name}">${managed}${existing}</div>` +
-    `<div class="way-foot">${status ? `<span class="working">${icon("loader-circle", { size: 15, stroke: 2.25, cls: "spin" })}${status}</span>` : ""}${back}${submit}</div>` +
-    `</form>`
-  );
-}
-
 $("add-list").addEventListener("click", (e) => {
-  const open = e.target.closest("[data-agent-id]")?.dataset.agentId;
-  if (open) showAgent(open);
-  if (e.target.closest("[data-do=back]")) showAgent(null);
-  if (e.target.closest("[data-do=close]")) $("add-dialog").close();
-});
-$("add-list").addEventListener("change", (e) => {
-  if (e.target.name !== "way") return;
-  chosenWay = e.target.value;
-  renderAddDialog();
-  $("add-list").querySelector("input[name=way]:checked")?.focus();
-});
-$("add-list").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const way = new FormData(e.target).get("way");
-  if (way === "managed") post({ type: "agent_install", id: shownAgent });
-  else if (way === "existing") post({ type: "agent_use_existing", id: shownAgent });
-  else return;
+  const id = e.target.closest("[data-add]")?.dataset.add;
+  if (!id) return;
+  post({ type: "agent_install", id });
   $("add-dialog").close();
 });
 

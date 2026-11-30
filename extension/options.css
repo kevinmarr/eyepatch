@@ -84,10 +84,7 @@
 .add-list .tile { width: 32px; height: 32px; border-radius: 9px; font-size: 13px; }
 .add-list .tile img { width: 18px; height: 18px; }
 .add-list .installed { display: flex; align-items: center; gap: 5px; font-size: var(--fs-meta); color: var(--text-faint); }
-.row .sub.mono, .option .sub.mono { font-family: var(--mono); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.add-list .menu-label { padding: 8px 14px 2px; }
-.local-form { display: flex; gap: 8px; padding: 8px 2px 0 14px; }
-.local-form .field { flex: 1; min-width: 0; }
+
 .field.mono { font-family: var(--mono); font-size: 13px; }
 
 /* A UserCSS mod's @var settings */
@@ -105,37 +102,3 @@
 @media (max-width: 480px) { .var-grid { grid-template-columns: 1fr; gap: 6px; } }
 .mods-updates { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; font-size: var(--fs-ui); }
 .mods-updates .btn.quiet { margin-left: -12px; }
-
-/* One agent in "Add an agent": radio cards for its two ways in, then Install / Use */
-.ways { display: flex; flex-direction: column; gap: 20px; padding: 8px 12px 8px; }
-.way-cards { display: flex; flex-direction: column; gap: 10px; }
-.way { display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-xl); cursor: pointer; transition: border-color .15s, box-shadow .15s; }
-.way:has(input:checked) { border-color: var(--text); box-shadow: inset 0 0 0 .5px var(--text); }
-.way:not(.off):not(:has(input:checked)):not(:has(input:disabled)):hover { border-color: var(--text-faint); }
-.way .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.way .name { font-size: 15px; font-weight: 500; line-height: 1.4; }
-.way .sub { font-size: var(--fs-ui); line-height: 1.45; color: var(--text-muted); }
-.way .sub.mono { font-family: var(--mono); font-size: 12.5px; margin-top: 4px; overflow-wrap: anywhere; }
-.way .sub.reason, .way .sub.danger { margin-top: 4px; }
-.way .sub.danger { color: var(--danger); }
-.way .sub.reason .spin { vertical-align: -2px; margin-right: 6px; }
-.way .sub a { color: inherit; text-decoration: underline; text-decoration-color: var(--text-faint); text-underline-offset: 3px; }
-.way .sub a:hover { color: var(--text); }
-.way input[type="radio"] { appearance: none; flex: none; display: grid; place-content: center; width: 18px; height: 18px; margin: 2px 0 0; border: 1.5px solid var(--text-faint); border-radius: 50%; background: transparent; cursor: pointer; }
-.way input[type="radio"]:checked { border-color: var(--text); }
-.way input[type="radio"]:checked::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--text); }
-.way input[type="radio"]:focus-visible { outline: none; }
-body:not(.pointer) .way:has(input:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
-/* Unavailable: dashed, a "no" sign where the radio would be, the reason under the text. */
-.way.off { border-style: dashed; cursor: default; }
-.way.off .name { color: var(--text-muted); }
-.way.off .sub.reason { color: var(--text); }
-.way-off { flex: none; margin-top: 2px; color: var(--text-faint); }
-.ways[aria-busy] .way { cursor: default; opacity: .55; }
-.way .installed { flex: none; margin-top: 2px; }
-.way-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-height: 36px; }
-.way-foot .working { flex: 1; min-width: 0; }
-.way-foot .btn { min-width: 88px; }
-.way-foot .link { border: 0; background: none; padding: 6px 2px; font: inherit; font-size: var(--fs-ui); color: var(--text-muted); cursor: pointer; }
-.way-foot .link:hover { color: var(--text); }
-.way-foot .btn:disabled { cursor: default; }
