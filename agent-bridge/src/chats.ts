@@ -232,7 +232,7 @@ export class Chats {
         void this.remove(msg.id);
         break;
       case "agent_use_existing":
-        void this.useExisting(msg.id, msg.command);
+        void this.useExisting(msg.id);
         break;
       case "agent_use_existing_clear":
         this.catalog.clearAdding();
@@ -277,8 +277,8 @@ export class Chats {
   }
 
   /** Use an agent's existing installation instead of Eyepatch's managed copy. */
-  private async useExisting(id: string, command?: string) {
-    if (!(await this.catalog.useExisting(id, command))) return;
+  private async useExisting(id: string) {
+    if (!(await this.catalog.useExisting(id))) return;
     this.adoptDefault();
     if (this.optionsOpen) this.process(id);
   }

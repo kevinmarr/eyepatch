@@ -29,9 +29,9 @@ list[0].description = "Anthropic's Claude, as a coding agent";
 // What Agent Bridge would find when an agent is opened in "Add an agent".
 const details = {
   "claude-acp": { managed: { available: true, size: 474e6 }, existing: { found: "/opt/homebrew/bin/claude", command: "claude-agent-acp", looksFor: ["claude"], adapter: { cli: "claude", size: 52e6 }, docs: "https://github.com/agentclientprotocol/claude-agent-acp" } },
-  antigravity: { managed: { available: true, reason: null, size: 309e6 }, existing: { found: null, command: "agy --acp", looksFor: ["agy"], adapter: null, docs: "https://antigravity.google/docs/ide/extensions/acp" } },
+  antigravity: { managed: { available: true, reason: null, size: 309e6 }, existing: { found: null, command: "agy acp", looksFor: ["agy"], adapter: null, docs: "https://antigravity.google/docs/ide/extensions/acp" } },
   "pi-acp": { managed: { available: false, reason: "Needs pi installed separately", size: null }, existing: { found: "/opt/homebrew/bin/pi-acp", command: "pi-acp", looksFor: ["pi-acp"], adapter: null, docs: null } },
-  gemini: { managed: { available: true, reason: null, size: 96e6 }, existing: { found: "/opt/homebrew/bin/gemini", command: "gemini", looksFor: ["gemini"], adapter: null, docs: "https://github.com/google-gemini/gemini-cli" } },
+  gemini: { managed: { available: true, reason: null, size: 96e6 }, existing: { found: "/opt/homebrew/bin/gemini", command: "gemini --acp", looksFor: ["gemini"], adapter: null, docs: "https://github.com/google-gemini/gemini-cli" } },
   qoder: { managed: { available: false, reason: "Doesn't run on Bun yet", size: null }, existing: { found: null, command: "qodercli --acp", looksFor: ["qodercli"], adapter: null, docs: "https://qoder.com" } },
 };
 const methods = [
@@ -42,7 +42,7 @@ const methods = [
 const full = {
   connected: true,
   userScripts: true,
-  agents: { list, installing: { id: "opencode", name: "OpenCode", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "goose", message: "the download's checksum didn't match" }, adding: { id: "gemini", name: "Gemini CLI", command: "gemini", busy: false, error: "gemini doesn't speak ACP" } },
+  agents: { list, installing: { id: "opencode", name: "OpenCode", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "goose", message: "the download's checksum didn't match" }, adding: { id: "gemini", name: "Gemini CLI", busy: false, error: "gemini doesn't speak ACP" } },
   auths: {
     "claude-acp": { agent: "Claude Agent", state: "authenticated", accounts: [{ label: "Claude Max", email: "person@example.com" }], methods },
     codex: { agent: "Codex", state: "authenticated", accounts: [], methods: [{ id: "chatgpt", name: "ChatGPT account" }, { id: "apikey", name: "API key" }], signIn: { methodId: "chatgpt", name: "ChatGPT account", output: "" } },

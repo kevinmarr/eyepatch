@@ -1,45 +1,47 @@
 import { expect, test } from "bun:test";
-import { splitCommand } from "../src/agents.ts";
 
-test("splitCommand splits words and keeps quoted ones together", () => {
-  expect(splitCommand("gemini --experimental-acp")).toEqual(["gemini", "--experimental-acp"]);
-  expect(splitCommand(`  "/Applications/My Agent/agent" --acp 'a b'  `)).toEqual(["/Applications/My Agent/agent", "--acp", "a b"]);
-  expect(splitCommand(`node "" x`)).toEqual(["node", "", "x"]);
-  expect(() => splitCommand(`agent "oops`)).toThrow();
-});
-
-test("an existing installation can be used, launched and removed", async () => {
+test("an existing installation is found on the PATH, checked, launched and removed", async () => {
   const fs = await import("node:fs/promises");
   const path = await import("node:path");
+  const os = await import("node:os");
   const { HOME } = await import("../src/config.ts");
   const { AgentManager } = await import("../src/agents.ts");
   const { ensureModsDir } = await import("../src/mods.ts");
   await ensureModsDir();
-  // A registry entry for the fake agent (the real registry isn't reachable in tests).
-  const entry = { id: "fake", name: "Fake Agent", version: "1.0.0", repository: "https://example.com/fake", distribution: { npx: { package: "eyepatch-no-such-package-xyz", args: ["--acp"] } } };
-  await fs.writeFile(path.join(HOME, "registry.json"), JSON.stringify({ agents: [entry] }));
+  // A hand-installed agent on the PATH that only speaks ACP when started with --acp.
+  const bin = await fs.mkdtemp(path.join(os.tmpdir(), "eyepatch-bin-"));
+  const cmd = path.join(bin, "eyepatch-fake-agent");
+  await fs.writeFile(cmd, `#!/bin/sh\n[ "$1" = "--acp" ] || exit 2\nexec "${process.execPath}" "${import.meta.dir}/fake-agent.ts"\n`, { mode: 0o755 });
+  process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+  // Registry entries for it (the real registry isn't fetched in tests): one with the right arguments, one without.
+  const npx = (args: string[]) => ({ npx: { package: "eyepatch-fake-agent@1.0.0", args } });
+  const agents = [
+    { id: "fake", name: "Fake Agent", version: "1.0.0", repository: "https://example.com/fake", distribution: npx(["--acp"]) },
+    { id: "fake-wrong", name: "Wrong Agent", version: "1.0.0", distribution: npx(["--nope"]) },
+  ];
+  await fs.writeFile(path.join(HOME, "registry.json"), JSON.stringify({ agents }));
   const m = new AgentManager(() => {});
   await m.init();
 
   const details = await m.inspect("fake");
-  expect(details?.existing.found).toBeNull();
-  expect(details?.existing.command).toBe("eyepatch-no-such-package-xyz --acp");
+  expect(details?.existing.found).toBe(cmd);
+  expect(details?.existing.command).toBe("eyepatch-fake-agent --acp");
   expect(details?.existing.docs).toBe("https://example.com/fake");
   expect(details?.managed.available).toBe(true);
 
-  const fake = `${import.meta.dir}/fake-agent.ts`;
-  expect(await m.useExisting("fake", `bun "${fake}"`)).toBe(true);
+  expect(await m.useExisting("fake")).toBe(true);
   expect(m.defaultId).toBe("fake");
-  expect(m.launchSpec("fake")?.args).toEqual([fake]);
+  expect(m.launchSpec("fake")).toMatchObject({ cmd, args: ["--acp"] });
   const card = m.view().list.find((a) => a.id === "fake");
   expect([card?.mode, card?.installedVersion]).toEqual(["existing", "existing"]);
 
-  expect(await m.useExisting("fake", "no-such-agent-command --acp")).toBe(false);
-  expect(m.view().adding?.error).toContain("Couldn’t find");
+  expect(await m.useExisting("fake-wrong")).toBe(false);
+  expect(m.view().adding?.error).toBe("eyepatch-fake-agent stopped without answering");
   m.clearAdding();
 
   await m.remove("fake");
   expect(m.isInstalled("fake")).toBe(false);
+  await fs.rm(bin, { recursive: true, force: true });
 }, 30_000);
 
 test("archiveSize reads a zip's or .tar.gz's unpacked size without downloading it", async () => {

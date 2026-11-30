@@ -98,12 +98,14 @@ export const CUSTOM = "custom";
  *   when that isn't its npm package's or archive's command (see
  *   localCommandNames).
  * - `args`: what starts it in ACP mode, when that isn't the registry's.
+ * - `olderArgs`: what older versions take instead, tried in turn if `args`
+ *   don't work.
  * - `docs`: the page saying how to start it in ACP mode (or set it up in an
  *   editor over ACP), when the registry's website/repository isn't it.
  *   agentclientprotocol.com has no such page of its own; its Agents page
  *   (get-started/agents) links some of these.
  */
-const HAND_INSTALLED: Record<string, { commands?: string[]; args?: string[]; docs?: string }> = {
+const HAND_INSTALLED: Record<string, { commands?: string[]; args?: string[]; olderArgs?: string[][]; docs?: string }> = {
   // The CLI's own ACP mode (`agy acp`); the registry runs a separate agy_acp_server.par.
   "antigravity-acp": { commands: ["agy"], args: ["acp"], docs: "https://antigravity.google/docs/ide/extensions/acp" },
   auggie: { docs: "https://docs.augmentcode.com/cli/acp" },
@@ -121,8 +123,8 @@ const HAND_INSTALLED: Record<string, { commands?: string[]; args?: string[]; doc
   // Factory's docs say `--output-format acp`; the registry has used acp-daemon since droid 0.197, so a current droid takes it.
   "factory-droid": { docs: "https://docs.factory.com/ide-integrations" },
   "fast-agent": { docs: "https://fast-agent.ai/acp/" },
-  // `--acp` since v0.33; older versions only take --experimental-acp (Settings offers the command to fix).
-  gemini: { commands: ["gemini"], docs: "https://geminicli.com/docs/cli/acp-mode/" },
+  // `--acp` since v0.33 (packages/cli/src/config/config.ts); older versions only take --experimental-acp.
+  gemini: { commands: ["gemini"], olderArgs: [["--experimental-acp"]], docs: "https://geminicli.com/docs/cli/acp-mode/" },
   "github-copilot-cli": { commands: ["copilot"], docs: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server" },
   "grok-build": { commands: ["grok"], docs: "https://docs.x.ai/build/cli/headless-scripting" },
   junie: { docs: "https://junie.jetbrains.com/docs/junie-cli-acp.html" },
@@ -181,32 +183,6 @@ function adapterPackage(agent: RegistryAgent): string {
   return listed && packageName(listed) === pkg ? listed : sameVersions ? `${pkg}@${agent.version}` : pkg;
 }
 const registryVersion = (v: string) => (v.endsWith(ADAPTER_SUFFIX) ? v.slice(0, -ADAPTER_SUFFIX.length) : v);
-
-/** Split a command line into words, with "double" and 'single' quotes and backslash escapes. */
-export function splitCommand(line: string): string[] {
-  const words: string[] = [];
-  let word: string | null = null;
-  let quote: string | null = null;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (quote) {
-      if (c === quote) quote = null;
-      else if (c === "\\" && quote === '"' && i + 1 < line.length) word += line[++i];
-      else word += c;
-    } else if (c === '"' || c === "'") {
-      quote = c;
-      word ??= "";
-    } else if (c === "\\" && process.platform !== "win32" && i + 1 < line.length) {
-      word = (word ?? "") + line[++i];
-    } else if (/\s/.test(c)) {
-      if (word !== null) words.push(word);
-      word = null;
-    } else word = (word ?? "") + c;
-  }
-  if (quote) throw new Error("The command has an unclosed quote");
-  if (word !== null) words.push(word);
-  return words;
-}
 
 /**
  * The PATH of the user's login shell. Chrome starts Agent Bridge with a bare
@@ -348,6 +324,7 @@ async function checkCanChat(spec: LaunchSpec): Promise<string | null> {
     } catch {}
   };
   const NOT_FOUND = -32601;
+  let answered = false;
   const answer = (async (): Promise<string | null> => {
     const decoder = new TextDecoder();
     let buf = "";
@@ -364,6 +341,7 @@ async function checkCanChat(spec: LaunchSpec): Promise<string | null> {
           continue;
         }
         if (msg.id === 1) {
+          answered = true;
           if (msg.error?.code === NOT_FOUND) return "doesn't speak ACP";
           if (msg.error) return null;
           send({ id: 2, method: "session/new", params: { cwd: MODS_DIR, mcpServers: [] } });
@@ -372,7 +350,8 @@ async function checkCanChat(spec: LaunchSpec): Promise<string | null> {
         }
       }
     }
-    return null;
+    // It quit without answering (e.g. it doesn't take those arguments).
+    return answered ? null : "stopped without answering";
   })();
   send({
     id: 1,
@@ -582,7 +561,7 @@ export class AgentManager {
     local?: LocalAgent[];
   } = {};
   private local = new Map<string, LocalAgent>(); // registry id -> its existing installation
-  private adding: { id: string; name: string; command: string | null; error: string | null; busy: boolean } | null = null;
+  private adding: { id: string; name: string; error: string | null; busy: boolean } | null = null;
   private sizes = new Map<string, Promise<number | null>>(); // "<id>@<version>[+adapter]" -> bytes on disk, roughly
   private searchPath = process.env.PATH ?? "";
   private searchPathReady: Promise<void> = Promise.resolve();
@@ -843,14 +822,13 @@ export class AgentManager {
   }
 
   /**
-   * Look for an existing installation of a registry agent. `command` is our
-   * best guess at how to start it in ACP mode, even when nothing was found
-   * (Settings offers it to edit); `looksFor` is what we looked for.
+   * Look for an existing installation of a registry agent: `found` is where
+   * (for an adapter, the user's CLI), `command` how we'd start it in ACP mode,
+   * `looksFor` what we looked for.
    */
   private async findExisting(agent: RegistryAgent): Promise<{ found: string | null; command: string; looksFor: string[]; adapter: boolean }> {
     await this.searchPathReady;
     const adapter = ADAPTERS[agent.id];
-    // `command`: the adapter installed by hand, for the command field in Settings.
     if (adapter) return { found: this.which(adapter.cli), command: adapter.bin, looksFor: [adapter.cli], adapter: true };
     const names = AgentManager.localCommandNames(agent);
     const args = AgentManager.acpArgs(agent);
@@ -901,34 +879,40 @@ export class AgentManager {
   }
 
   /**
-   * Use an agent's existing installation, and make it the default. With no
-   * `command`, the one we found (for an adapter: install the adapter, pointed
-   * at the user's CLI). Checks it can hold a conversation first. Replaces
-   * Eyepatch's managed copy, if the agent had one.
+   * Use an agent's existing installation (for an adapter: install the
+   * adapter, pointed at the user's CLI), and make it the default. Checks it
+   * can hold a conversation first, trying older versions' ACP arguments if
+   * the current ones don't work. Replaces Eyepatch's managed copy, if the
+   * agent had one.
    */
-  async useExisting(id: string, command?: string): Promise<boolean> {
+  async useExisting(id: string): Promise<boolean> {
     if (this.custom || this.adding?.busy || this.installing) return false;
     const agent = this.registry.find((a) => a.id === id);
     if (!agent) return false;
     this.installError = null;
-    this.adding = { id, name: agent.name, command: command ?? null, error: null, busy: true };
+    this.adding = { id, name: agent.name, error: null, busy: true };
     this.sendView();
     try {
       await this.searchPathReady;
-      if (!command && ADAPTERS[id]) {
+      if (ADAPTERS[id]) {
         const cli = this.which(ADAPTERS[id].cli);
         if (!cli) throw new Error(`Couldn’t find ${ADAPTERS[id].cli}`);
         await withInstallLock(() => this.install(agent, false, cli), { wait: true, onWait: () => this.startProgress(agent, false, "waiting") });
         this.local.delete(id);
       } else {
-        const line = command ?? (await this.findExisting(agent)).command;
-        const [name, ...args] = splitCommand(line.trim());
-        if (!name) throw new Error("Enter the command that starts the agent");
-        const cmd = this.which(name);
-        if (!cmd) throw new Error(`Couldn’t find ${name}`);
-        const problem = await checkCanChat({ cmd, args, env: this.localEnv() });
-        if (problem) throw new Error(`${name} ${problem}`);
-        this.local.set(id, { id, cmd, args });
+        const { found: cmd, looksFor } = await this.findExisting(agent);
+        if (!cmd) throw new Error(`Couldn’t find ${looksFor.join(" or ")}`);
+        let problem: string | null = null;
+        for (const args of [AgentManager.acpArgs(agent), ...(HAND_INSTALLED[id]?.olderArgs ?? [])]) {
+          const why = await checkCanChat({ cmd, args, env: this.localEnv() });
+          if (!why) {
+            this.local.set(id, { id, cmd, args });
+            problem = null;
+            break;
+          }
+          problem ??= why; // report the current arguments' problem
+        }
+        if (problem) throw new Error(`${path.basename(cmd)} ${problem}`);
       }
       this.adding = null;
       this.settings.agent = id;
@@ -936,7 +920,7 @@ export class AgentManager {
       for (const l of this.updateListeners) l(id); // restart it if it's running another way
       return true;
     } catch (e) {
-      this.adding = { id, name: agent.name, command: command ?? null, error: (e as Error).message, busy: false };
+      this.adding = { id, name: agent.name, error: (e as Error).message, busy: false };
       return false;
     } finally {
       if ((this.installing as InstallProgress | null)?.phase === "waiting") this.installing = null;

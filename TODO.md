@@ -66,6 +66,13 @@ Downloaded agents' sizes are now read from the archive (zip central
 directory, gzip trailer), within 4% of real installs. Gemini and OpenCode
 installed by hand passed the ACP check as existing installations.
 
+The agent view is two radio cards with an Install / Use button. There's no
+way to edit the command any more: a wrong command is a bug in
+`HAND_INSTALLED`. Older versions' ACP flags are tried in turn (`olderArgs`:
+Gemini's `--experimental-acp`), and an agent that quits without answering
+`initialize` now fails the check instead of passing it. For anything else
+(wrappers, unusual flags), `EYEPATCH_AGENT` still takes any command.
+
 Still to do:
 
 - **Try the new adapters.** Codex, Amp and pi through their adapters, with
@@ -79,7 +86,8 @@ Still to do:
   entry passes no args, but its docs say ACP needs `--acp`, so the managed
   copy may open the terminal UI (the existing installation passes `--acp`).
   Factory's docs say `droid exec --output-format acp`; the registry uses
-  `acp-daemon` (kept). Gemini before v0.33 only takes `--experimental-acp`.
+  `acp-daemon` (kept). The `olderArgs` fallback is untested against a real
+  pre-0.33 Gemini.
 - **Test with real agents**, on macOS with Chrome starting Agent Bridge
   (the login-shell PATH lookup should find Homebrew and npm installs), the
   agents Eyepatch can't run (Nova, Qoder, MiniMax Code) through your own
