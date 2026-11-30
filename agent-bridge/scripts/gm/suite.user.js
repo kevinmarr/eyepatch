@@ -326,6 +326,13 @@
     return [typeof n.remove, await Promise.race([ended, new Promise((r) => setTimeout(() => r("no ondone"), 3000))])];
   });
 
+  await test("notification: timeout calls ondone", async () => {
+    let done;
+    const ended = new Promise((r) => (done = r));
+    GM_notification({ text: "suite", title: "Suite", timeout: 300, ondone: () => done("done") });
+    return Promise.race([ended, new Promise((r) => setTimeout(() => r("no ondone"), 3000))]);
+  });
+
   await test("download a URL", () =>
     new Promise((resolve) => {
       GM_download({ url: `${ORIGIN}/note.txt`, name: "eyepatch-suite/note.txt", onload: () => resolve("loaded"), onerror: (e) => resolve({ error: e.error }) });

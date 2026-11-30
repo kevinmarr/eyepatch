@@ -63,10 +63,6 @@ the side panel, or not at all:
   does this, for one agent and outside the UI. It would also unlock the
   agents in `NOT_OFFERED` (`agent-bridge/src/agents.ts`): pi ACP, and Nova,
   Qoder and MiniMax Code, which don't run on Bun but would on your own Node.
-- **GM notifications:** `bun run test:gm` fails "notification: remove calls
-  ondone" (Eyepatch doesn't call `ondone` when a script removes its
-  notification; Violentmonkey does).
-
 ## 4. Mods
 
 - **Updates for imported mods** (`agent-bridge/src/updates.ts`): checked

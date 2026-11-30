@@ -345,12 +345,13 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
         notifications.set(id, { modId, n, tabId, documentId: sender.documentId, highlight: Boolean(highlight), wants });
         saveNotifications();
         await chrome.notifications.create(id, opts).catch(() => chrome.notifications.create(id, { ...opts, iconUrl: "icons/icon128.png" }));
-        if (timeout > 0) setTimeout(() => chrome.notifications.clear(id).catch(() => {}), Math.min(Number(timeout), 600_000));
+        // clear() doesn't fire onClosed, so these finish it themselves (calling ondone).
+        if (timeout > 0) setTimeout(() => finishNotification(id), Math.min(Number(timeout), 600_000));
         return id;
       }
       case "notificationRemove": {
         const [id] = args;
-        if (notifications.get(id)?.modId === modId) await chrome.notifications.clear(id).catch(() => {});
+        if (notifications.get(id)?.modId === modId) await finishNotification(id);
         return null;
       }
       case "cookie": {
