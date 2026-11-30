@@ -58,7 +58,7 @@ const server = http.createServer((req, res) => {
   };
   switch (u.pathname) {
     case "/suite.html":
-      return send("text/html", `<!doctype html><title>suite</title><script>window.appState = 7</script><p id="suite-out">out</p>`);
+      return send("text/html", `<!doctype html><title>suite</title><script>window.appState = 7; window.readGlobal = (k) => String(window[k])</script><p id="suite-out">out</p>`);
     case "/opened.html":
       return send("text/html", "<title>opened</title>opened");
     case "/note.txt":

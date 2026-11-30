@@ -358,6 +358,10 @@
     unsafeWindow.fromScript = { n: 5 };
     return unsafeWindow.fromScript.n;
   });
+  await test("unsafeWindow: the page sees what the script sets", () => {
+    unsafeWindow.seenByPage = 42;
+    return unsafeWindow.readGlobal("seenByPage"); // suite.html's own function
+  });
   await test("unsafeWindow calls page functions, with callbacks", () => unsafeWindow.Array.from([1, 2, 3], (x) => x * 2).join(","));
   await test("unsafeWindow.document is the page's", () => unsafeWindow.document.getElementById("suite-out").id);
 

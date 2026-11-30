@@ -141,7 +141,7 @@ await page.goto("http://127.0.0.1:8123/page.html");
 const ds = (k) => page.evaluate((k) => document.documentElement.dataset[k], k);
 const waitDs = async (k, ms = 5000) => {
   for (let t = 0; t < ms; t += 100) {
-    const v = await ds(k);
+    const v = await ds(k).catch(() => undefined); // the page may be reloading
     if (v !== undefined) return v;
     await page.waitForTimeout(100);
   }
@@ -264,7 +264,8 @@ await varsPage.goto(`chrome-extension://${id}/options.html`);
 const varsRow = varsPage.locator('#mods .row[data-mod="vars.user.css"]');
 await varsRow.waitFor({ timeout: 5000 }).catch(() => {});
 await varsRow.locator('[data-do="vars"]').click({ timeout: 5000 }).catch(() => {});
-await varsPage.locator('.vars select[data-var="bg"]').selectOption("rgb(0, 128, 0)", { timeout: 5000 }).catch(() => {});
+await varsPage.locator('.vars .select[data-var="bg"]').click({ timeout: 5000 }).catch(() => {});
+await varsPage.locator('.vars .menu.options [data-value="rgb(0, 128, 0)"]').click({ timeout: 5000 }).catch(() => {});
 for (let i = 0; i < 40 && (await bg()) !== "rgb(0, 128, 0)"; i++) await page.waitForTimeout(100);
 check("@var changed in Settings applies", (await bg()) === "rgb(0, 128, 0)", await bg());
 check("…without a reload", (await page.evaluate(() => window.marker)) === undefined && (await page.evaluate(() => window.fromMod)) === "changed");

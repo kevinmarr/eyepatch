@@ -582,7 +582,9 @@ function varsBox(m) {
           control = `<button type="button" class="switch" role="switch" aria-checked="${value === "1"}" ${attrs} aria-label="${esc(v.label)}"></button>`;
           break;
         case "select":
-          control = `<select class="field" ${attrs}>${v.options.map((o) => `<option value="${esc(o.value)}"${o.value === value ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select>`;
+          control =
+            `<span class="menu-anchor"><button type="button" class="field select" ${attrs} aria-haspopup="listbox" aria-expanded="false">` +
+            `<span class="grow">${esc(v.options.find((o) => o.value === value)?.label ?? value)}</span>${icon("chevron-down", { size: 16, cls: "chevron" })}</button></span>`;
           break;
         case "range":
           control =
@@ -630,7 +632,61 @@ $("mods").addEventListener("input", (e) => {
   if (el.type === "range") el.nextElementSibling.textContent = el.value + (v?.unit ?? "");
   if (el.type === "color") el.nextElementSibling.textContent = el.value;
   if (el.type === "number" && el.value === "") return;
-  setVar(id, el.dataset.var, el.value, el.tagName === "SELECT" ? 0 : 250);
+  setVar(id, el.dataset.var, el.value, 250);
+});
+
+/** A @var dropdown's options, in a menu under it (one open at a time). */
+function closeVarSelect(focus = false) {
+  const open = $("mods").querySelector(".select[aria-expanded='true']");
+  if (!open) return;
+  open.setAttribute("aria-expanded", "false");
+  open.nextElementSibling?.remove();
+  if (focus) open.focus();
+}
+$("mods").addEventListener("click", (e) => {
+  const option = e.target.closest(".menu.options [data-value]");
+  if (option) {
+    const btn = option.closest(".menu-anchor").querySelector(".select");
+    const id = btn.closest(".vars").dataset.mod;
+    btn.querySelector(".grow").textContent = option.querySelector(".grow").textContent;
+    btn.dataset.value = option.dataset.value;
+    closeVarSelect(true);
+    setVar(id, btn.dataset.var, option.dataset.value);
+    return;
+  }
+  const btn = e.target.closest(".select[data-var]");
+  if (!btn) return;
+  const wasOpen = btn.getAttribute("aria-expanded") === "true";
+  closeVarSelect();
+  if (wasOpen) return;
+  const id = btn.closest(".vars").dataset.mod;
+  const v = state.mods.find((m) => m.id === id)?.vars?.find((x) => x.name === btn.dataset.var);
+  if (!v) return;
+  const current = btn.dataset.value ?? v.value ?? v.default;
+  btn.setAttribute("aria-expanded", "true");
+  btn.insertAdjacentHTML(
+    "afterend",
+    `<div class="menu options" role="listbox" aria-label="${esc(v.label)}">` +
+      v.options
+        .map((o) => `<button type="button" class="menu-item" role="option" aria-selected="${o.value === current}" data-value="${esc(o.value)}"><span class="grow">${esc(o.label)}</span>${o.value === current ? icon("check", { size: 16, cls: "check" }) : ""}</button>`)
+        .join("") +
+      `</div>`,
+  );
+  (btn.nextElementSibling.querySelector('[aria-selected="true"]') ?? btn.nextElementSibling.firstElementChild)?.focus();
+});
+document.addEventListener("click", (e) => !e.target.closest(".vars .menu-anchor") && closeVarSelect());
+$("mods").addEventListener("keydown", (e) => {
+  const list = e.target.closest(".menu.options");
+  if (!list) return;
+  if (e.key === "Escape") {
+    e.stopPropagation();
+    closeVarSelect(true);
+  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const items = [...list.children];
+    const i = items.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1);
+    items[(i + items.length) % items.length].focus();
+  }
 });
 
 /** Bring the linked mod into view and focus; it's let go on the next click or key. */

@@ -92,7 +92,7 @@
 .var-grid { display: grid; grid-template-columns: minmax(120px, max-content) minmax(0, 1fr); align-items: center; gap: 10px 20px; }
 .var-label { font-size: var(--fs-ui); color: var(--text-muted); }
 .var-grid .field { width: 100%; max-width: 320px; }
-.var-grid select.field { appearance: auto; }
+.var-grid .menu-anchor { max-width: 320px; }
 .var-grid .range, .var-grid .number, .var-grid .color { display: flex; align-items: center; gap: 10px; }
 .var-grid .number .field { max-width: 120px; }
 .var-grid input[type="range"] { flex: 1; max-width: 260px; accent-color: var(--text); }

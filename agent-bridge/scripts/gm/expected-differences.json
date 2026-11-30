@@ -37,5 +37,9 @@
   "notification: timeout calls ondone": {
     "why": "added after reference.json was recorded from Violentmonkey (Tampermonkey takes timeout too)",
     "eyepatch": "done"
+  },
+  "unsafeWindow: the page sees what the script sets": {
+    "why": "added after reference.json was recorded from Violentmonkey",
+    "eyepatch": "42"
   }
 }
