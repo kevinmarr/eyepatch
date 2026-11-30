@@ -231,11 +231,14 @@ const PLATFORM = (() => {
   return `${os}-${arch}${musl ? "-musl" : ""}`;
 })();
 
+/** Why there's no managed copy, for Settings: the reasons in NO_MANAGED_COPY are ours, not the user's. */
+const notSupported = (agent: RegistryAgent) => `Not supported for ${agent.name}`;
+
 function howToInstall(agent: RegistryAgent): { binary: BinaryTarget } | { npx: NpxDist } | { reason: string } {
   const binary = PLATFORM ? agent.distribution.binary?.[PLATFORM] : undefined;
   if (binary) return { binary };
   if (agent.distribution.npx) return { npx: agent.distribution.npx };
-  if (agent.distribution.uvx) return { reason: "Needs Python (uv), which Eyepatch doesn't install yet" };
+  if (agent.distribution.uvx) return { reason: notSupported(agent) }; // needs Python (uv), which Eyepatch doesn't install yet
   return { reason: "Not available for this computer" };
 }
 
@@ -760,7 +763,7 @@ export class AgentManager {
     const switching = this.local.has(id) || Boolean(this.installed.get(id)?.adapterFor);
     if (!managed()) {
       if (NO_MANAGED_COPY[id] || HIDDEN[id]) {
-        this.failInstall(id, NO_MANAGED_COPY[id] ?? HIDDEN[id]);
+        this.failInstall(id, NO_MANAGED_COPY[id] && agent ? notSupported(agent) : (NO_MANAGED_COPY[id] ?? HIDDEN[id]));
         return false;
       }
       if (!agent) {
@@ -845,7 +848,7 @@ export class AgentManager {
     const agent = this.registry.find((a) => a.id === id);
     if (!agent) return null;
     const how = howToInstall(agent);
-    const managedReason = NO_MANAGED_COPY[id] ?? ("reason" in how ? how.reason : null);
+    const managedReason = NO_MANAGED_COPY[id] ? notSupported(agent) : "reason" in how ? how.reason : null;
     const existing = await this.findExisting(agent);
     return {
       id,
@@ -912,7 +915,10 @@ export class AgentManager {
           }
           problem ??= why; // report the current arguments' problem
         }
-        if (problem) throw new Error(`Your ${agent.name} ${problem}. Updating it may help.`);
+        if (problem) {
+          console.warn(`[agents] ${cmd} ${problem}`);
+          throw new Error(`ACP connect error. Try updating ${agent.name}.`);
+        }
       }
       this.adding = null;
       this.settings.agent = id;
@@ -987,7 +993,10 @@ export class AgentManager {
         this.progress({ phase: "checking" });
         const spec = resolveLaunch(launch, tmp);
         const problem = await checkCanChat(adapter ? { ...spec, env: { ...this.localEnv(), ...spec.env } } : spec);
-        if (problem) throw new Error(`${agent.name} ${problem}, so it can't be used with Eyepatch`);
+        if (problem) {
+          console.warn(`[agents] ${agent.id} ${problem}`);
+          throw new Error(`ACP connect error. ${agent.name} can't be used with Eyepatch yet.`);
+        }
       }
       await Bun.write(path.join(tmp, INSTALL_INFO), JSON.stringify(info, null, 2));
       await fs.rm(dest, { recursive: true, force: true });
@@ -1088,7 +1097,7 @@ export class AgentManager {
         mode,
         command: local ? [local.cmd, ...local.args].map(quoteArg).join(" ") : (inst?.adapterFor ?? null),
         kind: "binary" in how ? "download" : "npx" in how ? "npm" : null,
-        unavailable: (NO_MANAGED_COPY[a.id] ?? ("reason" in how ? how.reason : null)) as string | null,
+        unavailable: (NO_MANAGED_COPY[a.id] ? notSupported(a) : "reason" in how ? how.reason : null) as string | null,
       };
     };
     const byFeatured = (a: RegistryAgent) => {

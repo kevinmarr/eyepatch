@@ -36,7 +36,7 @@ test("an existing installation is found on the PATH, checked, launched and remov
   expect([card?.mode, card?.installedVersion]).toEqual(["existing", "existing"]);
 
   expect(await m.useExisting("fake-wrong")).toBe(false);
-  expect(m.view().adding?.error).toBe("Your Wrong Agent quit when started as an agent. Updating it may help.");
+  expect(m.view().adding?.error).toBe("ACP connect error. Try updating Wrong Agent.");
   m.clearAdding();
 
   await m.remove("fake");
