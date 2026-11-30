@@ -106,19 +106,45 @@
 .mods-updates { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; font-size: var(--fs-ui); }
 .mods-updates .btn.quiet { margin-left: -12px; }
 
-/* One agent in "Add an agent": its two ways in */
+/* One agent in "Add an agent": radio cards for its two ways in, then Install / Use */
 .dialog-head #add-back + h2 { flex: 1; margin-left: 4px; }
 .dialog-head:has(#add-back:not([hidden])) { justify-content: flex-start; gap: 4px; padding-left: 12px; }
-.way-desc { margin: 0 14px 12px; font-size: var(--fs-ui); }
-.ways { display: flex; flex-direction: column; gap: 4px; }
-.option.way { align-items: flex-start; padding-top: 12px; padding-bottom: 12px; }
-.option.way .sub + .sub { margin-top: 4px; }
-.option.way .sub.reason { color: var(--text-faint); display: flex; align-items: center; gap: 6px; }
-.option.way[disabled] { cursor: default; background: transparent; }
-.option.way[disabled] .name { color: var(--text-muted); }
-.option.way .installed { margin-top: 2px; }
-.way-links { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 10px 14px 0; font-size: var(--fs-ui); }
-.way-links a, .way-links .link { color: var(--text-muted); text-decoration: underline; text-decoration-color: var(--text-faint); text-underline-offset: 3px; }
-.way-links .link { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
-.way-links a:hover, .way-links .link:hover { color: var(--text); }
-#existing-form { padding: 10px 2px 0 14px; }
+.ways { display: flex; flex-direction: column; gap: 20px; padding: 8px 12px 8px; }
+.way-cards { display: flex; flex-direction: column; gap: 10px; }
+.way { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; border: 1px solid var(--line); border-radius: var(--r-xl); transition: border-color .15s, box-shadow .15s; }
+.way:has(input:checked) { border-color: var(--text); box-shadow: inset 0 0 0 .5px var(--text); }
+.way:not(.off):not(:has(input:checked)):not(:has(input:disabled)):hover { border-color: var(--text-faint); }
+.way-pick { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 14px 6px 14px 16px; cursor: pointer; }
+.way:not(:has(.info)) .way-pick { padding-right: 16px; }
+.way-pick .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.way-pick .name { font-size: 15px; font-weight: 500; line-height: 1.4; }
+.way-pick .sub { font-size: var(--fs-ui); line-height: 1.45; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.way-pick .sub code { font-family: var(--mono); font-size: 12.5px; }
+.way-pick .sub .spin { vertical-align: -2px; }
+.way input[type="radio"] { appearance: none; flex: none; display: grid; place-content: center; width: 18px; height: 18px; margin: 0; border: 1.5px solid var(--text-faint); border-radius: 50%; background: transparent; cursor: pointer; }
+.way input[type="radio"]:checked { border-color: var(--text); }
+.way input[type="radio"]:checked::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--text); }
+.way input[type="radio"]:focus-visible { outline: none; }
+body:not(.pointer) .way:has(input:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
+/* Unavailable: dashed, a "no" sign where the radio would be, the reason in place of the details. */
+.way.off { border-style: dashed; }
+.way.off .way-pick { cursor: default; }
+.way.off .name { color: var(--text-muted); }
+.way-off { flex: none; color: var(--text-faint); }
+.ways[aria-busy] .way-pick { cursor: default; opacity: .55; }
+.way .installed { flex: none; }
+.info { position: relative; display: flex; margin: 14px 10px 0 0; padding: 4px; border-radius: var(--r-sm); color: var(--text-faint); cursor: default; outline: none; }
+.info:hover, .info:focus-visible { color: var(--text); }
+body:not(.pointer) .info:focus-visible { outline: 2px solid var(--text); }
+.info .tip {
+  display: none; position: absolute; z-index: 10; top: calc(100% + 6px); right: -6px; width: max-content; max-width: 280px;
+  padding: 8px 12px; background: var(--popover); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-pop);
+  font-size: var(--fs-meta); line-height: 1.45; color: var(--text);
+}
+.info:hover .tip, .info:focus-visible .tip { display: block; }
+.way-command { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; padding: 0 12px 14px 48px; }
+.way-command .error-text { margin: 0; }
+.way-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-height: 36px; }
+.way-foot .working { flex: 1; min-width: 0; }
+.way-foot .btn { min-width: 88px; }
+.way-foot .btn:disabled { cursor: default; }

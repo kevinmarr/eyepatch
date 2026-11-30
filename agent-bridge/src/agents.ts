@@ -121,7 +121,7 @@ const HAND_INSTALLED: Record<string, { commands?: string[]; args?: string[]; doc
   // Factory's docs say `--output-format acp`; the registry has used acp-daemon since droid 0.197, so a current droid takes it.
   "factory-droid": { docs: "https://docs.factory.com/ide-integrations" },
   "fast-agent": { docs: "https://fast-agent.ai/acp/" },
-  // `--acp` since v0.33; older versions only take --experimental-acp (Change command).
+  // `--acp` since v0.33; older versions only take --experimental-acp (Settings offers the command to fix).
   gemini: { commands: ["gemini"], docs: "https://geminicli.com/docs/cli/acp-mode/" },
   "github-copilot-cli": { commands: ["copilot"], docs: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server" },
   "grok-build": { commands: ["grok"], docs: "https://docs.x.ai/build/cli/headless-scripting" },
@@ -850,7 +850,7 @@ export class AgentManager {
   private async findExisting(agent: RegistryAgent): Promise<{ found: string | null; command: string; looksFor: string[]; adapter: boolean }> {
     await this.searchPathReady;
     const adapter = ADAPTERS[agent.id];
-    // `command`: the adapter installed by hand, for "Change command".
+    // `command`: the adapter installed by hand, for the command field in Settings.
     if (adapter) return { found: this.which(adapter.cli), command: adapter.bin, looksFor: [adapter.cli], adapter: true };
     const names = AgentManager.localCommandNames(agent);
     const args = AgentManager.acpArgs(agent);

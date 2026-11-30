@@ -420,10 +420,10 @@ $("add-status").addEventListener("click", (e) => {
   if (e.target.closest("[data-do=refresh]")) post({ type: "agents_refresh" });
   if (e.target.closest("[data-do=existing-dismiss]")) post({ type: "agent_use_existing_clear" });
   if (e.target.closest("[data-do=existing-retry]")) {
-    const { id, command } = state.agents.adding ?? {};
+    const { id, command, error } = state.agents.adding ?? {};
     post({ type: "agent_use_existing_clear" });
     // Back to the agent, with its command open to fix.
-    openAddDialog({ id, command: command ?? agentDetails.get(id)?.existing.command ?? "" });
+    openAddDialog({ id, command: command ?? agentDetails.get(id)?.existing.command ?? "", error });
   }
 });
 
@@ -440,25 +440,29 @@ $("add-dialog").addEventListener("click", (e) => e.target === $("add-dialog") &&
 
 const agentDetails = new Map(); // agent id -> what Agent Bridge found for it (see inspect in agents.ts)
 let shownAgent = null; // the agent open in the dialog, or null for the list
-let commandOpen = false; // its "Change command" field is showing
+let chosenWay = null; // "managed" or "existing" as picked in its view; null: the default
+let commandOpen = false; // reopened to fix the command of a failed existing installation
 let commandDraft = "";
+let wayError = null; // why that existing installation didn't work
 
-/** `id`: open straight to that agent, with `command` in its command field (to fix after a failure). */
-function openAddDialog({ id = null, command = null } = {}) {
+/** `id`: open straight to that agent, with `command` in its command field and `error` above it (to fix after a failure). */
+function openAddDialog({ id = null, command = null, error = null } = {}) {
   $("add-filter").value = "";
   $("add-dialog").showModal();
-  showAgent(id, command);
+  showAgent(id, command, error);
   if (!id) $("add-filter").focus();
 }
 
-function showAgent(id, command = null) {
+function showAgent(id, command = null, error = null) {
   shownAgent = id;
   commandOpen = command != null;
   commandDraft = command ?? "";
+  wayError = error;
+  chosenWay = commandOpen ? "existing" : null;
   if (id) post({ type: "agent_inspect", id }); // fresh each time: it may have been installed meanwhile
   renderAddDialog();
   if (commandOpen) $("existing-command")?.focus();
-  else if (id) $("add-list").querySelector(".option:not([disabled])")?.focus();
+  else if (id) $("add-list").querySelector("input[name=way]:checked:not([disabled])")?.focus();
 }
 
 const fmtBytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
@@ -468,7 +472,7 @@ function renderAddDialog() {
   const a = shownAgent && state.agents.list.find((x) => x.id === shownAgent);
   if (shownAgent && !a) shownAgent = null;
   $("add-back").hidden = !a;
-  $("add-h").textContent = a ? a.name : "Add an agent";
+  $("add-h").textContent = a ? `Choose how to run ${a.name}` : "Add an agent";
   $("add-search").hidden = Boolean(a);
   const html = a ? agentWays(a, agentDetails.get(a.id)) : agentList();
   // Rebuild only on change, so a command being typed keeps its focus.
@@ -496,61 +500,95 @@ function agentList() {
   );
 }
 
-/** One agent: "Eyepatch managed" and "Existing installation", either of which may be unavailable. */
+/** An info icon that shows `text` on hover or focus. */
+const infoTip = (text) =>
+  `<span class="info" tabindex="0" role="img" aria-label="${esc(text)}">${icon("info", { size: 16 })}<span class="tip" aria-hidden="true">${esc(text)}</span></span>`;
+
+/**
+ * One agent: a radio card each for "Eyepatch managed" and "Existing
+ * installation", then Install / Use. The command field shows only when the
+ * existing installation needs one: not found, or it failed.
+ */
 function agentWays(a, d) {
   const name = esc(a.name);
-  const current = (mode) => (a.mode === mode ? `<span class="installed">${icon("check", { size: 14 })}In use</span>` : "");
-  const busy = Boolean(state.agents.installing && !state.agents.installing.update) || Boolean(state.agents.adding?.busy);
+  const ins = state.agents.installing;
+  const adding = state.agents.adding;
+  const busy = Boolean(ins && !ins.update) || Boolean(adding?.busy);
+  const error = adding?.id === a.id && !adding.busy && adding.error ? adding.error : wayError;
+  const managedOff = a.unavailable ?? (d && !d.managed.available ? d.managed.reason || "Not available" : null);
+  const ex = d?.existing;
+  const inUse = a.installedVersion ? a.mode : null;
+  const way = chosenWay ?? (error ? "existing" : inUse) ?? (ex?.found || managedOff ? "existing" : "managed");
+  const needsCommand = way === "existing" && Boolean(d) && (!ex.found || Boolean(error) || commandOpen);
 
-  const size = d?.managed.size ? ` Uses approximately ${fmtBytes(d.managed.size)} of disk space.` : "";
-  const managed =
-    `<button type="button" class="option way" role="listitem" data-way="managed"${a.unavailable || busy ? " disabled" : ""}>` +
-    `<span class="main"><span class="name">Eyepatch managed</span>` +
-    `<span class="sub">Eyepatch downloads and auto-updates its own installation of ${name}.${size}</span>` +
-    (a.unavailable ? `<span class="sub reason">${esc(a.unavailable)}</span>` : "") +
-    `</span>${current("managed")}</button>`;
+  const card = ({ value, title, line, tip = "", off = null, extra = "" }) =>
+    `<div class="way${off ? " off" : ""}">` +
+    `<label class="way-pick">` +
+    (off ? icon("ban", { size: 18, cls: "way-off" }) : `<input type="radio" name="way" value="${value}"${way === value ? " checked" : ""}${busy ? " disabled" : ""} />`) +
+    `<span class="main"><span class="name">${title}</span><span class="sub">${off ? esc(off) : line}</span></span>` +
+    (inUse === value ? `<span class="installed">${icon("check", { size: 14 })}In use</span>` : "") +
+    `</label>${tip && !off ? infoTip(tip) : ""}${extra}</div>`;
 
-  let found;
-  if (!d) found = `<span class="sub reason">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}Looking on this computer…</span>`;
-  else if (d.existing.found) found = `<span class="sub mono">${esc(d.existing.adapter ? d.existing.found : d.existing.command)}</span>`;
-  else found = `<span class="sub reason">Not found on this computer (looked for ${esc(d.existing.looksFor.join(", "))})</span>`;
-  const existing =
-    `<button type="button" class="option way" role="listitem" data-way="existing"${!d?.existing.found || busy ? " disabled" : ""}>` +
-    `<span class="main"><span class="name">Existing installation</span>` +
-    `<span class="sub">Point Eyepatch at an existing installation of ${name}. Uses less disk space.</span>${found}</span>` +
-    `${current("existing")}</button>`;
+  const managed = card({
+    value: "managed",
+    title: "Eyepatch managed",
+    line: d?.managed.size ? `${fmtBytes(d.managed.size)} · auto-updates` : "Auto-updates",
+    tip: `Eyepatch downloads its own copy of ${a.name} and keeps it up to date.`,
+    off: managedOff,
+  });
 
-  // When the guess is wrong: the command to start it in ACP mode, and where its docs say what that is.
-  const docs = d?.existing.docs ? `<a href="${esc(d.existing.docs)}" target="_blank" rel="noreferrer">How to set up ${name} for ACP</a>` : "";
-  const links = d
-    ? `<div class="way-links">${commandOpen ? "" : `<button type="button" class="link" data-do="change-command">Change command</button>`}${docs}</div>`
+  let line, tip;
+  if (!d) line = `${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })} Looking on this computer…`;
+  else if (ex.found) {
+    line = `<code>${esc(ex.found)}</code>` + (ex.adapter?.size ? ` · ${fmtBytes(ex.adapter.size)} adapter` : "");
+    tip = ex.adapter
+      ? `Uses your ${ex.adapter.cli} through an ACP adapter that Eyepatch keeps up to date.`
+      : `Uses the ${a.name} you installed. You keep it up to date.`;
+  } else {
+    line = "Not found on this computer";
+    tip = `Looked for ${ex.looksFor.join(", ")}.`;
+  }
+  const docs = ex?.docs
+    ? `<a class="icon-btn" href="${esc(ex.docs)}" target="_blank" rel="noreferrer" aria-label="How to set up ${name} for ACP" title="How to set up ${name} for ACP">${icon("book-open")}</a>`
     : "";
-  const form = commandOpen
-    ? `<form id="existing-form" class="local-form"><input id="existing-command" class="field mono" name="command" autocomplete="off" spellcheck="false" value="${esc(commandDraft || d?.existing.command || "")}" aria-label="Command that starts ${name} in ACP mode" />` +
-      `<button type="submit" class="btn primary"${busy ? " disabled" : ""}>Use</button></form>`
+  const command = needsCommand
+    ? `<div class="way-command">` +
+      (error ? `<p class="error-text">${esc(error)}</p>` : "") +
+      `<div class="code-form"><input id="existing-command" class="field mono" name="command" autocomplete="off" spellcheck="false" placeholder="Command" value="${esc(commandDraft || ex.command || "")}" aria-label="Command that starts ${name} in ACP mode"${busy ? " disabled" : ""} />${docs}</div></div>`
     : "";
-  return (a.description ? `<p class="muted way-desc">${esc(a.description)}</p>` : "") + `<div class="ways" role="list">${managed}${existing}</div>` + form + links;
+  const existing = card({ value: "existing", title: "Existing installation", line, tip, extra: command });
+
+  let status = "";
+  if (ins && !ins.update) status = `Installing ${esc(ins.name)}…`;
+  else if (adding?.busy) status = `Checking your ${esc(adding.name)}…`;
+  const off = way === "managed" ? managedOff : !d;
+  // Nothing to do for the way already in use.
+  const submit = way === inUse && !needsCommand ? "" : `<button type="submit" class="btn primary"${busy || off ? " disabled" : ""}>${way === "managed" ? "Install" : "Use"}</button>`;
+  return (
+    `<form id="way-form" class="ways"${busy ? ` aria-busy="true"` : ""}><div class="way-cards" role="radiogroup" aria-label="How to run ${name}">${managed}${existing}</div>` +
+    (status || submit ? `<div class="way-foot">${status ? `<span class="working">${icon("loader-circle", { size: 15, stroke: 2.25, cls: "spin" })}${status}</span>` : ""}${submit}</div>` : "") + `</form>`
+  );
 }
 
 $("add-list").addEventListener("click", (e) => {
   const open = e.target.closest("[data-agent-id]")?.dataset.agentId;
-  if (open) return showAgent(open);
-  if (e.target.closest("[data-do=change-command]")) {
-    commandOpen = true;
-    commandDraft = agentDetails.get(shownAgent)?.existing.command ?? "";
-    renderAddDialog();
-    return $("existing-command").focus();
-  }
-  const way = e.target.closest("[data-way]:not([disabled])")?.dataset.way;
-  if (!way) return;
-  post(way === "managed" ? { type: "agent_install", id: shownAgent } : { type: "agent_use_existing", id: shownAgent });
-  $("add-dialog").close();
+  if (open) showAgent(open);
+});
+$("add-list").addEventListener("change", (e) => {
+  if (e.target.name !== "way") return;
+  chosenWay = e.target.value;
+  renderAddDialog();
+  $("add-list").querySelector("input[name=way]:checked")?.focus();
 });
 $("add-list").addEventListener("submit", (e) => {
   e.preventDefault();
-  const command = $("existing-command").value.trim();
-  if (!command) return;
-  post({ type: "agent_use_existing", id: shownAgent, command });
+  const way = new FormData(e.target).get("way");
+  if (way === "managed") post({ type: "agent_install", id: shownAgent });
+  else if (way === "existing") {
+    const command = $("existing-command")?.value.trim();
+    if ($("existing-command") && !command) return $("existing-command").focus();
+    post({ type: "agent_use_existing", id: shownAgent, ...(command ? { command } : {}) });
+  } else return;
   $("add-dialog").close();
 });
 
