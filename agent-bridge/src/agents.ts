@@ -239,7 +239,7 @@ function howToInstall(agent: RegistryAgent): { binary: BinaryTarget } | { npx: N
   if (binary) return { binary };
   if (agent.distribution.npx) return { npx: agent.distribution.npx };
   if (agent.distribution.uvx) return { reason: notSupported(agent) }; // needs Python (uv), which Eyepatch doesn't install yet
-  return { reason: "Not available for this computer" };
+  return { reason: "Not available for this OS/CPU" };
 }
 
 /** Run Bun (this executable, acting as Bun) with these args. */
@@ -995,7 +995,7 @@ export class AgentManager {
         const problem = await checkCanChat(adapter ? { ...spec, env: { ...this.localEnv(), ...spec.env } } : spec);
         if (problem) {
           console.warn(`[agents] ${agent.id} ${problem}`);
-          throw new Error(`ACP connect error. ${agent.name} can't be used with Eyepatch yet.`);
+          throw new Error("ACP connect error.");
         }
       }
       await Bun.write(path.join(tmp, INSTALL_INFO), JSON.stringify(info, null, 2));

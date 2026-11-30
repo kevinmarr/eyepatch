@@ -264,6 +264,7 @@ function agentRow(a, auth, agents) {
     else if (unauthenticated && auth.methods.length) actions += `<button type="button" class="btn primary" data-do="auth">Authenticate</button>`;
     const items = [];
     if (auth?.methods.length && !unauthenticated) items.push(`<button type="button" class="menu-item" role="menuitem" data-do="auth">Reauthenticate</button>`);
+    if (!a.custom) items.push(`<button type="button" class="menu-item" role="menuitem" data-do="change-way">Change installation</button>`);
     if (!a.custom) items.push(`<button type="button" class="menu-item danger" role="menuitem" data-do="ask-uninstall" ${agents.installing?.id === a.id ? "disabled" : ""}>${a.mode === "existing" ? "Remove" : "Uninstall"}</button>`);
     if (items.length) {
       actions +=
@@ -322,6 +323,9 @@ $("agents").addEventListener("click", (e) => {
   else if (what === "cancel") {
     if (auth?.signIn) post({ type: "auth_cancel", agentId: a.id });
     picking = null;
+  } else if (what === "change-way") {
+    menuFor = null;
+    openAddDialog(a.id);
   } else if (what === "ask-uninstall") {
     menuFor = null;
     confirming = `agent:${a.id}`;
@@ -439,12 +443,15 @@ $("add-dialog").addEventListener("click", (e) => e.target === $("add-dialog") &&
 const agentDetails = new Map(); // agent id -> what Agent Bridge found for it (see inspect in agents.ts)
 let shownAgent = null; // the agent open in the dialog, or null for the list
 let chosenWay = null; // "managed" or "existing" as picked in its view; null: the default
+let changing = false; // opened from an installed agent's menu to change how it's installed, not to add one
 
-function openAddDialog() {
+/** `id`: an installed agent, to change how it's installed; otherwise the list of agents to add. */
+function openAddDialog(id = null) {
+  changing = Boolean(id);
   $("add-filter").value = "";
   $("add-dialog").showModal();
-  showAgent(null);
-  $("add-filter").focus();
+  showAgent(id);
+  if (!id) $("add-filter").focus();
 }
 
 function showAgent(id) {
@@ -470,14 +477,13 @@ function renderAddDialog() {
 function agentList() {
   const q = $("add-filter").value.trim().toLowerCase();
   const list = state.agents.list
-    .filter((a) => !q || a.name.toLowerCase().includes(q))
+    .filter((a) => !a.installedVersion && (!q || a.name.toLowerCase().includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
   return (
     list
       .map(
         (a) =>
           `<button type="button" class="option" role="listitem" data-agent-id="${esc(a.id)}">${tile(a)}<span class="main"><span class="name">${esc(a.name)}</span></span>` +
-          (a.installedVersion ? `<span class="installed">${icon("check", { size: 14 })}Installed</span>` : "") +
           `${icon("chevron-right", { size: 15 })}</button>`,
       )
       .join("") || `<p class="muted" style="padding: 8px 14px">No agents match.</p>`
@@ -538,8 +544,9 @@ function agentWays(a, d) {
   // After a failed check, using it again would fail the same way (until the dialog is closed, see above).
   const off = way === "managed" ? managedOff : !ex?.found || Boolean(error);
   // Nothing to do for the way already in use.
-  const submit = way === inUse ? "" : `<button type="submit" class="btn primary"${busy || off ? " disabled" : ""}>${way === "managed" ? "Install" : "Use"}</button>`;
-  const back = `<button type="button" class="link" data-do="back">Back</button>`;
+  const label = inUse ? "Switch" : way === "managed" ? "Install" : "Use";
+  const submit = way === inUse ? "" : `<button type="submit" class="btn primary"${busy || off ? " disabled" : ""}>${label}</button>`;
+  const back = changing ? `<button type="button" class="link" data-do="close">Cancel</button>` : `<button type="button" class="link" data-do="back">Back</button>`;
   return (
     `<form id="way-form" class="ways"${busy ? ` aria-busy="true"` : ""}><div class="way-cards" role="radiogroup" aria-label="How to run ${name}">${managed}${existing}</div>` +
     `<div class="way-foot">${status ? `<span class="working">${icon("loader-circle", { size: 15, stroke: 2.25, cls: "spin" })}${status}</span>` : ""}${back}${submit}</div>` +
@@ -551,6 +558,7 @@ $("add-list").addEventListener("click", (e) => {
   const open = e.target.closest("[data-agent-id]")?.dataset.agentId;
   if (open) showAgent(open);
   if (e.target.closest("[data-do=back]")) showAgent(null);
+  if (e.target.closest("[data-do=close]")) $("add-dialog").close();
 });
 $("add-list").addEventListener("change", (e) => {
   if (e.target.name !== "way") return;
