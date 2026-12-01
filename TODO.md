@@ -64,6 +64,20 @@ the side panel, or not at all:
   does this, for one agent and outside the UI. It would also unlock the
   agents in `NOT_OFFERED` (`agent-bridge/src/agents.ts`): pi ACP, and Nova,
   Qoder and MiniMax Code, which don't run on Bun but would on your own Node.
+- **Smaller Agent Bridge: rewrite it in Rust.** Today it's a Bun executable
+  (~90 MB, ~41 MB to download), nearly all of it Bun's runtime, which also
+  runs the npm agents (Codex, Gemini CLI, Copilot, Claude Agent on Windows).
+  In Rust it would be ~5–10 MB, and a JavaScript runtime would be downloaded
+  the first time someone installs an npm agent; people using agents
+  published as downloads (Claude Agent on macOS and Linux, Cursor, OpenCode)
+  would never need one. That runtime should be Node, not Bun: npm agents are
+  built for Node, it's about the same size, its npm replaces `bun add`, and
+  the agents in `NOT_OFFERED` that don't run on Bun would work. Use the
+  person's own recent Node when they have one. Not pnpm: one more download
+  for little gain, since each agent version has its own folder anyway.
+  It's a rewrite of `agent-bridge/src` (~20 files), including the self-update
+  and release signing.
+
 ## 4. Mods
 
 - **Our own color picker for `@var color`.** In Chrome's side panel the
