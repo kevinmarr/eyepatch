@@ -36,9 +36,7 @@ export function varGrid(m, { compact = false } = {}) {
         case "color":
           // <input type=color> only takes #rrggbb; other colors are typed.
           control = /^#[0-9a-f]{6}$/i.test(value)
-            ? // The swatch opens the picker itself: in Chrome's side panel the input's own first click often doesn't.
-              `<span class="color"><span class="swatch-wrap"><button type="button" class="swatch" id="${id}" data-swatch style="background: ${esc(value)}" aria-label="${esc(v.label)}, ${esc(value)}"></button>` +
-              `<input type="color" data-var="${esc(v.name)}" value="${esc(value)}" tabindex="-1" aria-hidden="true" /></span><code>${esc(value)}</code></span>`
+            ? `<span class="color"><input type="color" ${attrs} value="${esc(value)}" /><code>${esc(value)}</code></span>`
             : `<input class="field mono" ${attrs} value="${esc(value)}" spellcheck="false" />`;
           break;
         default:
@@ -80,27 +78,12 @@ export function wireVars(root, { getVar, send }) {
     if (!id) return;
     const v = getVar(id, el.dataset.var);
     if (el.type === "range") el.nextElementSibling.textContent = el.value + (v?.unit ?? "");
-    if (el.type === "color") {
-      el.closest(".color").querySelector("code").textContent = el.value;
-      const swatch = el.closest(".color").querySelector("[data-swatch]");
-      swatch.style.background = el.value;
-      swatch.setAttribute("aria-label", `${v?.label ?? ""}, ${el.value}`);
-    }
+    if (el.type === "color") el.nextElementSibling.textContent = el.value;
     if (el.type === "number" && el.value === "") return;
     setVar(id, el.dataset.var, el.value, 250);
   });
 
   root.addEventListener("click", (e) => {
-    const swatch = e.target.closest(".var-grid [data-swatch]");
-    if (swatch) {
-      const input = swatch.nextElementSibling;
-      try {
-        input.showPicker();
-      } catch {
-        input.click();
-      }
-      return;
-    }
     const sw = e.target.closest(".var-grid [data-var][role=switch]");
     if (sw) {
       const on = sw.getAttribute("aria-checked") !== "true";

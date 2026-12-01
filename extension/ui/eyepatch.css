@@ -453,16 +453,13 @@ button.tool:hover { background: var(--surface); }
 .var-grid input[type="range"] { flex: 1; min-width: 0; max-width: 260px; margin: 0; accent-color: var(--text); }
 .var-grid output, .var-grid .color code { font-family: var(--mono); font-size: 12px; color: var(--text-muted); }
 .var-grid output { min-width: 44px; text-align: right; }
-.var-grid .swatch-wrap { position: relative; display: flex; }
-.var-grid .swatch { width: 36px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-xs); cursor: pointer; }
-/* Under the swatch, so the picker opens there; the swatch is what you click. */
-.var-grid .swatch-wrap input[type="color"] { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.var-grid input[type="color"] { width: 36px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-xs); background: none; cursor: pointer; }
 @media (max-width: 480px) { .var-grid:not(.compact) { grid-template-columns: 1fr; grid-auto-rows: auto; gap: 6px; } }
 .var-grid.compact { grid-template-columns: minmax(84px, max-content) minmax(0, 1fr); grid-auto-rows: minmax(32px, auto); gap: 6px 12px; }
 .var-grid.compact .var-label { font-size: var(--fs-meta); }
 .var-grid.compact .field { height: 32px; padding: 0 8px 0 10px; border-radius: var(--r-sm); font-size: var(--fs-small); }
 .var-grid.compact .number .field { max-width: 88px; }
-.var-grid.compact .swatch { width: 28px; height: 24px; }
+.var-grid.compact input[type="color"] { width: 28px; height: 24px; }
 .option { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 8px 8px 14px; border: 0; border-radius: var(--r-md); background: transparent; text-align: left; }
 .option:hover { background: var(--surface); }
 .option .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
