@@ -28,6 +28,10 @@ body { overflow: hidden; }
 .menu-item .check { margin-left: auto; color: var(--text); }
 .menu-item > .icon { color: var(--text-muted); }
 .menu-item.command { padding-left: 22px; color: var(--text-muted); } /* a mod's own commands, under its row */
+.more-menu .vars-toggle { width: 26px; height: 26px; margin-right: -4px; }
+.more-menu .menu-item.expanded { background: var(--surface); }
+.more-menu .menu-item.expanded .vars-toggle { color: var(--text); }
+.more-menu .var-grid { padding: 10px 10px 12px 22px; }
 
 /* Agent logos are monochrome SVGs from the registry; make them follow the text color. */
 .agent-logo { width: 18px; height: 18px; flex: none; display: block; }

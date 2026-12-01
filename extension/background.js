@@ -506,6 +506,7 @@ chrome.runtime.onConnect.addListener((port) => {
         break;
       }
       case "mod_set_enabled":
+      case "mod_set_vars":
         send(msg);
         break;
       case "menu_command":

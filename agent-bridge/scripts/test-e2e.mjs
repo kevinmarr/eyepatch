@@ -275,6 +275,17 @@ for (let i = 0; i < 40 && (await bg()) !== "rgba(0, 0, 0, 0)"; i++) await page.w
 check("reset to defaults", (await bg()) === "rgba(0, 0, 0, 0)", await bg());
 await varsPage.close();
 
+// …and from "Mods on this page" in the side panel, which stays open while you change it.
+await panel.reload();
+await panel.waitForTimeout(800);
+await panel.locator("#more").click();
+await panel.locator('[data-vars-toggle="vars.user.css"]').click({ timeout: 5000 }).catch(() => {});
+await panel.locator('#more-menu .select[data-var="bg"]').click({ timeout: 5000 }).catch(() => {});
+await panel.locator('#more-menu .menu.options [data-value="rgb(0, 128, 0)"]').click({ timeout: 5000 }).catch(() => {});
+for (let i = 0; i < 40 && (await bg()) !== "rgb(0, 128, 0)"; i++) await page.waitForTimeout(100);
+check("@var changed in the side panel applies", (await bg()) === "rgb(0, 128, 0)", await bg());
+check("…with the menu still open", await panel.locator("#more-menu .var-grid").isVisible());
+
 // Updates: a mod with an @updateURL is offered its newer version in Settings.
 write("upd.user.js", updScript("1.0"));
 const updPage = await ctx.newPage();

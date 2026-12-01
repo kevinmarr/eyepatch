@@ -2,6 +2,7 @@ import { modApplies } from "./match.js";
 import { fillIcons, icon, mark } from "./icons.js";
 import { codeBlock, esc, inline, markdown } from "./markdown.js";
 import { browserTool, toolTitle } from "./tool-names.js";
+import { varGrid, wireVars } from "./mod-vars.js";
 
 const params = new URLSearchParams(location.search);
 // ?demo opens a canned chat (every Markdown element, tools, permissions)
@@ -25,6 +26,8 @@ let port = null;
 let history = null; // past chats, newest first; fetched when the menu opens
 let hasMessages = false;
 let openMenu = null; // "agent" | "more" | "model" | "mode"
+let varsOpen = null; // id of the mod whose @var settings are showing in the More menu
+let moreKey = ""; // what the More menu was last built from
 let attachments = []; // images for the next message: { mimeType, data, thumb }
 let picked = []; // elements picked on the page for the next message: { selector, label, html, text }
 let picking = false;
@@ -470,17 +473,25 @@ function renderMoreMenu() {
   const open = openMenu === "more";
   el.hidden = !open;
   $("more").setAttribute("aria-expanded", String(open));
-  if (!open) return;
-  let html = `<div class="menu-group"><button type="button" class="menu-item" role="menuitem" data-action="settings">${icon("settings")}<span class="grow">Settings</span></button></div>`;
+  if (!open) return (moreKey = "");
   const mods = (state?.mods ?? []).filter((m) => !m.error && tab.url && modApplies(m, tab.url));
+  // Not rebuilt for a changed @var value: the control that changed it may still be in use.
+  const key = JSON.stringify([mods.map((m) => ({ ...m, vars: m.vars?.map(({ value, ...v }) => v) })), state?.menuCommands, history, varsOpen, tab.url]);
+  if (key === moreKey) return;
+  moreKey = key;
+  let html = `<div class="menu-group"><button type="button" class="menu-item" role="menuitem" data-action="settings">${icon("settings")}<span class="grow">Settings</span></button></div>`;
   if (mods.length) {
     html +=
       `<div class="menu-group" role="group" aria-label="Mods on this page"><p class="menu-label">Mods on this page</p>` +
       mods
         .map(
           (m) =>
-            `<div class="menu-item${m.enabled ? "" : " off"}" title="${esc(m.description ?? "")}"><span class="grow">${esc(m.name)}</span>` +
+            `<div class="menu-item${m.enabled ? "" : " off"}${varsOpen === m.id ? " expanded" : ""}" title="${esc(m.description ?? "")}"><span class="grow">${esc(m.name)}</span>` +
+            (m.enabled && m.vars?.length
+              ? `<button type="button" class="icon-btn vars-toggle" data-vars-toggle="${esc(m.id)}" aria-expanded="${varsOpen === m.id}" aria-label="${varsOpen === m.id ? "Hide" : "Show"} settings for ${esc(m.name)}">${icon(varsOpen === m.id ? "chevron-up" : "chevron-down", { size: 16 })}</button>`
+              : "") +
             `<button type="button" class="switch" role="switch" aria-checked="${m.enabled}" aria-label="${esc(m.name)}" data-mod="${esc(m.id)}"></button></div>` +
+            (m.enabled && m.vars?.length && varsOpen === m.id ? varGrid(m, { compact: true }) : "") +
             // The mod's own commands (GM_registerMenuCommand).
             (m.enabled ? (state.menuCommands ?? []) : [])
               .filter((c) => c.modId === m.id)
@@ -502,7 +513,21 @@ function renderMoreMenu() {
   el.innerHTML = html;
 }
 
+wireVars($("more-menu"), {
+  getVar: (id, name) => state?.mods?.find((m) => m.id === id)?.vars?.find((x) => x.name === name),
+  send: (id, name, value) => port.postMessage({ type: "mod_set_vars", id, values: { [name]: value } }),
+});
+
 $("more-menu").addEventListener("click", (e) => {
+  const toggle = e.target.closest("[data-vars-toggle]");
+  if (toggle) {
+    e.stopPropagation(); // the menu re-renders; keep the outside-click handler from closing it
+    varsOpen = varsOpen === toggle.dataset.varsToggle ? null : toggle.dataset.varsToggle;
+    renderMoreMenu();
+    $("more-menu").querySelector(`[data-vars-toggle="${CSS.escape(toggle.dataset.varsToggle)}"]`)?.focus();
+    return;
+  }
+  if (e.target.closest(".var-grid")) return;
   const sw = e.target.closest("[data-mod]");
   if (sw) {
     const enabled = sw.getAttribute("aria-checked") !== "true";

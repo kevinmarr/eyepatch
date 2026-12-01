@@ -4,6 +4,7 @@
 
 import { fillIcons, icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
+import { varGrid, wireVars } from "./mod-vars.js";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
 const demo = DEMO ? await import("./demo-settings.js") : null;
@@ -571,122 +572,17 @@ $("mods-updates").addEventListener("click", (e) => {
 
 /** A UserCSS mod's @var settings, in an inset box under its row. */
 function varsBox(m) {
-  const fields = m.vars
-    .map((v, i) => {
-      const value = v.value ?? v.default;
-      const id = `var-${i}`;
-      const attrs = `id="${id}" data-var="${esc(v.name)}"`;
-      let control;
-      switch (v.type) {
-        case "checkbox":
-          control = `<button type="button" class="switch" role="switch" aria-checked="${value === "1"}" ${attrs} aria-label="${esc(v.label)}"></button>`;
-          break;
-        case "select":
-          control =
-            `<span class="menu-anchor"><button type="button" class="field select" ${attrs} aria-haspopup="listbox" aria-expanded="false">` +
-            `<span class="grow">${esc(v.options.find((o) => o.value === value)?.label ?? value)}</span>${icon("chevron-down", { size: 16, cls: "chevron" })}</button></span>`;
-          break;
-        case "range":
-          control =
-            `<span class="range"><input type="range" ${attrs} value="${esc(value)}"${v.min != null ? ` min="${v.min}"` : ""}${v.max != null ? ` max="${v.max}"` : ""}${v.step != null ? ` step="${v.step}"` : ""} />` +
-            `<output for="${id}">${esc(value)}${esc(v.unit ?? "")}</output></span>`;
-          break;
-        case "number":
-          control =
-            `<span class="number"><input type="number" class="field" ${attrs} value="${esc(value)}"${v.min != null ? ` min="${v.min}"` : ""}${v.max != null ? ` max="${v.max}"` : ""}${v.step != null ? ` step="${v.step}"` : ""} />` +
-            (v.unit ? `<span class="muted">${esc(v.unit)}</span>` : "") +
-            `</span>`;
-          break;
-        case "color":
-          // <input type=color> only takes #rrggbb; other colors are typed.
-          control = /^#[0-9a-f]{6}$/i.test(value)
-            ? `<span class="color"><input type="color" ${attrs} value="${esc(value)}" /><code>${esc(value)}</code></span>`
-            : `<input class="field mono" ${attrs} value="${esc(value)}" spellcheck="false" />`;
-          break;
-        default:
-          control = `<input class="field" ${attrs} value="${esc(value)}" spellcheck="false" />`;
-      }
-      return `<label class="var-label" for="${id}">${esc(v.label)}</label>${control}`;
-    })
-    .join("");
   // Always there: the box isn't rebuilt while you change values (see renderMods).
   return (
-    `<div class="inset-box vars" data-mod="${esc(m.id)}"><div class="var-grid">${fields}</div>` +
+    `<div class="inset-box vars" data-mod="${esc(m.id)}">${varGrid(m)}` +
     `<div class="var-actions"><button type="button" class="btn quiet" data-do="vars-reset">Reset to defaults</button></div>` +
     `</div>`
   );
 }
 
-let varTimer;
-/** Send a changed @var value; typing and dragging are sent once they pause. */
-function setVar(id, name, value, wait = 0) {
-  clearTimeout(varTimer);
-  varTimer = setTimeout(() => post({ type: "mod_set_vars", id, values: { [name]: value } }), wait);
-}
-
-$("mods").addEventListener("input", (e) => {
-  const el = e.target.closest("[data-var]");
-  const id = e.target.closest(".vars")?.dataset.mod;
-  if (!el || !id) return;
-  const v = state.mods.find((m) => m.id === id)?.vars?.find((x) => x.name === el.dataset.var);
-  if (el.type === "range") el.nextElementSibling.textContent = el.value + (v?.unit ?? "");
-  if (el.type === "color") el.nextElementSibling.textContent = el.value;
-  if (el.type === "number" && el.value === "") return;
-  setVar(id, el.dataset.var, el.value, 250);
-});
-
-/** A @var dropdown's options, in a menu under it (one open at a time). */
-function closeVarSelect(focus = false) {
-  const open = $("mods").querySelector(".select[aria-expanded='true']");
-  if (!open) return;
-  open.setAttribute("aria-expanded", "false");
-  open.nextElementSibling?.remove();
-  if (focus) open.focus();
-}
-$("mods").addEventListener("click", (e) => {
-  const option = e.target.closest(".menu.options [data-value]");
-  if (option) {
-    const btn = option.closest(".menu-anchor").querySelector(".select");
-    const id = btn.closest(".vars").dataset.mod;
-    btn.querySelector(".grow").textContent = option.querySelector(".grow").textContent;
-    btn.dataset.value = option.dataset.value;
-    closeVarSelect(true);
-    setVar(id, btn.dataset.var, option.dataset.value);
-    return;
-  }
-  const btn = e.target.closest(".select[data-var]");
-  if (!btn) return;
-  const wasOpen = btn.getAttribute("aria-expanded") === "true";
-  closeVarSelect();
-  if (wasOpen) return;
-  const id = btn.closest(".vars").dataset.mod;
-  const v = state.mods.find((m) => m.id === id)?.vars?.find((x) => x.name === btn.dataset.var);
-  if (!v) return;
-  const current = btn.dataset.value ?? v.value ?? v.default;
-  btn.setAttribute("aria-expanded", "true");
-  btn.insertAdjacentHTML(
-    "afterend",
-    `<div class="menu options" role="listbox" aria-label="${esc(v.label)}">` +
-      v.options
-        .map((o) => `<button type="button" class="menu-item" role="option" aria-selected="${o.value === current}" data-value="${esc(o.value)}"><span class="grow">${esc(o.label)}</span>${o.value === current ? icon("check", { size: 16, cls: "check" }) : ""}</button>`)
-        .join("") +
-      `</div>`,
-  );
-  (btn.nextElementSibling.querySelector('[aria-selected="true"]') ?? btn.nextElementSibling.firstElementChild)?.focus();
-});
-document.addEventListener("click", (e) => !e.target.closest(".vars .menu-anchor") && closeVarSelect());
-$("mods").addEventListener("keydown", (e) => {
-  const list = e.target.closest(".menu.options");
-  if (!list) return;
-  if (e.key === "Escape") {
-    e.stopPropagation();
-    closeVarSelect(true);
-  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-    e.preventDefault();
-    const items = [...list.children];
-    const i = items.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1);
-    items[(i + items.length) % items.length].focus();
-  }
+wireVars($("mods"), {
+  getVar: (id, name) => state.mods.find((m) => m.id === id)?.vars?.find((x) => x.name === name),
+  send: (id, name, value) => post({ type: "mod_set_vars", id, values: { [name]: value } }),
 });
 
 /** Bring the linked mod into view and focus; it's let go on the next click or key. */
@@ -713,12 +609,6 @@ function releaseCurrentMod() {
 $("mods").addEventListener("click", (e) => {
   const what = e.target.closest("[data-do]")?.dataset.do;
   const id = e.target.closest("[data-mod]")?.dataset.mod;
-  const sw = e.target.closest("[data-var][role=switch]");
-  if (sw && id) {
-    const on = sw.getAttribute("aria-checked") !== "true";
-    sw.setAttribute("aria-checked", String(on));
-    return setVar(id, sw.dataset.var, on ? "1" : "0");
-  }
   if (!what || !id) return;
   if (what === "toggle") {
     const sw = e.target.closest("[data-do=toggle]");

@@ -440,6 +440,25 @@ button.tool:hover { background: var(--surface); }
 /* A flow opened under a row (authentication, installing): an outlined box aligned with the name. */
 .inset-box { margin: 0 0 16px 60px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-xl); display: flex; flex-direction: column; gap: 12px; }
 .inset-box.list { padding: 6px; gap: 2px; }
+
+/* A UserCSS mod's @var settings (mod-vars.js): label, then control. .compact is for menus. */
+.var-grid { display: grid; grid-template-columns: minmax(120px, max-content) minmax(0, 1fr); align-items: center; gap: 10px 20px; }
+.var-label { font-size: var(--fs-ui); color: var(--text-muted); }
+.var-grid .field { width: 100%; max-width: 320px; }
+.field.mono { font-family: var(--mono); font-size: 13px; }
+.var-grid .menu-anchor { position: relative; display: flex; max-width: 320px; }
+.var-grid .range, .var-grid .number, .var-grid .color { display: flex; align-items: center; gap: 10px; }
+.var-grid .number .field { max-width: 120px; }
+.var-grid input[type="range"] { flex: 1; min-width: 0; max-width: 260px; margin: 0; accent-color: var(--text); }
+.var-grid output, .var-grid .color code { font-family: var(--mono); font-size: 12px; color: var(--text-muted); }
+.var-grid output { min-width: 44px; text-align: right; }
+.var-grid input[type="color"] { width: 36px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-xs); background: none; cursor: pointer; }
+@media (max-width: 480px) { .var-grid:not(.compact) { grid-template-columns: 1fr; gap: 6px; } }
+.var-grid.compact { grid-template-columns: minmax(84px, max-content) minmax(0, 1fr); gap: 8px 12px; }
+.var-grid.compact .var-label { font-size: var(--fs-meta); }
+.var-grid.compact .field { height: 32px; padding: 0 8px 0 10px; border-radius: var(--r-sm); font-size: var(--fs-small); }
+.var-grid.compact .number .field { max-width: 88px; }
+.var-grid.compact input[type="color"] { width: 28px; height: 24px; }
 .option { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 8px 8px 14px; border: 0; border-radius: var(--r-md); background: transparent; text-align: left; }
 .option:hover { background: var(--surface); }
 .option .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
