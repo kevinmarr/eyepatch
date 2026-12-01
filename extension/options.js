@@ -97,10 +97,7 @@ const installCommand = (v) =>
     linux: `curl -fsSL ${SCRIPTS}/install.sh | EYEPATCH_VERSION=${v} sh`,
     win: `$env:EYEPATCH_VERSION="${v}"; irm ${SCRIPTS}/install.ps1 | iex`,
   })[PLATFORM];
-// Loaded unpacked (no store update URL): probably working on Eyepatch itself,
-// with Agent Bridge running from source (see the README's Dev loop).
-const UNPACKED = DEMO || !chrome.runtime.getManifest().update_url;
-const DEV_INSTALL_COMMAND = "cd agent-bridge && bun install && bun run register:dev && bun run dev";
+// Chrome reached the dev shim, but `bun run dev` isn't running (see the README's Dev loop).
 const START_COMMAND = "cd agent-bridge && bun run dev";
 
 const commandBox = (command) =>
@@ -137,9 +134,14 @@ function bridgeStep(s) {
   }
   // Anything else Chrome reported (e.g. it crashed on start) is worth showing.
   const problem = s.bridgeProblem && s.bridgeProblem !== "missing" ? `<span class="error-text">${esc(s.bridgeProblem)}</span>` : "";
-  const dev = UNPACKED ? `<div class="from-source"><span class="muted">From source</span>${commandBox(DEV_INSTALL_COMMAND)}</div>` : "";
-  return { todo: "Install Agent Bridge", body: install("Install") + dev + problem };
+  return { todo: "Install Eyepatch Agent Bridge", tip: BRIDGE_TIP, body: install("Install") + problem };
 }
+
+const BRIDGE_TIP = "Eyepatch Agent Bridge is the companion application needed to get the browser to talk to a local coding agent.";
+
+/** An info icon that shows `text` on hover or focus. */
+const infoIcon = (text) =>
+  `<span class="info-icon" tabindex="0" role="img" aria-label="${esc(text)}">${icon("info", { size: 14 })}<span class="tip" aria-hidden="true">${esc(text)}</span></span>`;
 
 function renderSetup(s) {
   const hasAgent = Boolean(s.agents?.custom || s.agents?.list.some((a) => a.installedVersion));
@@ -166,7 +168,7 @@ function renderSetup(s) {
     .map((x, i) =>
       x.done
         ? `<li class="done"><span class="step-done">${icon("circle-check", { size: 18 })}</span><div class="main"><span class="name">${x.name}</span></div></li>`
-        : `<li><span class="step">${i + 1}</span><div class="main"><span class="name">${x.todo}</span>${bodies[i]}</div></li>`,
+        : `<li><span class="step">${i + 1}</span><div class="main"><span class="name">${x.todo}${x.tip ? infoIcon(x.tip) : ""}</span>${bodies[i]}</div></li>`,
     )
     .join("");
   if ($("steps").dataset.html !== html) $("steps").innerHTML = $("steps").dataset.html = html;
