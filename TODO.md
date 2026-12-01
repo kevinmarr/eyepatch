@@ -21,18 +21,19 @@ installed agents with sign-in, and the agent catalog. Still needed:
   first) to open the side panel and ask for a change. Maybe a button that
   opens an example page with the panel ready.
 
-- **Signing secrets:** the release workflow signs and notarizes the macOS
-  builds once the Apple secrets it lists are set; until then they're ad-hoc
-  signed (fine with the `curl | sh` installer, which doesn't quarantine).
-  Windows builds are unsigned (SmartScreen); `irm | iex` doesn't mark them
-  either.
-- **First release:** push `v0.1.0` and run the install command on a Mac and
-  a Linux machine that never had the dev setup. Then the first real update:
-  release `v0.1.1`, point `BRIDGE_VERSION` at it in an unpacked copy, and
-  watch Eyepatch update Agent Bridge (`bun run test:update` does this with a
-  fake release, on Linux only so far).
-- **Shorter install URL** (a domain): the raw.githubusercontent.com command
-  doesn't fit in the Setup step's box.
+- **macOS Install button:** Settings downloads
+  `eyepatch-agent-bridge-darwin-<arch>.pkg` from the release for
+  `BRIDGE_VERSION`. v0.1.0 has no .pkg, so release v0.1.1 (the workflow now
+  builds, signs, notarizes and staples one per processor) and point
+  `BRIDGE_VERSION` at it. Then try the button on a Mac that never had the dev
+  setup, and the first real update: an unpacked copy with `BRIDGE_VERSION`
+  ahead of the installed one should update Agent Bridge (`bun run
+  test:update` does this with a fake release, on Linux only so far).
+- **Windows:** builds are unsigned (SmartScreen); `irm | iex` doesn't mark
+  them. An Install button there needs code signing (e.g. Azure Trusted
+  Signing) and a per-user installer that writes the HKCU keys.
+- **Shorter install URL** (a domain): the raw.githubusercontent.com commands
+  don't fit in the Setup step's box (Linux and Windows).
 
 ## 2. Test in real Chrome
 
@@ -92,15 +93,3 @@ the side panel, or not at all:
 - **UserCSS:** preprocessors (Stylus, Less) aren't supported. `@var` values
   are editable in Settings (kept in `mods-state.json`); `test:e2e` covers a
   select, the other controls were only checked with `options.html?demo`.
-
-## 5. Chrome Web Store
-
-The privacy policy is `PRIVACY.md` and `bun run package:extension` makes the
-zip. Still:
-
-- **Store images:** icon, promo tile and screenshots (the side panel over a
-  real site, mid change, and the site after).
-- **First upload:** `bun run package:extension --key key.pem`, and check the
-  ID the dashboard shows is `ilbbppjdddgjalodmdcmgdigaakgblpe` before
-  submitting. (Unverified: that the store still takes `key.pem` in the zip to
-  keep the ID.)

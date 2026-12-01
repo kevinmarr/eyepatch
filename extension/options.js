@@ -79,14 +79,21 @@ function render(s) {
 
 // ---------- setup ----------
 
-// install.sh / install.ps1 download an Agent Bridge release and register it.
-// They install the exact version this extension talks to; after that,
+// macOS: a signed .pkg from the release, opened from Chrome's downloads.
+// Linux and Windows: install.sh / install.ps1 download a release and register
+// it. Either way it's the exact version this extension talks to; after that,
 // Eyepatch updates Agent Bridge itself.
-const PLATFORM = DEMO ? (new URLSearchParams(location.search).get("os") ?? "mac") : (await chrome.runtime.getPlatformInfo()).os;
+const PLATFORM_INFO = DEMO
+  ? { os: new URLSearchParams(location.search).get("os") ?? "mac", arch: "arm64" }
+  : await chrome.runtime.getPlatformInfo();
+const PLATFORM = PLATFORM_INFO.os;
 const SCRIPTS = "https://raw.githubusercontent.com/kevinmarr/eyepatch/main";
+const RELEASES = "https://github.com/kevinmarr/eyepatch/releases/download";
+// x64 Chrome on Apple silicon gets the x64 build, which runs under Rosetta.
+const installerUrl = (v) =>
+  PLATFORM === "mac" ? `${RELEASES}/v${v}/eyepatch-agent-bridge-darwin-${PLATFORM_INFO.arch === "x86-64" ? "x64" : "arm64"}.pkg` : null;
 const installCommand = (v) =>
   ({
-    mac: `curl -fsSL ${SCRIPTS}/install.sh | EYEPATCH_VERSION=${v} sh`,
     linux: `curl -fsSL ${SCRIPTS}/install.sh | EYEPATCH_VERSION=${v} sh`,
     win: `$env:EYEPATCH_VERSION="${v}"; irm ${SCRIPTS}/install.ps1 | iex`,
   })[PLATFORM];
@@ -103,8 +110,14 @@ const commandBox = (command) =>
 function bridgeStep(s) {
   // A spinner only while Eyepatch is busy, never while it's waiting for you to run a command.
   const spinner = (text) => `<span class="working">${icon("loader-circle", { size: 15, stroke: 2.25, cls: "spin" })}${text}</span>`;
+  const pkg = installerUrl(s.bridgeWanted);
   const command = installCommand(s.bridgeWanted);
-  const install = command ? commandBox(command) : `<span class="muted">Agent Bridge runs on macOS, Windows and Linux.</span>`;
+  const install = (label) =>
+    pkg
+      ? `<div><a class="btn primary" href="${esc(pkg)}">${label}</a></div>`
+      : command
+        ? commandBox(command)
+        : `<span class="muted">Agent Bridge runs on macOS, Windows and Linux.</span>`;
   switch (s.bridgeProblem) {
     case "dev_down":
       return { todo: "Start Agent Bridge", body: commandBox(START_COMMAND) };
@@ -118,14 +131,14 @@ function bridgeStep(s) {
         body: `<span class="error-text">Agent Bridge ${esc(s.bridgeVersion)} needs a newer Eyepatch, and no update is available yet. Mods keep running.</span>`,
       };
     case "too_old":
-      return { todo: "Update Agent Bridge", body: install };
+      return { todo: "Update Agent Bridge", body: install("Update") };
     case "update_failed":
-      return { todo: "Update Agent Bridge", body: `<span class="error-text">Couldn’t update to ${esc(s.bridgeWanted)}: ${esc(s.bridgeDetail)}</span>` + install };
+      return { todo: "Update Agent Bridge", body: `<span class="error-text">Couldn’t update to ${esc(s.bridgeWanted)}: ${esc(s.bridgeDetail)}</span>` + install("Update") };
   }
   // Anything else Chrome reported (e.g. it crashed on start) is worth showing.
   const problem = s.bridgeProblem && s.bridgeProblem !== "missing" ? `<span class="error-text">${esc(s.bridgeProblem)}</span>` : "";
   const dev = UNPACKED ? `<div class="from-source"><span class="muted">From source</span>${commandBox(DEV_INSTALL_COMMAND)}</div>` : "";
-  return { todo: "Install Agent Bridge", body: install + dev + problem };
+  return { todo: "Install Agent Bridge", body: install("Install") + dev + problem };
 }
 
 function renderSetup(s) {
