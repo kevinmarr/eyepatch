@@ -70,8 +70,10 @@ the side panel, or not at all:
   Settings); opening it from a button with `showPicker()` didn't help. Build
   a popover like Chrome's (saturation/brightness area, hue slider, eyedropper,
   R/G/B or hex fields) from `.menu`, as the dropdown is, in
-  `extension/mod-vars.js`. It would also take colors the native input can't
-  (`rgb()`, names), which are typed today.
+  `extension/mod-vars.js`. Chrome's picker lets you enter RGB, HSL or hex,
+  but the input's value is always `#rrggbb`: a `@var color` whose value is
+  `rgb(…)`, a name or has alpha gets a text field instead today. Ours could
+  take those too.
 - **Updates for imported mods** (`agent-bridge/src/updates.ts`): checked
   daily and from Settings' "Check for updates"; try it with a real Greasy
   Fork script. An edited mod stops getting offers for good; there's no way
