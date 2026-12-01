@@ -488,7 +488,7 @@ function renderMoreMenu() {
           (m) =>
             `<div class="menu-item${m.enabled ? "" : " off"}${varsOpen === m.id ? " expanded" : ""}" title="${esc(m.description ?? "")}"><span class="grow">${esc(m.name)}</span>` +
             (m.enabled && m.vars?.length
-              ? `<button type="button" class="icon-btn vars-toggle" data-vars-toggle="${esc(m.id)}" aria-expanded="${varsOpen === m.id}" aria-label="${varsOpen === m.id ? "Hide" : "Show"} settings for ${esc(m.name)}">${icon(varsOpen === m.id ? "chevron-up" : "chevron-down", { size: 16 })}</button>`
+              ? `<button type="button" class="icon-btn vars-toggle" data-vars-toggle="${esc(m.id)}" aria-expanded="${varsOpen === m.id}" aria-label="Settings for ${esc(m.name)}" title="Settings">${icon(varsOpen === m.id ? "x" : "sliders-horizontal", { size: 16 })}</button>`
               : "") +
             `<button type="button" class="switch" role="switch" aria-checked="${m.enabled}" aria-label="${esc(m.name)}" data-mod="${esc(m.id)}"></button></div>` +
             (m.enabled && m.vars?.length && varsOpen === m.id ? varGrid(m, { compact: true }) : "") +

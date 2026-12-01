@@ -9,7 +9,6 @@ const PATHS = {
   camera: `<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>`,
   check: `<path d="M20 6 9 17l-5-5"/>`,
   "chevron-down": `<path d="m6 9 6 6 6-6"/>`,
-  "chevron-up": `<path d="m18 15-6-6-6 6"/>`,
   "chevron-left": `<path d="m15 18-6-6 6-6"/>`,
   "chevron-right": `<path d="m9 18 6-6-6-6"/>`,
   "circle-alert": `<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>`,

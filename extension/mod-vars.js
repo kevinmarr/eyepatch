@@ -15,7 +15,7 @@ export function varGrid(m, { compact = false } = {}) {
       let control;
       switch (v.type) {
         case "checkbox":
-          control = `<span><button type="button" class="switch" role="switch" aria-checked="${value === "1"}" ${attrs} aria-label="${esc(v.label)}"></button></span>`;
+          control = `<span class="switch-cell"><button type="button" class="switch" role="switch" aria-checked="${value === "1"}" ${attrs} aria-label="${esc(v.label)}"></button></span>`;
           break;
         case "select":
           control =
