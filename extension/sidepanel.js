@@ -486,7 +486,7 @@ function renderMoreMenu() {
       mods
         .map(
           (m) =>
-            `<div class="menu-item${m.enabled ? "" : " off"}${varsOpen === m.id ? " expanded" : ""}" title="${esc(m.description ?? "")}"><span class="grow">${esc(m.name)}</span>` +
+            `<div class="menu-item mod-row${m.enabled ? "" : " off"}" title="${esc(m.description ?? "")}"><span class="grow">${esc(m.name)}</span>` +
             (m.enabled && m.vars?.length
               ? `<button type="button" class="icon-btn vars-toggle" data-vars-toggle="${esc(m.id)}" aria-expanded="${varsOpen === m.id}" aria-label="Settings for ${esc(m.name)}" title="Settings">${icon(varsOpen === m.id ? "x" : "sliders-horizontal", { size: 16 })}</button>`
               : "") +
