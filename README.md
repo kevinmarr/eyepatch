@@ -23,26 +23,29 @@ messaging), and stops it when Chrome quits. Nothing listens on a port.
    open `chrome://extensions`, turn on **Developer mode**, click **Load
    unpacked** and pick the `extension/` folder.
 2. Chrome opens Eyepatch's Settings page, which doubles as setup. Its first
-   step is installing Agent Bridge with one command. On macOS or Linux:
+   step is installing Agent Bridge. On macOS it's an **Install** button: it
+   downloads a signed, notarized installer package from the
+   [release](https://github.com/kevinmarr/eyepatch/releases); open it from
+   Chrome's downloads. It installs for you only (no password). On Linux it's a
+   command:
 
    ```bash
    curl -fsSL https://raw.githubusercontent.com/kevinmarr/eyepatch/main/install.sh | sh
    ```
 
-   On Windows, in PowerShell (not yet tested):
+   (which works on macOS too). On Windows, in PowerShell (not yet tested):
 
    ```powershell
    irm https://raw.githubusercontent.com/kevinmarr/eyepatch/main/install.ps1 | iex
    ```
 
-   It downloads the latest [release](https://github.com/kevinmarr/eyepatch/releases),
-   checks it against the release's checksums, puts it in
-   `~/Library/Application Support/Eyepatch` (macOS), `~/.local/share/eyepatch`
-   (Linux) or `%LOCALAPPDATA%\Eyepatch` (Windows), and registers it with every
-   Chromium-based browser. The command in Settings installs the exact version
-   that Eyepatch talks to (`EYEPATCH_VERSION=…`); without it you get the latest.
-   After that, Eyepatch updates Agent Bridge itself (see
-   [Updates](#updates)).
+   Either way, Agent Bridge goes in `~/Library/Application Support/Eyepatch`
+   (macOS), `~/.local/share/eyepatch` (Linux) or `%LOCALAPPDATA%\Eyepatch`
+   (Windows) and is registered with every Chromium-based browser. The
+   commands check the download against the release's checksums. Settings
+   installs the exact version that Eyepatch talks to (`EYEPATCH_VERSION=…`
+   in the commands); without it you get the latest. After that, Eyepatch
+   updates Agent Bridge itself (see [Updates](#updates)).
 3. Settings then links to **Allow User Scripts** (mods need it) and installs
    a coding agent.
 4. Click the toolbar icon to open the side panel and ask for a change.
