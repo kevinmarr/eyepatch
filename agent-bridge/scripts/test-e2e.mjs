@@ -16,7 +16,7 @@ let chromium;
 try {
   ({ chromium } = createRequire(import.meta.url)("playwright"));
 } catch {
-  console.error("Playwright isn't installed (npm i -g playwright && npx playwright install chromium).");
+  console.error("Playwright isn't installed: run `bun install` in agent-bridge/.");
   process.exit(1);
 }
 
@@ -33,6 +33,8 @@ const check = (name, ok, detail = "") => {
   if (!ok) failures++;
 };
 
+const updScript = (v) =>
+  `// ==UserScript==\n// @name Updatable\n// @version ${v}\n// @updateURL http://127.0.0.1:8123/upd.user.js\n// @match http://127.0.0.1/none\n// @grant none\n// ==/UserScript==\n// v${v}\n`;
 // ---- test pages ----
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, "http://x");
@@ -41,6 +43,7 @@ const server = http.createServer((req, res) => {
     return res.end(`<!doctype html><title>t</title><script>window.appState = 7</script><h1 id="t">Hello</h1><div id="out">out</div>`);
   }
   if (u.pathname === "/lib.js") return res.end("var LIB = 42;");
+  if (u.pathname === "/upd.user.js") return res.end(updScript("2.0"));
   if (u.pathname === "/note.txt") return res.end("a note");
   if (u.pathname === "/inst.user.js") {
     res.setHeader("content-type", "text/javascript");
@@ -70,8 +73,8 @@ write("gm.user.js", `// ==UserScript==
 // @grant GM_getValue
 // @grant GM_setValue
 // @grant GM_registerMenuCommand
-// @grant GM_download
-// @grant GM.download
+// @grant GM_webRequest
+// @grant GM.webRequest
 // @noframes
 // ==/UserScript==
 const d = document.documentElement.dataset;
@@ -80,8 +83,8 @@ d.info = GM_info.script.name;
 d.page = typeof window.appState;
 d.note = GM_getResourceText("note");
 GM.getResourceUrl("note").then((u) => (d.noteUrl = u.slice(0, 5)));
-try { GM_download("x"); } catch (e) { d.stub = e.message; }
-GM.download("x").catch((e) => (d.asyncStub = e.message));
+try { GM_webRequest([]); } catch (e) { d.stub = e.message; }
+GM.webRequest([]).catch((e) => (d.asyncStub = e.message));
 d.count = GM_getValue("count", 0) + 1;
 GM_setValue("count", Number(d.count));
 GM_registerMenuCommand("Mark it", () => (d.menu = "clicked"));
@@ -138,7 +141,7 @@ await page.goto("http://127.0.0.1:8123/page.html");
 const ds = (k) => page.evaluate((k) => document.documentElement.dataset[k], k);
 const waitDs = async (k, ms = 5000) => {
   for (let t = 0; t < ms; t += 100) {
-    const v = await ds(k);
+    const v = await ds(k).catch(() => undefined); // the page may be reloading
     if (v !== undefined) return v;
     await page.waitForTimeout(100);
   }
@@ -151,8 +154,8 @@ check("GM_info", (await ds("info")) === "GM test");
 check("isolated world can't see page globals", (await ds("page")) === "undefined", await ds("page"));
 check("GM_getResourceText", (await ds("note")) === "a note", await ds("note"));
 check("GM.getResourceUrl", (await waitDs("noteUrl")) === "data:", await ds("noteUrl"));
-check("unsupported grant stub", /GM_download isn't supported/.test((await ds("stub")) ?? ""), await ds("stub"));
-check("unsupported GM.* stub rejects", /GM\.download isn't supported/.test((await waitDs("asyncStub")) ?? ""), await ds("asyncStub"));
+check("unsupported grant stub", /GM_webRequest isn't supported/.test((await ds("stub")) ?? ""), await ds("stub"));
+check("unsupported GM.* stub rejects", /GM\.webRequest isn't supported/.test((await waitDs("asyncStub")) ?? ""), await ds("asyncStub"));
 check("GM storage", (await ds("count")) === "1", await ds("count"));
 check("GM_addStyle", (await color("#out")) === "rgb(0, 128, 0)", await color("#out"));
 check("@grant none runs in the page", (await ds("app")) === "7" && (await page.evaluate(() => window.fromMod)) === "hi", await ds("app"));
@@ -244,6 +247,57 @@ for (let i = 0; i < 50; i++) {
   await new Promise((r) => setTimeout(r, 100));
 }
 check("script change reloads the tab", changedVal === "changed" && (await page.evaluate(() => window.marker)) === undefined, changedVal);
+
+// UserCSS @var: changed in Settings, the style hot-swaps with the new value.
+write("vars.user.css", `/* ==UserStyle==
+@name Vars
+@var select bg "Background" ["none:None*|transparent", "green:Green|rgb(0, 128, 0)"]
+==/UserStyle== */
+@-moz-document domain("127.0.0.1") {
+  h1 { background-color: var(--bg); }
+}
+`);
+const bg = () => page.evaluate(() => getComputedStyle(document.querySelector("h1")).backgroundColor);
+for (let i = 0; i < 40 && (await bg()) !== "rgba(0, 0, 0, 0)"; i++) await page.waitForTimeout(100);
+const varsPage = await ctx.newPage();
+await varsPage.goto(`chrome-extension://${id}/options.html`);
+const varsRow = varsPage.locator('#mods .row[data-mod="vars.user.css"]');
+await varsRow.waitFor({ timeout: 5000 }).catch(() => {});
+await varsRow.locator('[data-do="vars"]').click({ timeout: 5000 }).catch(() => {});
+await varsPage.locator('.vars .select[data-var="bg"]').click({ timeout: 5000 }).catch(() => {});
+await varsPage.locator('.vars .menu.options [data-value="rgb(0, 128, 0)"]').click({ timeout: 5000 }).catch(() => {});
+for (let i = 0; i < 40 && (await bg()) !== "rgb(0, 128, 0)"; i++) await page.waitForTimeout(100);
+check("@var changed in Settings applies", (await bg()) === "rgb(0, 128, 0)", await bg());
+check("…without a reload", (await page.evaluate(() => window.marker)) === undefined && (await page.evaluate(() => window.fromMod)) === "changed");
+check("@var value stored outside the file", JSON.parse(fs.readFileSync(path.join(HOME, "mods-state.json"), "utf8")).vars?.["vars.user.css"]?.bg === "rgb(0, 128, 0)");
+await varsPage.locator('[data-do="vars-reset"]').click({ timeout: 5000 }).catch(() => {});
+for (let i = 0; i < 40 && (await bg()) !== "rgba(0, 0, 0, 0)"; i++) await page.waitForTimeout(100);
+check("reset to defaults", (await bg()) === "rgba(0, 0, 0, 0)", await bg());
+await varsPage.close();
+
+// …and from "Mods on this page" in the side panel, which stays open while you change it.
+await panel.reload();
+await panel.waitForTimeout(800);
+await panel.locator("#more").click();
+await panel.locator('[data-vars-toggle="vars.user.css"]').click({ timeout: 5000 }).catch(() => {});
+await panel.locator('#more-menu .select[data-var="bg"]').click({ timeout: 5000 }).catch(() => {});
+await panel.locator('#more-menu .menu.options [data-value="rgb(0, 128, 0)"]').click({ timeout: 5000 }).catch(() => {});
+for (let i = 0; i < 40 && (await bg()) !== "rgb(0, 128, 0)"; i++) await page.waitForTimeout(100);
+check("@var changed in the side panel applies", (await bg()) === "rgb(0, 128, 0)", await bg());
+check("…with the menu still open", await panel.locator("#more-menu .var-grid").isVisible());
+
+// Updates: a mod with an @updateURL is offered its newer version in Settings.
+write("upd.user.js", updScript("1.0"));
+const updPage = await ctx.newPage();
+await updPage.goto(`chrome-extension://${id}/options.html`);
+await updPage.locator('[data-do="check-updates"]').click({ timeout: 8000 }).catch(() => {});
+const updBtn = updPage.locator('#mods .row[data-mod="upd.user.js"] [data-do="update"]');
+await updBtn.waitFor({ timeout: 8000 }).catch(() => {});
+check("Settings offers a mod's update", (await updBtn.innerText().catch(() => "")) === "Update to 2.0", await updPage.locator("#mods-updates").innerText().catch(() => ""));
+await updBtn.click({ timeout: 2000 }).catch(() => {});
+for (let i = 0; i < 40 && !fs.readFileSync(path.join(MODS, "upd.user.js"), "utf8").includes("v2.0"); i++) await updPage.waitForTimeout(100);
+check("…and installs it", fs.readFileSync(path.join(MODS, "upd.user.js"), "utf8").includes("// v2.0"));
+await updPage.close();
 
 // Mods keep running with Agent Bridge stopped (and gone, so the extension
 // can't start it again) and the service worker restarted.

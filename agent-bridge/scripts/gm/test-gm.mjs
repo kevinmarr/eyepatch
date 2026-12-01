@@ -22,7 +22,7 @@ let chromium;
 try {
   ({ chromium } = createRequire(import.meta.url)("playwright"));
 } catch {
-  console.error("Playwright isn't installed (npm i -g playwright && npx playwright install chromium).");
+  console.error("Playwright isn't installed: run `bun install` in agent-bridge/.");
   process.exit(1);
 }
 
@@ -30,8 +30,23 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BRIDGE_DIR = path.resolve(HERE, "../..");
 const refIdx = process.argv.indexOf("--reference");
 const referenceExt = refIdx > 0 ? path.resolve(process.argv[refIdx + 1]) : null;
-const EXT = referenceExt ?? process.env.EYEPATCH_TEST_EXTENSION ?? path.resolve(BRIDGE_DIR, "../extension");
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "eyepatch-gm-"));
+/**
+ * Eyepatch, as a copy whose optional permissions (downloads, cookies) are
+ * granted from the start: Chrome only grants them through a prompt that
+ * headless Chromium can't answer.
+ */
+function eyepatchWithOptionalPermissions() {
+  const src = path.resolve(BRIDGE_DIR, "../extension");
+  const dest = path.join(TMP, "extension");
+  fs.cpSync(src, dest, { recursive: true });
+  const manifest = JSON.parse(fs.readFileSync(path.join(dest, "manifest.json"), "utf8"));
+  manifest.permissions = [...manifest.permissions, ...(manifest.optional_permissions ?? [])];
+  delete manifest.optional_permissions;
+  fs.writeFileSync(path.join(dest, "manifest.json"), JSON.stringify(manifest, null, 2));
+  return dest;
+}
+const EXT = referenceExt ?? process.env.EYEPATCH_TEST_EXTENSION ?? eyepatchWithOptionalPermissions();
 const file = (name) => fs.readFileSync(path.join(HERE, name), "utf8");
 
 // ---- test server: 127.0.0.1, other.test and blocked.test all land here ----
@@ -43,7 +58,7 @@ const server = http.createServer((req, res) => {
   };
   switch (u.pathname) {
     case "/suite.html":
-      return send("text/html", `<!doctype html><title>suite</title><script>window.appState = 7</script><p id="suite-out">out</p>`);
+      return send("text/html", `<!doctype html><title>suite</title><script>window.appState = 7; window.readGlobal = (k) => String(window[k])</script><p id="suite-out">out</p>`);
     case "/opened.html":
       return send("text/html", "<title>opened</title>opened");
     case "/note.txt":
@@ -96,6 +111,7 @@ let ctx = await launch();
 let [sw] = ctx.serviceWorkers();
 if (!sw) sw = await ctx.waitForEvent("serviceworker");
 const extId = sw.url().split("/")[2];
+if (process.env.DEBUG) ctx.on("console", (m) => m.type() !== "log" && console.log("extension:", m.type(), m.text()));
 const setup = ctx.pages()[0] ?? (await ctx.newPage());
 await setup.goto(`chrome://extensions/?id=${extId}`);
 await setup.locator("#allow-user-scripts cr-toggle").click();
@@ -126,6 +142,7 @@ if (referenceExt) {
   for (let i = 0; i < 80; i++) {
     const n = await worker()?.evaluate(() => chrome.userScripts.getScripts().then((s) => s.length)).catch(() => 0);
     if (n >= 4) break;
+    if (process.env.DEBUG && i % 8 === 0) console.log("registered:", await worker()?.evaluate(() => chrome.userScripts.getScripts().then((s) => s.map((x) => x.id).join())).catch((e) => e.message));
     await new Promise((r) => setTimeout(r, 250));
   }
 }

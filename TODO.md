@@ -50,28 +50,48 @@ the side panel, or not at all:
 
 ## 3. Agents
 
-- **Use an agent you already installed** instead of a managed copy: Settings
-  could find ACP agents on your PATH (or take a command), for people who want
-  to control the version or not spend the disk space. Today only the
-  `EYEPATCH_AGENT` env var does this, for one agent and outside the UI. This
-  would also unlock the registry agents we hide (`NOT_OFFERED` in
-  `agent-bridge/src/agents.ts`): pi ACP, which expects `pi` on your PATH, and
-  Nova, Qoder and MiniMax Code, which don't run on Bun but would run on your
-  own Node.
-
+- **Use an agent you already installed** instead of a managed copy, for
+  people who want to control the version or save disk space (Claude's
+  managed copy is ~470 MB; an adapter pointed at your own `claude` is ~50
+  MB). Built and then parked, since nobody had asked for it yet: branch
+  `parked/agents-use-existing-installations` (Settings → Add an agent offers
+  "Eyepatch managed" or "Existing installation"; adapters for Claude, Codex,
+  Amp and pi; per-agent commands, ACP args and setup links checked against
+  each agent's docs, Nov 2026; download sizes read from archives). Its
+  TODO.md lists what was left. It's ~1,000 lines and its per-agent tables
+  need upkeep as agents change. Today only the `EYEPATCH_AGENT` env var
+  does this, for one agent and outside the UI. It would also unlock the
+  agents in `NOT_OFFERED` (`agent-bridge/src/agents.ts`): pi ACP, and Nova,
+  Qoder and MiniMax Code, which don't run on Bun but would on your own Node.
 ## 4. Mods
 
-- **Updates for imported mods:** scripts from Greasy Fork and similar have
-  `@updateURL`/`@downloadURL`. Check them, offer the update in Settings, and
-  stop once the agent or the user has edited the file.
-- **`unsafeWindow`** in isolated scripts is the isolated `window`, not the
-  page's. Scripts that grant GM functions and also read page globals need
-  `@inject-into page`, where those GM functions don't work.
-- **More of the GM API:** `GM_download`, `GM_cookie`, `GM_getTab`/`GM_saveTab`,
-  `GM_webRequest`; forbidden request headers in `GM_xmlhttpRequest` (needs
-  `declarativeNetRequest`); `GM_notification` click callbacks.
-- **UserCSS:** `@var` values are fixed at their defaults. Settings could let
-  you change them. Preprocessors (Stylus, Less) aren't supported.
+- **Our own color picker for `@var color`.** In Chrome's side panel the
+  native `<input type="color">` usually needs two clicks to open (fine in
+  Settings); opening it from a button with `showPicker()` didn't help. Build
+  a popover like Chrome's (saturation/brightness area, hue slider, eyedropper,
+  R/G/B or hex fields) from `.menu`, as the dropdown is, in
+  `extension/mod-vars.js`. Chrome's picker lets you enter RGB, HSL or hex,
+  but the input's value is always `#rrggbb`: a `@var color` whose value is
+  `rgb(…)`, a name or has alpha gets a text field instead today. Ours could
+  take those too.
+- **Updates for imported mods** (`agent-bridge/src/updates.ts`): checked
+  daily and from Settings' "Check for updates"; try it with a real Greasy
+  Fork script. An edited mod stops getting offers for good; there's no way
+  yet to drop your changes and take the update.
+- **`unsafeWindow`** in isolated scripts is a bridge to the page's `window`
+  (`extension/unsafe-window.js`). Untested with real-world scripts (e.g. ones
+  that hook page functions heavily); each access is a synchronous round trip.
+- **More of the GM API:** `GM_webRequest`. Forbidden headers in
+  `GM_xmlhttpRequest` (Cookie, Referer, User-Agent...) are set with a
+  declarativeNetRequest session rule; they aren't reapplied after a redirect.
+  `GM_notification`'s `onclick` is untested (the GM
+  suite can't click a notification); `ondone` is covered. `GM_download` and
+  `GM_cookie` use optional permissions that Settings asks for on the mod's
+  row; the GM suite runs with them pre-granted, so check the "Allow
+  downloads" button and the not-yet-allowed error by hand.
+- **UserCSS:** preprocessors (Stylus, Less) aren't supported. `@var` values
+  are editable in Settings (kept in `mods-state.json`); `test:e2e` covers a
+  select, the other controls were only checked with `options.html?demo`.
 
 ## 5. Chrome Web Store
 

@@ -84,3 +84,10 @@
 .add-list .tile { width: 32px; height: 32px; border-radius: 9px; font-size: 13px; }
 .add-list .tile img { width: 18px; height: 18px; }
 .add-list .installed { display: flex; align-items: center; gap: 5px; font-size: var(--fs-meta); color: var(--text-faint); }
+
+
+/* A UserCSS mod's @var settings */
+.inset-box.vars { margin: 0 0 8px; display: flex; flex-direction: column; gap: 12px; }
+.var-actions { display: flex; justify-content: flex-end; }
+.mods-updates { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; font-size: var(--fs-ui); }
+.mods-updates .btn.quiet { margin-left: -12px; }

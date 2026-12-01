@@ -34,7 +34,14 @@ const state = {
   userScripts: true,
   modErrors: {},
   mods: [
-    { id: "substack-readable-toc.user.css", name: "Substack: legible table of contents", description: "Moves the contents into the margin", enabled: true, matches: ["*://*.substack.com/*"] },
+    { id: "substack-readable-toc.user.css", name: "Substack: legible table of contents", description: "Moves the contents into the margin", enabled: true, matches: ["*://*.substack.com/*"], vars: [
+      { name: "accent", type: "color", label: "Highlight color", default: "#1a73e8", value: "#d93025" },
+      { name: "width", type: "range", label: "Margin width", default: "240", min: 160, max: 360, step: 10, unit: "px" },
+      { name: "side", type: "select", label: "Side", default: "left", options: [{ label: "Left", value: "left" }, { label: "Right", value: "right" }] },
+      { name: "numbers", type: "checkbox", label: "Number sections", default: "1" },
+      { name: "gap", type: "number", label: "Gap", default: "12", min: 0, max: 48, unit: "px" },
+      { name: "font", type: "text", label: "Font", default: "inherit" },
+    ] },
     { id: "substack-hide-subscribe.user.css", name: "Hide in-article subscribe prompts", enabled: false, matches: ["*://*.substack.com/*"] },
   ],
   sessionId: "demo",
@@ -211,6 +218,9 @@ export function connect() {
           return emit({ type: "state", state });
         case "set_effort":
           state.effort.current = msg.value;
+          return emit({ type: "state", state });
+        case "mod_set_vars":
+          for (const [k, v] of Object.entries(msg.values)) state.mods.find((m) => m.id === msg.id).vars.find((x) => x.name === k).value = v;
           return emit({ type: "state", state });
         case "mod_set_enabled":
           state.mods.find((m) => m.id === msg.id).enabled = msg.enabled;

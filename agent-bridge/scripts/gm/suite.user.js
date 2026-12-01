@@ -30,6 +30,14 @@
 // @grant        GM_getResourceURL
 // @grant        GM.getResourceUrl
 // @grant        GM_info
+// @grant        GM_getTab
+// @grant        GM_saveTab
+// @grant        GM_getTabs
+// @grant        GM.getTab
+// @grant        GM_notification
+// @grant        GM_download
+// @grant        GM.download
+// @grant        GM_cookie
 // @noframes
 // ==/UserScript==
 
@@ -163,6 +171,11 @@
     const { kind, r } = await xhr({ url: `${OTHER}/redirect?to=${encodeURIComponent(`${BLOCKED}/echo`)}` });
     return { kind, status: r.status };
   });
+  await test("xhr: headers fetch won't send (Referer, User-Agent, Cookie)", async () => {
+    const r = await GM.xmlHttpRequest({ url: `${ORIGIN}/echo`, headers: { Referer: "http://example.test/from", "User-Agent": "SuiteAgent/1", Cookie: "suite=1" }, anonymous: true });
+    const h = JSON.parse(r.responseText).headers;
+    return [h.referer, h["user-agent"], h.cookie];
+  });
   await test("xhr: POST string body and headers", async () => {
     const { r } = await xhr({ method: "POST", url: `${OTHER}/echo`, data: "hello", headers: { "X-Test": "yes", "Content-Type": "text/plain" } });
     const e = echo(r);
@@ -295,6 +308,76 @@
     const t = GM_openInTab(`${ORIGIN}/opened.html`, true);
     return [typeof t, typeof t.close, t.closed];
   });
+
+  await test("getTab starts empty", () => new Promise((r) => GM_getTab((t) => r(t))));
+  await test("saveTab then getTab and getTabs", async () => {
+    GM_saveTab({ visited: 3 });
+    const tab = await new Promise((r) => GM_getTab(r));
+    const tabs = await new Promise((r) => GM_getTabs(r));
+    return [tab, Object.values(tabs).some((t) => t?.visited === 3)];
+  });
+  await test("GM.getTab", async () => (await GM.getTab()).visited);
+  await test("notification: remove calls ondone", async () => {
+    let done;
+    const ended = new Promise((r) => (done = r));
+    const n = GM_notification({ text: "suite", title: "Suite", ondone: () => done("done") });
+    await new Promise((r) => setTimeout(r, 300));
+    n.remove();
+    return [typeof n.remove, await Promise.race([ended, new Promise((r) => setTimeout(() => r("no ondone"), 3000))])];
+  });
+
+  await test("notification: timeout calls ondone", async () => {
+    let done;
+    const ended = new Promise((r) => (done = r));
+    GM_notification({ text: "suite", title: "Suite", timeout: 300, ondone: () => done("done") });
+    return Promise.race([ended, new Promise((r) => setTimeout(() => r("no ondone"), 3000))]);
+  });
+
+  await test("download a URL", () =>
+    new Promise((resolve) => {
+      GM_download({ url: `${ORIGIN}/note.txt`, name: "eyepatch-suite/note.txt", onload: () => resolve("loaded"), onerror: (e) => resolve({ error: e.error }) });
+    }));
+  await test("download a Blob URL", async () => {
+    const url = URL.createObjectURL(new Blob(["made here"], { type: "text/plain" }));
+    await GM.download({ url, name: "eyepatch-suite/blob.txt" });
+    return "loaded";
+  });
+  await test("cookie: set, list, delete", async () => {
+    const list = () => new Promise((r) => GM_cookie.list({ name: "gmsuite" }, (cookies, err) => r(err ? { err } : cookies.map((c) => c.value))));
+    await new Promise((r) => GM_cookie.set({ name: "gmsuite", value: "v1" }, (_, err) => r(err)));
+    const before = await list();
+    await new Promise((r) => GM_cookie.delete({ name: "gmsuite" }, (_, err) => r(err)));
+    return [before, await list()];
+  });
+  await test("cookie: other sites need @connect", () =>
+    new Promise((r) => GM_cookie.list({ url: `${BLOCKED}/` }, (cookies, err) => r(err ? "blocked" : cookies))));
+
+  // suite.html sets window.appState = 7 in the page.
+  await test("unsafeWindow reads page globals", () => unsafeWindow.appState);
+  await test("unsafeWindow sets page globals", () => {
+    unsafeWindow.fromScript = { n: 5 };
+    return unsafeWindow.fromScript.n;
+  });
+  await test("unsafeWindow: the page sees what the script sets", () => {
+    unsafeWindow.seenByPage = 42;
+    return unsafeWindow.readGlobal("seenByPage"); // suite.html's own function
+  });
+  await test("an inline <script> it adds runs in the page", () => {
+    const s = document.createElement("script");
+    s.textContent = "document.documentElement.dataset.inlineRan = String(window.appState)";
+    document.documentElement.append(s);
+    s.remove();
+    return document.documentElement.dataset.inlineRan ?? "didn't run";
+  });
+  await test("eval in its own world", () => {
+    try {
+      return eval("1 + 1");
+    } catch (e) {
+      return "blocked";
+    }
+  });
+  await test("unsafeWindow calls page functions, with callbacks", () => unsafeWindow.Array.from([1, 2, 3], (x) => x * 2).join(","));
+  await test("unsafeWindow.document is the page's", () => unsafeWindow.document.getElementById("suite-out").id);
 
   root.gmSuite = JSON.stringify(results);
 })();

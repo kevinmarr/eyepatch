@@ -23,7 +23,8 @@ import { HOME, MODS_DIR } from "./config.ts";
  * EYEPATCH_AGENT="cmd args..." overrides all of this with a custom command.
  */
 
-const REGISTRY_URL = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
+// EYEPATCH_REGISTRY_URL: for tests, which use their own registry.json.
+const REGISTRY_URL = process.env.EYEPATCH_REGISTRY_URL || "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
 const AGENTS_DIR = path.join(HOME, "agents");
 const REGISTRY_CACHE = path.join(HOME, "registry.json");
 const SETTINGS_FILE = path.join(HOME, "settings.json");
@@ -32,15 +33,18 @@ const LOCK_FILE = path.join(AGENTS_DIR, ".lock");
 const BUN_CACHE = path.join(HOME, "cache", "bun");
 
 /**
- * Registry entries we don't offer, and why (reviewed against the registry,
- * Nov 2026). Some aren't agents you can chat with or are retired; the npm
- * ones marked "Bun" were tested and don't run on Bun (they do on Node).
+ * Registry entries we don't list, and why (reviewed against the registry,
+ * Nov 2026). Some aren't agents you can chat with, or are retired or
+ * duplicates; the npm ones marked "Bun" were tested and don't run on Bun
+ * (they do on Node). Using an agent you installed yourself would make the
+ * last four usable: see the parked branch
+ * parked/agents-use-existing-installations.
  */
 const NOT_OFFERED: Record<string, string> = {
   "agoragentic-acp": "It's an agent marketplace, not a coding agent",
   harn: "It's a language for writing agent pipelines, not a coding agent",
   kimi: "Archived by Moonshot AI in favor of Kimi Code",
-  "github-copilot": "Use the other GitHub Copilot entry (this package is broken)",
+  "opencode-v2": "Same as OpenCode, kept in the registry for older installs",
   "pi-acp": "Needs pi installed separately",
   nova: "Doesn't run on Bun yet",
   qoder: "Doesn't run on Bun yet",
@@ -94,8 +98,8 @@ function howToInstall(agent: RegistryAgent): { binary: BinaryTarget } | { npx: N
   const binary = PLATFORM ? agent.distribution.binary?.[PLATFORM] : undefined;
   if (binary) return { binary };
   if (agent.distribution.npx) return { npx: agent.distribution.npx };
-  if (agent.distribution.uvx) return { reason: "Needs Python (uv), which Eyepatch doesn't install yet" };
-  return { reason: "Not available for this computer" };
+  if (agent.distribution.uvx) return { reason: `Not supported for ${agent.name}` }; // needs Python (uv), which Eyepatch doesn't install yet
+  return { reason: "Not available for this OS/CPU" };
 }
 
 /** Run Bun (this executable, acting as Bun) with these args. */
@@ -448,7 +452,7 @@ export class AgentManager {
     const agent = this.registry.find((a) => a.id === id);
     if (!this.installed.has(id)) {
       if (NOT_OFFERED[id]) {
-        this.failInstall(id, NOT_OFFERED[id]);
+        this.failInstall(id, `Not supported for ${agent?.name ?? id}`); // NOT_OFFERED's reasons are ours, not the user's
         return false;
       }
       if (!agent) {
@@ -520,7 +524,10 @@ export class AgentManager {
         // marketplaces or tool servers). Find out before calling it installed.
         this.progress({ phase: "checking" });
         const problem = await checkCanChat(resolveLaunch(launch, tmp));
-        if (problem) throw new Error(`${agent.name} ${problem}, so it can't be used with Eyepatch`);
+        if (problem) {
+          console.warn(`[agents] ${agent.id} ${problem}`);
+          throw new Error("ACP connect error.");
+        }
       }
       await Bun.write(path.join(tmp, INSTALL_INFO), JSON.stringify(info, null, 2));
       await fs.rm(dest, { recursive: true, force: true });
@@ -615,7 +622,7 @@ export class AgentManager {
         version: a.version,
         installedVersion: inst?.version ?? null,
         kind: "binary" in how ? "download" : "npx" in how ? "npm" : null,
-        unavailable: (NOT_OFFERED[a.id] ?? ("reason" in how ? how.reason : null)) as string | null,
+        unavailable: ("reason" in how ? how.reason : null) as string | null,
       };
     };
     const byFeatured = (a: RegistryAgent) => {
@@ -623,6 +630,7 @@ export class AgentManager {
       return i < 0 ? FEATURED.length : i;
     };
     const list = [...this.registry]
+      .filter((a) => !NOT_OFFERED[a.id] || this.installed.has(a.id))
       .sort((a, b) => byFeatured(a) - byFeatured(b) || a.name.localeCompare(b.name))
       .map((a) => ({ ...card(a), featured: FEATURED.includes(a.id) }));
     // Keep an installed agent pickable even if it left the registry.

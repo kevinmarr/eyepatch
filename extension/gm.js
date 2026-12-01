@@ -38,7 +38,7 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
     for (const m of list) {
       if (m.error || !m.enabled || m.kind !== "js") continue;
       const { id, name, enabled, grants, connects, matches, excludeMatches, filter } = m;
-      next.set(id, { id, name, enabled, grants: grants ?? [], connects: connects ?? [], matches, excludeMatches, filter, token: mods.get(id)?.token ?? randomToken() });
+      next.set(id, { id, name, enabled, grants: grants ?? [], connects: connects ?? [], matches, excludeMatches, filter, token: mods.get(id)?.token ?? randomToken(), channel: mods.get(id)?.channel ?? randomToken() });
     }
     mods = next;
     await chrome.storage.local.set({ gmMods: Object.fromEntries(mods) }).catch(() => {});
@@ -47,6 +47,8 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
   }
 
   const getMod = (id) => mods.get(id);
+  /** The name of a mod's unsafeWindow bridge (see unsafe-window.js); kept with its token. */
+  const channelFor = (id) => mods.get(id)?.channel;
   // ---------- storage ----------
   // Each mod's values live in chrome.storage.local under "gmv:<mod id>".
 
@@ -176,6 +178,7 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
   }
 
   function forgetTab(tabId) {
+    void forgetTabObjects(tabId);
     loadStarts.delete(tabId);
     if (menus.delete(tabId)) saveMenus(tabId);
   }
@@ -190,6 +193,84 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
       .catch((e) => console.warn("[eyepatch] menu command:", e));
   }
 
+  // ---------- notifications ----------
+  // GM_notification's onclick and ondone run in the page that showed it.
+  // Kept in session storage, since the service worker may restart while one
+  // is showing.
+
+  const notifications = new Map(); // notification id -> { modId, n, tabId, documentId, highlight, wants }
+  let notificationSeq = 0;
+  const notificationsLoaded = chrome.storage.session
+    .get("gmNotifications")
+    .then(({ gmNotifications }) => {
+      for (const [id, v] of Object.entries(gmNotifications ?? {})) if (!notifications.has(id)) notifications.set(id, v);
+    })
+    .catch(() => {});
+  const saveNotifications = () => chrome.storage.session.set({ gmNotifications: Object.fromEntries(notifications) }).catch(() => {});
+
+  /** Tell the page its notification was clicked (`clicked`) or is gone. */
+  async function callNotification(entry, event) {
+    if (entry.tabId == null || !entry.wants[event]) return;
+    const code = `globalThis.__eyepatchGM?.notified(${JSON.stringify(entry.n)}, ${JSON.stringify(event)});`;
+    await chrome.userScripts
+      .execute({ target: { tabId: entry.tabId, ...(entry.documentId ? { documentIds: [entry.documentId] } : {}) }, js: [{ code }], world: "USER_SCRIPT", worldId: worldIdOf(entry.modId) })
+      .catch(() => {});
+  }
+
+  async function finishNotification(id, clear = true) {
+    const entry = notifications.get(id);
+    if (!entry) return;
+    notifications.delete(id);
+    saveNotifications();
+    if (clear) await chrome.notifications.clear(id).catch(() => {});
+    await callNotification(entry, "done");
+  }
+
+  chrome.notifications.onClicked.addListener(async (id) => {
+    if (!id.startsWith("gm:")) return;
+    await notificationsLoaded;
+    const entry = notifications.get(id);
+    if (!entry) return;
+    if (entry.highlight && entry.tabId != null) {
+      chrome.tabs
+        .update(entry.tabId, { active: true })
+        .then((tab) => chrome.windows.update(tab.windowId, { focused: true }))
+        .catch(() => {});
+    }
+    await callNotification(entry, "click");
+    await finishNotification(id);
+  });
+  chrome.notifications.onClosed.addListener(async (id) => {
+    if (!id.startsWith("gm:")) return;
+    await notificationsLoaded;
+    await finishNotification(id, false);
+  });
+
+  // ---------- per-tab objects (GM_getTab / GM_saveTab) ----------
+  // In session storage, as "gmt:<mod id>" -> { tab id: object }; gone when
+  // the browser closes, and a tab's entry when the tab does.
+
+  const tabsKey = (modId) => `gmt:${modId}`;
+  const tabWrites = new Map(); // mod id -> promise of the last write
+  /** A mod's tab objects, after any save still being written. */
+  const readTabs = async (modId) => {
+    await tabWrites.get(modId);
+    return (await chrome.storage.session.get(tabsKey(modId)).catch(() => ({})))[tabsKey(modId)] ?? {};
+  };
+  function updateTabs(modId, fn) {
+    const next = (tabWrites.get(modId) ?? Promise.resolve()).then(async () => {
+      const tabs = (await chrome.storage.session.get(tabsKey(modId)))[tabsKey(modId)] ?? {};
+      fn(tabs);
+      await chrome.storage.session.set({ [tabsKey(modId)]: tabs });
+    });
+    tabWrites.set(modId, next.catch(() => {}));
+    return next;
+  }
+  async function forgetTabObjects(tabId) {
+    const all = await chrome.storage.session.get(null).catch(() => ({}));
+    for (const k of Object.keys(all)) if (k.startsWith("gmt:") && String(tabId) in all[k]) await updateTabs(k.slice(4), (tabs) => delete tabs[tabId]);
+  }
+
   // ---------- requests from pages ----------
 
   const STORAGE = ["getValue", "setValue", "deleteValue", "listValues", "getValues", "setValues", "deleteValues", "addValueChangeListener"];
@@ -200,6 +281,11 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
     openInTab: ["openInTab"],
     closeTab: ["openInTab"],
     notification: ["notification"],
+    notificationRemove: ["notification"],
+    getTab: ["getTab", "saveTab", "getTabs"],
+    saveTab: ["saveTab"],
+    getTabs: ["getTabs"],
+    cookie: ["cookie"],
     menuRegister: ["registerMenuCommand"],
     menuUnregister: ["registerMenuCommand", "unregisterMenuCommand"],
   };
@@ -249,10 +335,44 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
         return null;
       }
       case "notification": {
-        const [{ title, text, image } = {}] = args;
-        const opts = { type: "basic", iconUrl: image || "icons/icon128.png", title: String(title || mod.name), message: String(text ?? "") || " " };
-        await chrome.notifications.create(`gm:${modId}:${Date.now()}`, opts).catch(() => chrome.notifications.create({ ...opts, iconUrl: "icons/icon128.png" }));
+        // `n` is the page's id for it, used to call its onclick/ondone back.
+        const [{ title, text, image, silent, highlight, timeout, tag } = {}, n, wants = {}] = args;
+        await notificationsLoaded;
+        const id = `gm:${modId}:${tag ? `tag:${String(tag).slice(0, 100)}` : `${Date.now()}:${++notificationSeq}`}`;
+        const opts = { type: "basic", iconUrl: image || "icons/icon128.png", title: String(title || mod.name), message: String(text ?? "") || " ", silent: Boolean(silent) };
+        // A notification with the same tag replaces the last one, which is done.
+        if (notifications.has(id)) await finishNotification(id, false);
+        notifications.set(id, { modId, n, tabId, documentId: sender.documentId, highlight: Boolean(highlight), wants });
+        saveNotifications();
+        await chrome.notifications.create(id, opts).catch(() => chrome.notifications.create(id, { ...opts, iconUrl: "icons/icon128.png" }));
+        // clear() doesn't fire onClosed, so these finish it themselves (calling ondone).
+        if (timeout > 0) setTimeout(() => finishNotification(id), Math.min(Number(timeout), 600_000));
+        return id;
+      }
+      case "notificationRemove": {
+        const [id] = args;
+        if (notifications.get(id)?.modId === modId) await finishNotification(id);
         return null;
+      }
+      case "cookie": {
+        const [op, details = {}] = args;
+        return cookie(mod, op, details, sender.url ?? details.pageUrl);
+      }
+      case "getTab": {
+        if (tabId == null) return {};
+        return (await readTabs(modId))[tabId] ?? {};
+      }
+      case "saveTab": {
+        if (tabId == null) return null;
+        const [obj] = args;
+        await updateTabs(modId, (tabs) => (tabs[tabId] = obj ?? {}));
+        return null;
+      }
+      case "getTabs": {
+        // Only tabs that still exist.
+        const tabs = await readTabs(modId);
+        const open = new Set((await chrome.tabs.query({}).catch(() => [])).map((t) => String(t.id)));
+        return Object.fromEntries(Object.entries(tabs).filter(([id]) => open.has(id)));
       }
       case "menuRegister":
       case "menuUnregister": {
@@ -273,6 +393,135 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
       (e) => sendResponse({ error: String(e?.message ?? e) }),
     );
     return true;
+  }
+
+  // ---------- optional permissions ----------
+  // GM_download and GM_cookie need permissions Eyepatch doesn't ask for at
+  // install; Settings asks when a mod that uses them is there.
+
+  async function needPermission(permission, what) {
+    if (await chrome.permissions.contains({ permissions: [permission] }).catch(() => false)) return;
+    const err = new Error(`${what} needs permission: allow it next to the mod in Eyepatch's Settings`);
+    err.code = "not_permitted";
+    throw err;
+  }
+
+  // ---------- GM_cookie ----------
+
+  const COOKIE_FIELDS = ["domain", "expirationDate", "hostOnly", "httpOnly", "name", "path", "sameSite", "secure", "session", "storeId", "value"];
+
+  /** list, set or delete cookies of the page's site or an @connect host. */
+  async function cookie(mod, op, details, pageUrl) {
+    await needPermission("cookies", "GM_cookie");
+    const url = details.url ? new URL(details.url, pageUrl) : new URL(pageUrl);
+    if (!/^https?:$/.test(url.protocol)) throw new Error(`only http and https cookies, not ${url.protocol}`);
+    if (!connectAllowed(mod, url, pageUrl)) throw new Error(`blocked: add "// @connect ${url.hostname}" to the script's header`);
+    if (details.domain) {
+      const d = String(details.domain).replace(/^\./, "").toLowerCase();
+      if (!connectAllowed(mod, new URL(`${url.protocol}//${d}/`), pageUrl)) throw new Error(`blocked: add "// @connect ${d}" to the script's header`);
+    }
+    const pick = (c) => Object.fromEntries(COOKIE_FIELDS.filter((k) => k in c).map((k) => [k, c[k]]));
+    switch (op) {
+      case "list": {
+        const query = details.domain ? { domain: details.domain } : { url: url.href };
+        if (details.name != null) query.name = String(details.name);
+        if (details.path != null) query.path = String(details.path);
+        return (await chrome.cookies.getAll(query)).map(pick);
+      }
+      case "set": {
+        const c = { url: url.href, name: String(details.name ?? ""), value: String(details.value ?? "") };
+        for (const k of ["domain", "path", "secure", "httpOnly", "expirationDate", "sameSite"]) if (details[k] != null) c[k] = details[k];
+        const set = await chrome.cookies.set(c);
+        if (!set) throw new Error("the cookie wasn't set");
+        return null;
+      }
+      case "delete":
+        await chrome.cookies.remove({ url: url.href, name: String(details.name ?? "") });
+        return null;
+    }
+    throw new Error(`unknown GM_cookie method ${op}`);
+  }
+
+  // ---------- GM_download ----------
+
+  /** A file name Chrome will take: relative, no "..", no characters file systems refuse. */
+  function downloadName(name, url) {
+    let n = String(name || "").replace(/\\/g, "/");
+    if (!n && url) n = decodeURIComponent(new URL(url).pathname.split("/").pop() || "");
+    n = n
+      .split("/")
+      .map((part) => part.replace(/[<>:"|?*\x00-\x1f]/g, "_").replace(/^\.+$/, "_").trim())
+      .filter(Boolean)
+      .join("/");
+    return n || undefined;
+  }
+
+  /** chrome.runtime.onUserScriptConnect, for "gm-download" ports: one download each. */
+  function onDownloadConnect(port) {
+    let downloadId = null;
+    let listener = null;
+    let timer = null;
+    const post = (m) => {
+      try {
+        port.postMessage(m);
+      } catch {}
+    };
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (listener) chrome.downloads?.onChanged.removeListener(listener);
+      listener = null;
+    };
+    port.onDisconnect.addListener(cleanup);
+    port.onMessage.addListener(async (msg) => {
+      if (msg.abort) {
+        cleanup();
+        if (downloadId != null) chrome.downloads.cancel(downloadId).catch(() => {});
+        return;
+      }
+      try {
+        await modsLoaded;
+        const mod = getMod(msg.mod);
+        if (!mod || mod.token !== msg.token) throw new Error(`mod ${msg.mod} isn't running`);
+        if (!mod.grants?.includes("download")) throw new Error("needs @grant GM_download");
+        await needPermission("downloads", "GM_download");
+        const req = msg.request;
+        let url;
+        if (req.body) url = `data:${req.body.type};base64,${req.body.base64}`;
+        else {
+          const u = new URL(req.url);
+          if (!/^https?:$/.test(u.protocol)) throw new Error(`only http and https URLs, not ${u.protocol}`);
+          if (!connectAllowed(mod, u, port.sender?.url)) throw new Error(`blocked: add "// @connect ${u.hostname}" to the script's header`);
+          url = u.href;
+        }
+        const headers = Object.entries(req.headers ?? {}).map(([name, value]) => ({ name, value: String(value) }));
+        const options = { url, saveAs: req.saveAs, filename: downloadName(req.name, req.url) };
+        if (headers.length && !req.body) options.headers = headers;
+        if (["uniquify", "overwrite", "prompt"].includes(req.conflictAction)) options.conflictAction = req.conflictAction;
+        listener = (delta) => {
+          if (delta.id !== downloadId) return;
+          if (delta.state?.current === "complete") {
+            cleanup();
+            post({ type: "load" });
+          } else if (delta.state?.current === "interrupted" || delta.error) {
+            cleanup();
+            const code = delta.error?.current ?? "interrupted";
+            post({ type: "error", error: code, code: code === "USER_CANCELED" ? "aborted" : "download_failed" });
+          }
+        };
+        chrome.downloads.onChanged.addListener(listener);
+        downloadId = await chrome.downloads.download(options);
+        if (req.timeout > 0) {
+          timer = setTimeout(() => {
+            cleanup();
+            chrome.downloads.cancel(downloadId).catch(() => {});
+            post({ type: "timeout" });
+          }, req.timeout);
+        }
+      } catch (e) {
+        cleanup();
+        post({ type: "error", error: String(e?.message ?? e), code: e?.code });
+      }
+    });
   }
 
   // ---------- GM_xmlhttpRequest ----------
@@ -317,8 +566,70 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
     return undefined;
   }
 
+  // ---------- headers fetch won't send ----------
+  // fetch drops forbidden headers (Cookie, Referer, User-Agent, Origin...)
+  // that userscripts set. A declarativeNetRequest session rule sets them on
+  // the extension's own request to that URL while it's in flight. Requests
+  // to the same URL that set such headers wait for each other.
+
+  // Transport-level ones stay the browser's.
+  const UNSETTABLE = new Set(["host", "content-length", "connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "expect"]);
+  const FORBIDDEN = new Set(["accept-charset", "accept-encoding", "cookie", "cookie2", "date", "dnt", "origin", "referer", "user-agent", "via"]);
+  const needsRule = (name) => {
+    const n = name.toLowerCase();
+    return !UNSETTABLE.has(n) && (FORBIDDEN.has(n) || n.startsWith("sec-") || n.startsWith("proxy-") || n.startsWith("access-control-request-"));
+  };
+  const RULE_BASE = 100_000; // dynamic rule 1 is the install redirect (background.js)
+  let ruleSeq = 0;
+  const urlLocks = new Map(); // url -> promise of the request holding its rule
+
+  /** Run `fn` with `headers` set on requests to `url`; resolves with fn's result. */
+  async function withHeaderRule(url, method, headers, fn) {
+    if (!headers.length) return fn();
+    const prev = urlLocks.get(url) ?? Promise.resolve();
+    let release;
+    const mine = new Promise((r) => (release = r));
+    urlLocks.set(url, prev.then(() => mine));
+    await prev;
+    const id = RULE_BASE + (ruleSeq = (ruleSeq + 1) % 100_000);
+    const escaped = url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    try {
+      await chrome.declarativeNetRequest.updateSessionRules({
+        removeRuleIds: [id],
+        addRules: [
+          {
+            id,
+            priority: 1,
+            action: { type: "modifyHeaders", requestHeaders: headers.map(([header, value]) => ({ header, operation: "set", value: String(value) })) },
+            condition: {
+              regexFilter: `^${escaped}$`,
+              resourceTypes: ["xmlhttprequest", "other"],
+              requestMethods: [method.toLowerCase()],
+              tabIds: [chrome.tabs.TAB_ID_NONE],
+              initiatorDomains: [chrome.runtime.id],
+            },
+          },
+        ],
+      });
+      return await fn();
+    } finally {
+      await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [id] }).catch(() => {});
+      release();
+      if (urlLocks.get(url) === mine) urlLocks.delete(url);
+    }
+  }
+  // Rules left by a service worker that stopped mid-request.
+  chrome.declarativeNetRequest
+    .getSessionRules()
+    .then((rules) => {
+      const ids = rules.filter((r) => r.id >= RULE_BASE).map((r) => r.id);
+      if (ids.length) return chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: ids });
+    })
+    .catch(() => {});
+
   /** chrome.runtime.onUserScriptConnect, for "gm-xhr" ports: one request each. */
   function onConnect(port) {
+    if (port.name === "gm-download") return onDownloadConnect(port);
     if (port.name !== "gm-xhr") return;
     const controller = new AbortController();
     let timedOut = false;
@@ -340,7 +651,12 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
         if (!/^https?:$/.test(url.protocol)) throw new Error(`only http and https URLs, not ${url.protocol}`);
         if (!connectAllowed(mod, url, port.sender?.url)) throw new Error(`blocked: add "// @connect ${url.hostname}" to the script's header`);
         const headers = new Headers();
+        const ruled = [];
         for (const [k, v] of Object.entries(req.headers ?? {})) {
+          if (needsRule(k)) {
+            ruled.push([k, v]);
+            continue;
+          }
           try {
             headers.set(k, String(v));
           } catch {}
@@ -349,15 +665,17 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
         const timer = req.timeout > 0 ? setTimeout(() => ((timedOut = true), controller.abort()), req.timeout) : null;
         // The cookies sent are the target site's, as in other userscript
         // managers (anonymous: true sends none); @connect limits the sites.
-        const res = await fetch(url, {
-          method: req.method,
-          headers,
-          body,
-          credentials: req.anonymous ? "omit" : "include",
-          redirect: req.redirect === "manual" || req.redirect === "error" ? req.redirect : "follow",
-          cache: req.nocache ? "no-store" : "default",
-          signal: controller.signal,
-        });
+        const res = await withHeaderRule(url.href, req.method, ruled, () =>
+          fetch(url, {
+            method: req.method,
+            headers,
+            body,
+            credentials: req.anonymous ? "omit" : "include",
+            redirect: req.redirect === "manual" || req.redirect === "error" ? req.redirect : "follow",
+            cache: req.nocache ? "no-store" : "default",
+            signal: controller.signal,
+          }),
+        );
         // Redirects are followed by fetch; a script can't read a response
         // from a site its @connect doesn't allow.
         const finalUrl = new URL(res.url || url);
@@ -391,5 +709,5 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
     });
   }
 
-  return { setMods, readValues, onMessage, onConnect, menusFor, runMenu, navigationStarted, pruneMenus, forgetTab, forget };
+  return { setMods, channelFor, readValues, onMessage, onConnect, menusFor, runMenu, navigationStarted, pruneMenus, forgetTab, forget };
 }

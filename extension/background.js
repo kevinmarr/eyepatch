@@ -40,6 +40,12 @@ let tabRequestSeq = 0;
 let modErrors = {}; // mod id -> registration error
 let lastMods = new Map(); // mod id -> mod, to tell CSS-only changes apart
 let modList = []; // every mod, without its code (for the side panel and Options page)
+// The CSP of the worlds userscripts run in. Chrome's default (the extension's
+// own) blocks eval and new Function there, and inline <script> elements a
+// script adds to the page, which many userscripts rely on; it only governs
+// the user's own mods.
+const WORLD_CSP = "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; object-src 'self'";
+let modUpdates = null; // newer versions of mods from the web, from Agent Bridge (see updates.ts)
 let tokenFor = () => undefined; // mod id -> its GM API token (see gm.js)
 const gm = createGmHost({ onMenusChanged: (tabId) => broadcastState(tabId), onValuesChanged: updateModValues });
 const panels = new Map(); // tab id -> Set of ports (that tab's side panel)
@@ -307,6 +313,9 @@ async function onBridgeMessage(msg) {
     case "agents":
       agents = msg.agents;
       return broadcastState();
+    case "mod_updates":
+      modUpdates = msg.updates;
+      return broadcastState();
     case "history":
       for (const p of panels.get(msg.tabId) ?? []) p.postMessage({ type: "history", items: msg.items });
       return;
@@ -405,6 +414,7 @@ function optionsState() {
     auths: Object.fromEntries(auths),
     userScripts: userScriptsAvailable(),
     mods: modList,
+    modUpdates,
   };
 }
 
@@ -422,7 +432,7 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onMessage.addListener((msg) => {
     if (msg.type === "color_scheme") return setToolbarIcon(msg.dark);
     if (msg.type === "mod_delete") gm.forget(msg.id);
-    if (["agent_install", "agent_remove", "agents_refresh", "auth_start", "auth_input", "auth_cancel", "auth_recheck", "mod_set_enabled", "mod_delete", "mod_reveal", "mod_import"].includes(msg.type)) send(msg);
+    if (["agent_install", "agent_remove", "agents_refresh", "auth_start", "auth_input", "auth_cancel", "auth_recheck", "mod_set_enabled", "mod_set_vars", "mod_delete", "mod_reveal", "mod_import", "mod_update", "mods_check_updates"].includes(msg.type)) send(msg);
   });
 });
 
@@ -501,6 +511,7 @@ chrome.runtime.onConnect.addListener((port) => {
         break;
       }
       case "mod_set_enabled":
+      case "mod_set_vars":
         send(msg);
         break;
       case "menu_command":
@@ -1050,7 +1061,7 @@ async function syncMods(mods, changed, reloadTabs = null) {
     return;
   }
   // Lets mods' report scripts message the extension.
-  await chrome.userScripts.configureWorld({ messaging: true }).catch((e) => console.warn("[eyepatch] configureWorld:", e));
+  await chrome.userScripts.configureWorld({ messaging: true, csp: WORLD_CSP }).catch((e) => console.warn("[eyepatch] configureWorld:", e));
   const existing = await chrome.userScripts.getScripts();
   const ours = existing.filter((s) => s.id.startsWith("mod:")).map((s) => s.id);
   if (ours.length) await chrome.userScripts.unregister({ ids: ours });
@@ -1064,11 +1075,11 @@ async function syncMods(mods, changed, reloadTabs = null) {
       continue;
     }
     // Register per mod so one bad match pattern doesn't block the rest.
-    const scripts = scriptsFor(mod, version, tokenFor(mod.id), usesStorage(mod) ? await gm.readValues(mod.id) : undefined);
+    const scripts = scriptsFor(mod, version, tokenFor(mod.id), usesStorage(mod) ? await gm.readValues(mod.id) : undefined, gm.channelFor(mod.id));
     if (!scripts.length) continue;
     try {
       // The GM API messages the extension from the mod's own world.
-      if (mod.kind === "js" && mod.world !== "main") await chrome.userScripts.configureWorld({ worldId: worldIdOf(mod.id), messaging: true });
+      if (mod.kind === "js" && mod.world !== "main") await chrome.userScripts.configureWorld({ worldId: worldIdOf(mod.id), messaging: true, csp: WORLD_CSP });
       await chrome.userScripts.register(scripts);
     } catch (e) {
       modErrors[mod.id] = String(e?.message ?? e);
@@ -1323,7 +1334,7 @@ chrome.runtime.onUserScriptConnect?.addListener((port) => gm.onConnect(port));
 async function updateModValues(modId, values) {
   const mod = lastMods.get(modId);
   if (!mod || mod.error || !mod.enabled || !userScriptsAvailable()) return;
-  const js = scriptsFor(mod, chrome.runtime.getManifest().version, tokenFor(modId), values).find((s) => s.id.endsWith(":js"));
+  const js = scriptsFor(mod, chrome.runtime.getManifest().version, tokenFor(modId), values, gm.channelFor(modId)).find((s) => s.id.endsWith(":js"));
   if (js) await chrome.userScripts.update([js]).catch((e) => console.warn(`[eyepatch] ${modId}:`, e));
 }
 
