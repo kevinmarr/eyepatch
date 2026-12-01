@@ -362,6 +362,20 @@
     unsafeWindow.seenByPage = 42;
     return unsafeWindow.readGlobal("seenByPage"); // suite.html's own function
   });
+  await test("an inline <script> it adds runs in the page", () => {
+    const s = document.createElement("script");
+    s.textContent = "document.documentElement.dataset.inlineRan = String(window.appState)";
+    document.documentElement.append(s);
+    s.remove();
+    return document.documentElement.dataset.inlineRan ?? "didn't run";
+  });
+  await test("eval in its own world", () => {
+    try {
+      return eval("1 + 1");
+    } catch (e) {
+      return "blocked";
+    }
+  });
   await test("unsafeWindow calls page functions, with callbacks", () => unsafeWindow.Array.from([1, 2, 3], (x) => x * 2).join(","));
   await test("unsafeWindow.document is the page's", () => unsafeWindow.document.getElementById("suite-out").id);
 

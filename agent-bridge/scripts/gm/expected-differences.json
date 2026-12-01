@@ -41,5 +41,13 @@
   "unsafeWindow: the page sees what the script sets": {
     "why": "added after reference.json was recorded from Violentmonkey",
     "eyepatch": "42"
+  },
+  "an inline <script> it adds runs in the page": {
+    "why": "added after reference.json was recorded from Violentmonkey",
+    "eyepatch": "7"
+  },
+  "eval in its own world": {
+    "why": "added after reference.json was recorded from Violentmonkey",
+    "eyepatch": 2
   }
 }

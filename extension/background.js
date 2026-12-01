@@ -40,6 +40,11 @@ let tabRequestSeq = 0;
 let modErrors = {}; // mod id -> registration error
 let lastMods = new Map(); // mod id -> mod, to tell CSS-only changes apart
 let modList = []; // every mod, without its code (for the side panel and Options page)
+// The CSP of the worlds userscripts run in. Chrome's default (the extension's
+// own) blocks eval and new Function there, and inline <script> elements a
+// script adds to the page, which many userscripts rely on; it only governs
+// the user's own mods.
+const WORLD_CSP = "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; object-src 'self'";
 let modUpdates = null; // newer versions of mods from the web, from Agent Bridge (see updates.ts)
 let tokenFor = () => undefined; // mod id -> its GM API token (see gm.js)
 const gm = createGmHost({ onMenusChanged: (tabId) => broadcastState(tabId), onValuesChanged: updateModValues });
@@ -1056,7 +1061,7 @@ async function syncMods(mods, changed, reloadTabs = null) {
     return;
   }
   // Lets mods' report scripts message the extension.
-  await chrome.userScripts.configureWorld({ messaging: true }).catch((e) => console.warn("[eyepatch] configureWorld:", e));
+  await chrome.userScripts.configureWorld({ messaging: true, csp: WORLD_CSP }).catch((e) => console.warn("[eyepatch] configureWorld:", e));
   const existing = await chrome.userScripts.getScripts();
   const ours = existing.filter((s) => s.id.startsWith("mod:")).map((s) => s.id);
   if (ours.length) await chrome.userScripts.unregister({ ids: ours });
@@ -1074,7 +1079,7 @@ async function syncMods(mods, changed, reloadTabs = null) {
     if (!scripts.length) continue;
     try {
       // The GM API messages the extension from the mod's own world.
-      if (mod.kind === "js" && mod.world !== "main") await chrome.userScripts.configureWorld({ worldId: worldIdOf(mod.id), messaging: true });
+      if (mod.kind === "js" && mod.world !== "main") await chrome.userScripts.configureWorld({ worldId: worldIdOf(mod.id), messaging: true, csp: WORLD_CSP });
       await chrome.userScripts.register(scripts);
     } catch (e) {
       modErrors[mod.id] = String(e?.message ?? e);
