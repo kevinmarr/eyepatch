@@ -223,15 +223,30 @@ against any `#sha256=…`). Supported:
   `xmlhttpRequest` (made by the extension, so cross-origin, limited to the
   page's host and `@connect` hosts, including after redirects),
   `registerMenuCommand` and `unregisterMenuCommand` (listed under the mod in the
-  side panel's menu), `openInTab` (http and https), `notification`,
-  `setClipboard`, `getResourceText`, `getResourceURL`, `info` and `log`.
+  side panel's menu), `openInTab` (http and https), `notification` (with
+  `onclick` and `ondone`), `getTab`, `saveTab` and `getTabs` (an object per
+  tab, kept until the tab closes), `setClipboard`, `getResourceText`,
+  `getResourceURL`, `info` and `log`. `download` and `cookie` work on the
+  page's host and `@connect` hosts, and need a permission Eyepatch asks for
+  only when a mod uses them: the mod's row in Settings offers **Allow
+  downloads** or **Allow cookies**.
   `bun run test:gm` checks them against Violentmonkey.
-- **Not supported:** other `GM_` functions (`GM_download`, `GM_cookie`, …) throw
-  an error saying so, and Settings shows the grant as unsupported.
-  `unsafeWindow` is the isolated world's `window`; use `@grant none` or
-  `@inject-into page` for page globals. `@updateURL` updates aren't checked.
-  `GM_xmlhttpRequest` can't set forbidden headers (`Cookie`, `User-Agent`, …),
-  and a redirect to a host not in `@connect` is made but its response withheld.
+- **`unsafeWindow`:** in an isolated world it's the page's own `window`,
+  reached through a bridge (each access crosses worlds, and values are
+  copied as JSON, except DOM nodes and functions). As in any userscript
+  manager, the page can see and tamper with it.
+- **Not supported:** other `GM_` functions throw an error saying so, and
+  Settings shows the grant as unsupported. In the page's own world (`@grant
+  none` or `@inject-into page`) only the functions that need nothing from the
+  extension work. `GM_xmlhttpRequest` can't set forbidden headers (`Cookie`,
+  `User-Agent`, …), and a redirect to a host not in `@connect` is made but its
+  response withheld.
+
+Mods from the web are checked for updates once a day (and from Settings'
+**Check for updates**), using `@updateURL`, `@downloadURL` or the URL they
+were installed from. Settings offers each newer version. A mod that was
+changed since it was installed or last updated stops getting offers, since
+updating it would throw the changes away.
 
 UserCSS styles must be plain CSS: `@var` defaults become CSS custom properties,
 and preprocessors (`@preprocessor stylus`/`less`) aren't supported.
