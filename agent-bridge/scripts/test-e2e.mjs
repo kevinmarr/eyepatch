@@ -16,7 +16,7 @@ let chromium;
 try {
   ({ chromium } = createRequire(import.meta.url)("playwright"));
 } catch {
-  console.error("Playwright isn't installed (npm i -g playwright && npx playwright install chromium).");
+  console.error("Playwright isn't installed: run `bun install` in agent-bridge/.");
   process.exit(1);
 }
 

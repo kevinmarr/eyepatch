@@ -277,8 +277,9 @@ and preprocessors (`@preprocessor stylus`/`less`) aren't supported.
   `scripts/gm/expected-differences.json`. `bun run test:update` builds an
   older, the current and a newer Agent Bridge, serves the current one as a
   fake release (`EYEPATCH_RELEASES_URL`), and checks in Chromium that the
-  older one updates itself and the newer one is refused. All three need
-  Playwright installed.
+  older one updates itself and the newer one is refused. All three use
+  Playwright (a dev dependency); run `bunx playwright install chromium` once
+  in `agent-bridge/` for its Chromium.
 
 ## Updates
 
