@@ -23,12 +23,10 @@ installed agents with sign-in, and the agent catalog. Still needed:
 
 - **macOS Install button:** Settings downloads
   `eyepatch-agent-bridge-darwin-<arch>.pkg` from the release for
-  `BRIDGE_VERSION`. v0.1.0 has no .pkg, so release v0.1.1 (the workflow now
-  builds, signs, notarizes and staples one per processor) and point
-  `BRIDGE_VERSION` at it. Then try the button on a Mac that never had the dev
-  setup, and the first real update: an unpacked copy with `BRIDGE_VERSION`
-  ahead of the installed one should update Agent Bridge (`bun run
-  test:update` does this with a fake release, on Linux only so far).
+  `BRIDGE_VERSION` (v0.1.1 is the first with one). Try the button on a Mac
+  that never had the dev setup, and the first real update: an unpacked copy
+  with `BRIDGE_VERSION` ahead of the installed one should update Agent Bridge
+  (`bun run test:update` does this with a fake release, on Linux only so far).
 - **Windows:** builds are unsigned (SmartScreen); `irm | iex` doesn't mark
   them. An Install button there needs code signing (e.g. Azure Trusted
   Signing) and a per-user installer that writes the HKCU keys.

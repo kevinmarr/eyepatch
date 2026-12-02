@@ -1,6 +1,6 @@
 {
   "name": "eyepatch-agent-bridge",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Agent Bridge for the Eyepatch Chrome extension: runs coding agents over ACP",
   "type": "module",
   "private": true,
