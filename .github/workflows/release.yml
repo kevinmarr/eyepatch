@@ -35,8 +35,11 @@ permissions:
   contents: read
 
 jobs:
+  # Both macOS jobs run on Intel: GitHub's arm64 runners were often too busy
+  # to start a job (Dec 2026). Bun builds both processors' executables from
+  # either, and Apple's signing tools don't care.
   macos-build:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     defaults:
       run:
         working-directory: agent-bridge
@@ -56,7 +59,7 @@ jobs:
 
   macos-sign:
     needs: macos-build
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     environment: release
     env:
       SIGN: ${{ secrets.MACOS_CERTIFICATE != '' }}
