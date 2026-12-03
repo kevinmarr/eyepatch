@@ -270,14 +270,12 @@ fn normalize(p: &Path) -> PathBuf {
 
 /// Placeholders in a saved launch command, filled in at launch: Node (whose
 /// path depends on the computer) and the agent's install folder (so
-/// ~/.eyepatch can move). $BUN is from installs made when Agent Bridge ran
-/// on Bun; those agents now run on Node.
+/// ~/.eyepatch can move).
 const NODE: &str = "$NODE";
-const BUN: &str = "$BUN";
 const DIR: &str = "$DIR";
 
 fn runs_on_node(launch: &LaunchSpec) -> bool {
-    launch.cmd == NODE || launch.cmd == BUN
+    launch.cmd == NODE
 }
 
 /// Run JS entry points with Node.
@@ -312,7 +310,7 @@ fn resolve_launch(launch: &LaunchSpec, dir: &Path) -> LaunchSpec {
     let node = node::current();
     let node_cmd = node.as_ref().map(|n| n.node.to_string_lossy().into_owned()).unwrap_or_else(|| "node".into());
     let fill = |s: &str| -> String {
-        if s == NODE || s == BUN {
+        if s == NODE {
             node_cmd.clone()
         } else if let Some(rest) = s.strip_prefix(DIR) {
             format!("{}{rest}", dir.display())
@@ -1113,7 +1111,5 @@ mod tests {
         assert_eq!(spec.args, vec!["$DIR/bin/a.js", "--acp"]);
         let resolved = resolve_launch(&spec, Path::new("/x/agents/a/1.0.0"));
         assert_eq!(resolved.args, vec!["/x/agents/a/1.0.0/bin/a.js", "--acp"]);
-        // Installs from when Agent Bridge ran on Bun run on Node.
-        assert!(runs_on_node(&LaunchSpec { cmd: BUN.into(), ..Default::default() }));
     }
 }
