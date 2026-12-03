@@ -1,6 +1,6 @@
 // Zip the extension for the Chrome Web Store, into dist/eyepatch-<version>.zip.
-//   bun run package:extension                  an update
-//   bun run package:extension --key key.pem    the first upload
+//   npm run package:extension                     an update
+//   npm run package:extension -- --key key.pem    the first upload
 //
 // Leaves out the demo and design-gallery files and the manifest's "key"
 // (the store rejects it). For the first upload, --key adds the extension's
@@ -8,12 +8,13 @@
 // manifest.json's key gives (and Agent Bridge's native messaging manifest
 // allows). Refuses to package an extension whose BRIDGE_VERSION has no GitHub
 // release yet, since its users' Agent Bridge updates would fail.
-import { $ } from "bun";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { RELEASES } from "../src/update.ts";
+import { BRIDGE_DIR } from "./bridge.mjs";
 
-const root = path.resolve(import.meta.dir, "../..");
+const RELEASES = "https://github.com/kevinmarr/eyepatch/releases/download"; // as in src/update.rs
+const root = path.resolve(BRIDGE_DIR, "..");
 const ext = path.join(root, "extension");
 const DEV_ONLY = ["design.html", "design.js", "demo-chat.js", "demo-settings.js"];
 
@@ -58,7 +59,7 @@ try {
 
   const out = path.join(dist, `eyepatch-${manifest.version}${keyFile ? "-first-upload" : ""}.zip`);
   fs.rmSync(out, { force: true });
-  await $`zip -q -r -X ${out} .`.cwd(stage);
+  if (spawnSync("zip", ["-q", "-r", "-X", out, "."], { cwd: stage, stdio: "inherit" }).status !== 0) throw new Error("zip failed");
   console.log(`${path.relative(root, out)}: Eyepatch ${manifest.version}, talks to Agent Bridge ${bridgeVersion}${keyFile ? ", with key.pem (first upload only)" : ""}`);
 } finally {
   fs.rmSync(stage, { recursive: true, force: true });

@@ -69,21 +69,21 @@ chats and the agents Eyepatch installed.
 
 ### From source
 
-With [Bun](https://bun.sh), register the dev host once, then run Agent Bridge
-in a terminal:
+Agent Bridge is written in Rust. With [Rust](https://rustup.rs) installed,
+register the dev host once, then run Agent Bridge in a terminal:
 
 ```bash
-cd agent-bridge && bun install && bun run register:dev
+cd agent-bridge && cargo run -- install --dev
 ```
 
 ```bash
-bun run dev
+cargo run -- dev
 ```
 
-`register:dev` points the browsers at a small shim that connects to the Agent
-Bridge `bun run dev` runs (see [Dev loop](#dev-loop)). To have Chrome run a
-standalone build instead, `bun run build`, then run
-`dist/<platform>/eyepatch-agent-bridge install`. Load the extension unpacked as above.
+`install --dev` points the browsers at a small shim that connects to the Agent
+Bridge `cargo run -- dev` runs (see [Dev loop](#dev-loop)). To have Chrome run
+a standalone build instead, `cargo build --release`, then run
+`target/release/eyepatch-agent-bridge install`. Load the extension unpacked as above.
 
 ## Tabs and chats
 
@@ -115,9 +115,11 @@ that works with ACP:
 - Agents published as downloads (Claude Agent, Cursor, OpenCode, …) are
   downloaded and checked against the registry's checksum.
 - Agents published as npm packages (Codex, Gemini CLI, GitHub Copilot, …) are
-  installed and run with Bun. Agent Bridge is itself a Bun executable that can
-  act as `bun`, so neither Node nor npm is needed. A few npm agents don't run
-  on Bun (Nova, Qoder, MiniMax Code) and aren't offered.
+  installed with npm and run on Node.js. Your own Node is used if it's version
+  22 or newer (on your `PATH`, or Homebrew's); otherwise the first npm agent
+  you install downloads Node 24 from nodejs.org into `~/.eyepatch/runtime`,
+  checked against its published checksums. `EYEPATCH_SYSTEM_NODE=0` always
+  uses that copy.
 - When the registry lists a newer version, it's installed in the background and
   used once the agent is idle. The old copy is then removed.
 
@@ -233,7 +235,7 @@ against any `#sha256=…`). Supported:
   page's host and `@connect` hosts, and need a permission Eyepatch asks for
   only when a mod uses them: the mod's row in Settings offers **Allow
   downloads** or **Allow cookies**.
-  `bun run test:gm` checks them against Violentmonkey.
+  `npm run test:gm` checks them against Violentmonkey.
 - **`unsafeWindow`:** in an isolated world it's the page's own `window`,
   reached through a bridge (each access crosses worlds, and values are
   copied as JSON, except DOM nodes and functions). As in any userscript
@@ -256,19 +258,21 @@ and preprocessors (`@preprocessor stylus`/`less`) aren't supported.
 
 ## Dev loop
 
-- **Agent Bridge:** `bun run dev` runs it in your terminal with its log on
-  screen, restarting when its source changes. Chrome reaches it through the
-  shim `bun run register:dev` registered, so the extension reloading doesn't
-  restart it or your agents. If it isn't running, Settings and the side panel
+- **Agent Bridge:** `cargo run -- dev` (in `agent-bridge/`) runs it in your
+  terminal with its log on screen; rerun it after changing its source. Chrome
+  reaches it through the shim `cargo run -- install --dev` registered, so the
+  extension reloading doesn't restart it or your agents. If it isn't running, Settings and the side panel
   say so. Without dev mode (a build Chrome starts itself), the log is in
   `~/.eyepatch/logs/agent-bridge.log`.
-- **Extension:** while `bun run dev` runs, saving any file in `extension/`
+- **Extension:** while `cargo run -- dev` runs, saving any file in `extension/`
   calls `chrome.runtime.reload()`, so you never have to visit
   `chrome://extensions`. Reopen the side panel after a reload.
-- **Build:** `bun run build` makes a standalone executable for this computer
-  in `dist/` (`--all` for every platform). It includes the Bun runtime, and its
-  modes are `install`, `uninstall`, `dev`, `mcp`, and the native messaging host
-  Chrome starts.
+- **Build:** `cargo build --release` makes a standalone executable (about
+  5 MB) in `target/release/`. Its modes are `install`, `uninstall`, `dev`,
+  `mcp`, and the native messaging host Chrome starts. Builds made this way
+  count as running from source: the extension accepts any version of them and
+  they never update themselves. The release workflow sets `EYEPATCH_TARGET`
+  (like `linux-x64`) at build time to make a release build.
 - **UI without Chrome:** serve `extension/` over HTTP (e.g.
   `python3 -m http.server -d extension`) and open `sidepanel.html?demo` for a
   canned chat with every Markdown element, tool calls and a permission request
@@ -278,25 +282,26 @@ and preprocessors (`@preprocessor stylus`/`less`) aren't supported.
   Settings, and
   `design.html` for every component. The design rules are in
   `.claude/skills/eyepatch-ui`.
-- **Without Chrome:** `bun run fake-extension "make the h1 red"` starts an
+- **Without Chrome:** `npm run fake-extension "make the h1 red"` starts an
   Agent Bridge and drives it with canned page data. Add `FAKE_AGENT=claude-acp` (any registry
   id) to pick and install that agent first.
-- **Tests:** `bun test` checks match patterns, mod parsing, the native
+- **Tests:** `cargo test` checks match patterns, mod parsing, the native
   messaging format, and Agent Bridge end to end as Chrome runs it (with a fake
-  agent using the browser tools). `EYEPATCH_TEST_BINARY=dist/<platform>/eyepatch-agent-bridge
-  bun test` runs that against a build. `bun run test:e2e` loads the extension
+  agent, `tests/fake-agent.mjs`, using the browser tools; it needs `node`).
+  The scripts below are in `agent-bridge/package.json`: run `npm install` there
+  once. `npm run test:e2e` loads the extension
   in Playwright's Chromium, which starts a real Agent Bridge (registered as
   the test profile's native messaging host), and checks that mods run: styles,
   hot swap, userscripts and their GM functions, menu commands, install from a
-  URL, and import. `bun run test:gm` runs `scripts/gm/suite.user.js` and
+  URL, and import. `npm run test:gm` runs `scripts/gm/suite.user.js` and
   compares every result with `scripts/gm/reference.json`, recorded from
-  Violentmonkey (`bun run test:gm --reference <unpacked Violentmonkey MV3>`
+  Violentmonkey (`npm run test:gm -- --reference <unpacked Violentmonkey MV3>`
   records it again). Differences on purpose are in
-  `scripts/gm/expected-differences.json`. `bun run test:update` builds an
+  `scripts/gm/expected-differences.json`. `npm run test:update` builds an
   older, the current and a newer Agent Bridge, serves the current one as a
   fake release (`EYEPATCH_RELEASES_URL`), and checks in Chromium that the
   older one updates itself and the newer one is refused. All three use
-  Playwright (a dev dependency); run `bunx playwright install chromium` once
+  Playwright (a dev dependency); run `npx playwright install chromium` once
   in `agent-bridge/` for its Chromium.
 
 ## Updates
@@ -329,7 +334,8 @@ update itself once no side panel is open and no agent is working.
 ## Releasing
 
 Agent Bridge releases are built by `.github/workflows/release.yml`. To release
-one, bump `version` in `agent-bridge/package.json`, commit, then push a
+one, bump `version` in `agent-bridge/Cargo.toml` (and run `cargo build` so
+`Cargo.lock` follows), commit, then push a
 matching tag:
 
 ```bash
@@ -355,10 +361,10 @@ releases that don't change `BRIDGE_VERSION` leave Agent Bridge alone.
 
 `PRIVACY.md` is the privacy policy the store listing links to.
 
-- `bun run package:extension` zips `extension/` into `agent-bridge/dist/`
+- `npm run package:extension` zips `extension/` into `agent-bridge/dist/`
   without the demo files and the manifest's `key` (the store rejects it). It
   refuses if `BRIDGE_VERSION` has no GitHub release yet. For the first upload
-  only, add `--key /path/to/key.pem` so the store keeps the extension ID.
+  only, add `-- --key /path/to/key.pem` so the store keeps the extension ID.
 
 ## Config (env vars)
 

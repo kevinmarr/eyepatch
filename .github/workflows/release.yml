@@ -1,5 +1,5 @@
 # Builds Agent Bridge for every platform. Pushing a tag like v0.2.0 (matching
-# agent-bridge/package.json) publishes a GitHub release, which install.sh,
+# agent-bridge/Cargo.toml) publishes a GitHub release, which install.sh,
 # install.ps1, Agent Bridge's self-update and Settings' Install button (the
 # macOS .pkg) download. Running it by hand
 # (Actions → Release → Run workflow) only builds, to check that signing and
@@ -34,9 +34,13 @@ on:
 permissions:
   contents: read
 
+env:
+  # Pinned so a release builds the same way however long after the tag it runs.
+  RUST_VERSION: "1.97.0"
+
 jobs:
   # Both macOS jobs run on Intel: GitHub's arm64 runners were often too busy
-  # to start a job (Dec 2026). Bun builds both processors' executables from
+  # to start a job (Dec 2026). Rust builds both processors' executables from
   # either, and Apple's signing tools don't care.
   macos-build:
     runs-on: macos-15-intel
@@ -47,11 +51,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - run: bun run build darwin-arm64 darwin-x64
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin && rustup default "$RUST_VERSION"
+      - name: Build
+        run: |
+          for t in darwin-arm64:aarch64-apple-darwin darwin-x64:x86_64-apple-darwin; do
+            EYEPATCH_TARGET="${t%%:*}" cargo build --release --locked --target "${t#*:}"
+            mkdir -p "dist/${t%%:*}"
+            cp "target/${t#*:}/release/eyepatch-agent-bridge" "dist/${t%%:*}/"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-unsigned
@@ -70,8 +77,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
-            agent-bridge/package.json
-            agent-bridge/scripts/entitlements.plist
+            agent-bridge/Cargo.toml
             agent-bridge/scripts/macos-pkg.sh
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -106,7 +112,7 @@ jobs:
           identity="$(security find-identity -v -p codesigning "$keychain" | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"')"
           [ -n "$identity" ] || { echo "No Developer ID Application identity in MACOS_CERTIFICATE"; exit 1; }
           for f in build/darwin-*/eyepatch-agent-bridge; do
-            codesign --force --timestamp --options runtime --entitlements agent-bridge/scripts/entitlements.plist --sign "$identity" "$f"
+            codesign --force --timestamp --options runtime --sign "$identity" "$f"
             codesign --verify --strict --verbose=2 "$f"
           done
           if [ "$PKG" = true ]; then
@@ -119,7 +125,7 @@ jobs:
       - name: Build installer packages
         if: env.PKG == 'true'
         run: |
-          version="$(plutil -extract version raw agent-bridge/package.json)"
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' agent-bridge/Cargo.toml | head -1)"
           mkdir -p pkg
           for d in build/darwin-*; do
             target="$(basename "$d")"
@@ -159,7 +165,7 @@ jobs:
         if: env.SIGN != 'true'
         run: |
           for f in build/darwin-*/eyepatch-agent-bridge; do
-            codesign --force --sign - --entitlements agent-bridge/scripts/entitlements.plist "$f"
+            codesign --force --sign - "$f"
           done
 
       - name: Package
@@ -174,8 +180,15 @@ jobs:
           name: macos
           path: out/
 
+  # Static (musl) executables, so they run on any Linux, glibc or not. Each
+  # on its own processor's runner, so no cross-compiler is needed.
   linux:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, target: linux-x64, rust: x86_64-unknown-linux-musl }
+          - { runner: ubuntu-24.04-arm, target: linux-arm64, rust: aarch64-unknown-linux-musl }
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         working-directory: agent-bridge
@@ -183,26 +196,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - run: bun run typecheck
-      - run: bun test
-      - run: bun run build linux-x64 linux-arm64 linux-x64-musl linux-arm64-musl
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt --target "${{ matrix.rust }}" && rustup default "$RUST_VERSION"
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: EYEPATCH_TARGET=${{ matrix.target }} cargo build --release --locked --target ${{ matrix.rust }}
       - name: Package
         run: |
           mkdir -p ../out
-          for d in dist/linux-*; do
-            tar -czf "../out/eyepatch-agent-bridge-$(basename "$d").tar.gz" -C "$d" eyepatch-agent-bridge
-          done
+          tar -czf "../out/eyepatch-agent-bridge-${{ matrix.target }}.tar.gz" -C target/${{ matrix.rust }}/release eyepatch-agent-bridge
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: linux
+          name: ${{ matrix.target }}
           path: out/
 
-  # On Windows, so the executable gets its file details ("Eyepatch Agent
-  # Bridge" in Task Manager), which Bun can't set when cross-compiling.
   windows:
     runs-on: windows-latest
     defaults:
@@ -212,16 +220,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - run: bun run build windows-x64
+      - run: rustup toolchain install "$env:RUST_VERSION" --profile minimal && rustup default "$env:RUST_VERSION"
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+        env:
+          EYEPATCH_TARGET: windows-x64
       - name: Package
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force ../out | Out-Null
-          Compress-Archive -Path dist/windows-x64/eyepatch-agent-bridge.exe -DestinationPath ../out/eyepatch-agent-bridge-windows-x64.zip
+          Compress-Archive -Path target/release/eyepatch-agent-bridge.exe -DestinationPath ../out/eyepatch-agent-bridge-windows-x64.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
@@ -239,12 +247,12 @@ jobs:
           persist-credentials: false
       - name: Check the tag matches Agent Bridge's version
         run: |
-          version="$(jq -r .version agent-bridge/package.json)"
-          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "Tag $GITHUB_REF_NAME doesn't match agent-bridge/package.json ($version)"; exit 1; }
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' agent-bridge/Cargo.toml | head -1)"
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "Tag $GITHUB_REF_NAME doesn't match agent-bridge/Cargo.toml ($version)"; exit 1; }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: out
-          pattern: "{macos,linux,windows}"
+          pattern: "{macos,linux-*,windows}"
           merge-multiple: true
       - name: Publish
         env:

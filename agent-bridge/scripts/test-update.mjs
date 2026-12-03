@@ -6,18 +6,18 @@
 //   1. the older one is installed: Eyepatch updates it and connects;
 //   2. the newer one is installed: Eyepatch refuses it (it can't update
 //      itself, being unpacked) and leaves it alone.
-// Run with: bun run test:update (needs Playwright and its Chromium).
+// Run with: npm run test:update (needs Playwright and its Chromium).
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { BRIDGE_DIR, buildBridge } from "./bridge.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 
-const BRIDGE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const EXT = path.resolve(BRIDGE_DIR, "../extension");
 const WANTED = /const BRIDGE_VERSION = "([^"]+)"/.exec(fs.readFileSync(path.join(EXT, "background.js"), "utf8"))[1];
 const HERE = fs.mkdtempSync(path.join(os.tmpdir(), "eyepatch-update-"));
@@ -25,7 +25,7 @@ const HOME = path.join(HERE, "home");
 const APP = path.join(HERE, "app");
 const EXE = path.join(APP, "eyepatch-agent-bridge");
 const HOSTS = path.join(HERE, "profile", "NativeMessagingHosts");
-const TARGET = `${process.platform}-${process.arch}`;
+const TARGET = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
 const ASSET = `eyepatch-agent-bridge-${TARGET}.tar.gz`;
 
 let failures = 0;
@@ -41,10 +41,10 @@ const sh = (cmd, args, opts = {}) => {
 
 /** Build Agent Bridge stamped with `version`; returns a copy of the executable. */
 function build(version) {
-  sh("bun", ["scripts/build.ts", TARGET, "--version", version]);
+  const exe = buildBridge({ env: { EYEPATCH_TARGET: TARGET, EYEPATCH_VERSION: version } });
   const out = path.join(HERE, `build-${version}`);
   fs.mkdirSync(out);
-  fs.copyFileSync(path.join(BRIDGE_DIR, "dist", TARGET, "eyepatch-agent-bridge"), path.join(out, "eyepatch-agent-bridge"));
+  fs.copyFileSync(exe, path.join(out, "eyepatch-agent-bridge"));
   fs.chmodSync(path.join(out, "eyepatch-agent-bridge"), 0o755);
   return path.join(out, "eyepatch-agent-bridge");
 }
@@ -57,7 +57,7 @@ const newer = build("99.0.0");
 const release = path.join(HERE, "release");
 fs.mkdirSync(release);
 sh("tar", ["-czf", path.join(release, ASSET), "-C", path.dirname(wanted), "eyepatch-agent-bridge"]);
-const sum = new Bun.CryptoHasher("sha256").update(fs.readFileSync(path.join(release, ASSET))).digest("hex");
+const sum = crypto.createHash("sha256").update(fs.readFileSync(path.join(release, ASSET))).digest("hex");
 fs.writeFileSync(path.join(release, "SHA256SUMS"), `${sum}  ${ASSET}\n`);
 const server = http.createServer((req, res) => {
   const m = /^\/v([^/]+)\/([^/]+)$/.exec(req.url);

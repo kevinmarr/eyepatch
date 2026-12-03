@@ -48,11 +48,8 @@ pub async fn get(url: &str, timeout: Option<Duration>, headers: &[(&str, &str)])
         }
         let mut res = req.call().map_err(describe)?;
         let status = res.status().as_u16();
-        let content_type = res
-            .headers()
-            .get("content-type")
-            .and_then(|v| v.to_str().ok())
-            .map(|v| v.split(';').next().unwrap_or("").trim().to_string());
+        let content_type =
+            res.headers().get("content-type").and_then(|v| v.to_str().ok()).map(|v| v.split(';').next().unwrap_or("").trim().to_string());
         let body = res.body_mut().with_config().limit(u64::MAX).read_to_vec().map_err(describe)?;
         Ok(Response { status, content_type, body })
     })

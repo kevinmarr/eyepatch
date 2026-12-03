@@ -40,10 +40,13 @@ pub fn encode_for_chrome(msg: &Value) -> Vec<Vec<u8>> {
     if json.len() <= CHUNK_BYTES {
         return vec![frame(json.as_bytes())];
     }
-    let id = format!("k{}", CHUNK_SEQ.with(|s| {
-        s.set(s.get() + 1);
-        s.get()
-    }));
+    let id = format!(
+        "k{}",
+        CHUNK_SEQ.with(|s| {
+            s.set(s.get() + 1);
+            s.get()
+        })
+    );
     let mut frames = Vec::new();
     let mut start = 0;
     while start < json.len() {

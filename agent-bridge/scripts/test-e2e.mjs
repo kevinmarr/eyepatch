@@ -2,7 +2,7 @@
 // Playwright's Chromium, which starts a real Agent Bridge (registered as the
 // test profile's native messaging host) on a temporary EYEPATCH_HOME, and
 // serves test pages on 127.0.0.1:8123.
-// Run with: bun run test:e2e (needs Playwright and its Chromium, and port
+// Run with: npm run test:e2e (needs Playwright and its Chromium, and port
 // 8123 free).
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -10,17 +10,16 @@ import http from "node:http";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { BRIDGE_DIR, buildBridge } from "./bridge.mjs";
 
 let chromium;
 try {
   ({ chromium } = createRequire(import.meta.url)("playwright"));
 } catch {
-  console.error("Playwright isn't installed: run `bun install` in agent-bridge/.");
+  console.error("Playwright isn't installed: run `npm install` in agent-bridge/.");
   process.exit(1);
 }
 
-const BRIDGE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const EXT = path.resolve(BRIDGE_DIR, "../extension");
 const HERE = fs.mkdtempSync(path.join(os.tmpdir(), "eyepatch-e2e-"));
 const HOME = path.join(HERE, "home");
@@ -57,7 +56,7 @@ await new Promise((r) => server.listen(8123, "127.0.0.1", r));
 // ---- Agent Bridge ----
 // Chromium looks for native messaging hosts in the profile folder too.
 const HOSTS = path.join(HERE, "profile", "NativeMessagingHosts");
-spawnSync("bun", ["src/main.ts", "install", "--dir", HOSTS], { cwd: BRIDGE_DIR, env: { ...process.env, EYEPATCH_HOME: HOME }, stdio: "inherit" });
+spawnSync(buildBridge(), ["install", "--dir", HOSTS], { env: { ...process.env, EYEPATCH_HOME: HOME }, stdio: "inherit" });
 const bridgeLog = () => fs.readFileSync(path.join(HOME, "logs", "agent-bridge.log"), "utf8");
 
 const write = (name, content) => fs.writeFileSync(path.join(MODS, name), content);

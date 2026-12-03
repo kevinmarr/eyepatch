@@ -1,0 +1,260 @@
+//! The browser tools for one conversation, as an MCP server (served by
+//! ToolServer). Every call is forwarded to the extension, which runs it
+//! against the tab this conversation belongs to (even if the user has since
+//! switched tabs).
+
+use std::time::Duration;
+
+use serde_json::{json, Map, Value};
+
+use crate::rpc::{Incoming, METHOD_NOT_FOUND};
+use crate::tools::BrowserCall;
+
+/// MCP protocol versions we answer to, newest first.
+const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05", "2024-10-07"];
+
+/// How long a browser call may take, unless a tool says otherwise.
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
+
+fn tools() -> Value {
+    let empty = json!({ "type": "object", "properties": {} });
+    json!([
+        {
+            "name": "get_tab",
+            "description": "Get the tab you're working on (the one this conversation belongs to): id, current URL and title, the URL when the message was sent, whether it has navigated since, and whether the user is still viewing it.",
+            "inputSchema": empty,
+        },
+        {
+            "name": "get_page_content",
+            "description": "Read the tab's DOM. Returns visible text or outerHTML of the element matching `selector` (default: document.body). Long output is truncated to maxChars.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "selector": { "type": "string" },
+                    "format": { "type": "string", "enum": ["text", "html"], "default": "html" },
+                    "maxChars": { "type": "integer", "exclusiveMinimum": 0, "maximum": 200000, "default": 30000 },
+                },
+            },
+        },
+        {
+            "name": "query_selector_all",
+            "description": "List elements in the tab matching a CSS selector: tag, id, classes, a text snippet and an outerHTML snippet for each. Use it to find stable selectors before writing a mod.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "selector": { "type": "string" },
+                    "limit": { "type": "integer", "exclusiveMinimum": 0, "maximum": 200, "default": 20 },
+                },
+                "required": ["selector"],
+            },
+        },
+        {
+            "name": "run_js",
+            "description": "Run JavaScript in the tab and return the value of the last expression (JSON-serialized). world 'isolated' (default) sees the DOM only; 'main' also sees the page's own JS globals. Use for inspecting and for trying out a change before saving it as a mod. Effects are not persisted.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "code": { "type": "string" },
+                    "world": { "type": "string", "enum": ["isolated", "main"], "default": "isolated" },
+                },
+                "required": ["code"],
+            },
+        },
+        {
+            "name": "screenshot",
+            "description": "Capture the visible part of the tab as a PNG, scaled to CSS pixels (so image coordinates match getBoundingClientRect / elementFromPoint unless a scale factor is reported). If the user has switched to another tab, they're asked to switch back and this waits until they do (or decline, in which case verify with the other tools instead).",
+            "inputSchema": empty,
+        },
+        {
+            "name": "get_console_logs",
+            "description": "Read console output and uncaught errors from the tab: messages from the page itself (world 'page') and from mods (world 'mods'). Capture starts when each page in this tab begins loading (messages logged in the first moments of a load can be missed).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "limit": { "type": "integer", "exclusiveMinimum": 0, "maximum": 300, "default": 50 },
+                    "levels": {
+                        "type": "array",
+                        "items": { "type": "string", "enum": ["error", "warn", "log", "info", "uncaught", "unhandledrejection"] },
+                        "description": "Only these levels (default: all)",
+                    },
+                },
+            },
+        },
+        {
+            "name": "navigate",
+            "description": "Load another http(s) URL in this tab and wait for it to finish loading; returns the final URL and title. The user approves each use. Use it to check a mod on other sites or pages it applies to. The tab stays on the new page, and the other tools act on it from then on.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "url": { "type": "string", "description": "Absolute http(s) URL" } },
+                "required": ["url"],
+            },
+        },
+        {
+            "name": "reload_tab",
+            "description": "Reload the tab (e.g. to see a JS mod run from a clean page).",
+            "inputSchema": empty,
+        },
+    ])
+}
+
+/// Check arguments against a tool's input schema, filling in defaults. Only
+/// the parts of JSON Schema the tools above use.
+fn validate(schema: &Value, args: &Value) -> Result<Value, String> {
+    let given = match args {
+        Value::Null => Map::new(),
+        Value::Object(o) => o.clone(),
+        _ => return Err("expected an object".into()),
+    };
+    let mut out = Map::new();
+    let props = schema["properties"].as_object().cloned().unwrap_or_default();
+    for (key, prop) in &props {
+        let value = match given.get(key) {
+            Some(v) if !v.is_null() => v.clone(),
+            _ => match prop.get("default") {
+                Some(d) => d.clone(),
+                None if schema["required"].as_array().is_some_and(|r| r.iter().any(|k| k == key)) => {
+                    return Err(format!("{key}: required"));
+                }
+                None => continue,
+            },
+        };
+        check(key, prop, &value)?;
+        out.insert(key.clone(), value);
+    }
+    Ok(Value::Object(out))
+}
+
+fn check(key: &str, prop: &Value, value: &Value) -> Result<(), String> {
+    match prop["type"].as_str() {
+        Some("string") => {
+            let s = value.as_str().ok_or_else(|| format!("{key}: expected a string"))?;
+            if let Some(options) = prop["enum"].as_array() {
+                if !options.iter().any(|o| o == s) {
+                    return Err(format!("{key}: expected one of {}", options.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")));
+                }
+            }
+        }
+        Some("integer") => {
+            let n = value.as_f64().filter(|n| n.fract() == 0.0).ok_or_else(|| format!("{key}: expected an integer"))?;
+            if prop["exclusiveMinimum"].as_f64().is_some_and(|m| n <= m) || prop["maximum"].as_f64().is_some_and(|m| n > m) {
+                return Err(format!("{key}: out of range"));
+            }
+        }
+        Some("array") => {
+            let items = value.as_array().ok_or_else(|| format!("{key}: expected an array"))?;
+            for item in items {
+                check(key, &prop["items"], item)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn text_content(value: &Value) -> Value {
+    let text = match value {
+        Value::String(s) => s.clone(),
+        v => serde_json::to_string_pretty(v).unwrap_or_default(),
+    };
+    json!({ "type": "text", "text": text })
+}
+
+fn error_result(message: &str) -> Value {
+    json!({ "isError": true, "content": [{ "type": "text", "text": message }] })
+}
+
+fn render_screenshot(shot: &Value) -> Vec<Value> {
+    let ratio = shot["cssPxPerImagePx"].as_f64().unwrap_or(1.0);
+    let (w, h) = (&shot["width"], &shot["height"]);
+    let note = if (ratio - 1.0).abs() < 0.01 {
+        format!("Screenshot {w}x{h}; 1 image px = 1 CSS px.")
+    } else {
+        format!("Screenshot {w}x{h} of a {}px-wide viewport; multiply image coordinates by {ratio:.3} to get CSS px.", shot["viewportWidth"])
+    };
+    vec![json!({ "type": "image", "data": shot["base64"], "mimeType": "image/png" }), json!({ "type": "text", "text": note })]
+}
+
+/// Run a tool: call the extension and render the result, prefixing any warning
+/// it attached (such as "the user navigated this tab") so the agent can't miss it.
+async fn call_tool(call: &BrowserCall, name: &str, args: &Value) -> Value {
+    let tools = tools();
+    let Some(tool) = tools.as_array().unwrap().iter().find(|t| t["name"] == name) else {
+        return error_result(&format!("Tool {name} not found"));
+    };
+    let args = match validate(&tool["inputSchema"], args) {
+        Ok(a) => a,
+        Err(e) => return error_result(&format!("Invalid arguments for tool {name}: {e}")),
+    };
+    let timeout = match name {
+        // May wait for the user to switch back to the tab, which has no time limit.
+        "screenshot" => None,
+        _ => Some(DEFAULT_TIMEOUT),
+    };
+    match call(name.to_string(), args, timeout).await {
+        Err(e) => error_result(&e),
+        Ok(r) => {
+            let mut content = match name {
+                "screenshot" => render_screenshot(&r.result),
+                _ => vec![text_content(&r.result)],
+            };
+            if let Some(w) = r.warning {
+                content.insert(0, json!({ "type": "text", "text": w }));
+            }
+            json!({ "content": content })
+        }
+    }
+}
+
+/// The MCP server's message handler for one conversation's tools.
+pub fn handler(call: BrowserCall) -> impl Fn(Incoming) + 'static {
+    move |msg| {
+        let Incoming::Request { method, params, reply } = msg else { return };
+        match method.as_str() {
+            "initialize" => {
+                let asked = params["protocolVersion"].as_str().unwrap_or_default();
+                let version = PROTOCOL_VERSIONS.iter().find(|v| **v == asked).unwrap_or(&PROTOCOL_VERSIONS[0]);
+                reply.ok(json!({
+                    "protocolVersion": version,
+                    "capabilities": { "tools": { "listChanged": true } },
+                    "serverInfo": { "name": "eyepatch", "version": "0.1.0" },
+                }));
+            }
+            "ping" => reply.ok(json!({})),
+            "tools/list" => reply.ok(json!({ "tools": tools() })),
+            "tools/call" => {
+                let call = call.clone();
+                tokio::task::spawn_local(async move {
+                    let name = params["name"].as_str().unwrap_or_default().to_string();
+                    let result = call_tool(&call, &name, &params["arguments"]).await;
+                    reply.ok(result);
+                });
+            }
+            _ => reply.err(METHOD_NOT_FOUND, &format!("Method not found: {method}")),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arguments_get_defaults_and_are_checked() {
+        let tools = tools();
+        let schema = |name: &str| tools.as_array().unwrap().iter().find(|t| t["name"] == name).unwrap()["inputSchema"].clone();
+        assert_eq!(validate(&schema("get_page_content"), &Value::Null).unwrap(), json!({ "format": "html", "maxChars": 30000 }));
+        assert!(validate(&schema("get_page_content"), &json!({ "format": "pdf" })).is_err());
+        assert!(validate(&schema("get_page_content"), &json!({ "maxChars": 0 })).is_err());
+        assert!(validate(&schema("query_selector_all"), &json!({})).unwrap_err().contains("selector"));
+        assert_eq!(validate(&schema("run_js"), &json!({ "code": "1" })).unwrap(), json!({ "code": "1", "world": "isolated" }));
+        assert!(validate(&schema("get_console_logs"), &json!({ "levels": ["error", "nope"] })).is_err());
+    }
+
+    #[test]
+    fn screenshots_say_how_to_scale() {
+        let one = render_screenshot(&json!({ "base64": "x", "width": 800, "height": 600, "viewportWidth": 800, "cssPxPerImagePx": 1 }));
+        assert_eq!(one[1]["text"], "Screenshot 800x600; 1 image px = 1 CSS px.");
+        let scaled = render_screenshot(&json!({ "base64": "x", "width": 800, "height": 600, "viewportWidth": 1600, "cssPxPerImagePx": 2 }));
+        assert_eq!(scaled[1]["text"], "Screenshot 800x600 of a 1600px-wide viewport; multiply image coordinates by 2.000 to get CSS px.");
+    }
+}

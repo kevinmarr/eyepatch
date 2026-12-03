@@ -97,8 +97,8 @@ const installCommand = (v) =>
     linux: `curl -fsSL ${SCRIPTS}/install.sh | EYEPATCH_VERSION=${v} sh`,
     win: `$env:EYEPATCH_VERSION="${v}"; irm ${SCRIPTS}/install.ps1 | iex`,
   })[PLATFORM];
-// Chrome reached the dev shim, but `bun run dev` isn't running (see the README's Dev loop).
-const START_COMMAND = "cd agent-bridge && bun run dev";
+// Chrome reached the dev shim, but `cargo run -- dev` isn't running (see the README's Dev loop).
+const START_COMMAND = "cd agent-bridge && cargo run -- dev";
 
 const commandBox = (command) =>
   `<div class="command"><code>${esc(command)}</code><button type="button" class="icon-btn" data-copy="${esc(command)}" aria-label="Copy command" title="Copy">${icon("copy", { size: 15 })}</button></div>`;
@@ -386,13 +386,14 @@ function renderAddStatus(s) {
       downloading: `Downloading ${esc(ins.name)}${ins.received ? ` (${fmtMB(ins.received)}${ins.total ? ` of ${fmtMB(ins.total)}` : ""})` : ""}…`,
       verifying: `Checking the download…`,
       extracting: `Unpacking ${esc(ins.name)}…`,
+      node: `Downloading Node.js, which ${esc(ins.name)} runs on${ins.received ? ` (${fmtMB(ins.received)}${ins.total ? ` of ${fmtMB(ins.total)}` : ""})` : ""}…`,
       npm: `Installing ${esc(ins.name)}…`,
       waiting: `Waiting for another install to finish…`,
       checking: `Installing ${esc(ins.name)}…`,
     }[ins.phase] ?? `Installing ${esc(ins.name)}…`;
     parts.push(
       `<div class="row agent">${tile(agents.list.find((a) => a.id === ins.id) ?? ins)}<div class="main"><span class="name">${esc(ins.name)}</span><span class="sub">${what}</span></div></div>` +
-        `<div class="install-status"><div class="progress"><span style="width: ${pct == null || ins.phase !== "downloading" ? 100 : pct.toFixed(1)}%"></span></div></div>`,
+        `<div class="install-status"><div class="progress"><span style="width: ${pct == null || (ins.phase !== "downloading" && ins.phase !== "node") ? 100 : pct.toFixed(1)}%"></span></div></div>`,
     );
   }
   if (s.connected && agents?.installError) {

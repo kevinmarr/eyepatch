@@ -1,5 +1,5 @@
 // Mods → user scripts. Agent Bridge parses each .user.js / .user.css file
-// (agent-bridge/src/modfile.ts) and sends the result; this turns it into the
+// (agent-bridge/src/modfile.rs) and sends the result; this turns it into the
 // code chrome.userScripts registers. Functions whose source is injected into
 // pages (gmRuntime, ruleMatches) must not reference anything outside
 // themselves.

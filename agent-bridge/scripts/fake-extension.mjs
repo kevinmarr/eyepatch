@@ -1,24 +1,22 @@
 // Headless stand-in for the Chrome extension, for trying Agent Bridge with a
 // real agent. Starts Agent Bridge itself and talks to it the way Chrome does
 // (native messaging over stdio); its log goes to stderr.
-//   bun run fake-extension "make the page background red"
+//   npm run fake-extension "make the page background red"
 // FAKE_AGENT=<registry id> picks (and installs) that agent for the tab first.
 // FAKE_TABS='[{"tab":1,"agent":"claude-acp","prompt":"..."},{"tab":2,...}]'
 // runs several tabs at once, each with its own chat.
 // Answers browser tool calls with canned data for https://example.com and
 // auto-approves permission requests.
-import path from "node:path";
-import { Decoder, encode, Unchunker } from "../src/native-messaging.ts";
+import { spawn } from "node:child_process";
+import { buildBridge, Decoder, encode } from "./bridge.mjs";
 
-type Tab = { tab: number; agent?: string; prompt: string };
-const tabs: Tab[] = process.env.FAKE_TABS
+const tabs = process.env.FAKE_TABS
   ? JSON.parse(process.env.FAKE_TABS)
   : [{ tab: 1, agent: process.env.FAKE_AGENT, prompt: process.argv.slice(2).join(" ") || "What page am I on? Use the browser tools." }];
-const bridge = Bun.spawn(["bun", path.join(import.meta.dir, "../src/main.ts"), "host"], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
+const bridge = spawn(buildBridge(), ["host"], { stdio: ["pipe", "pipe", "inherit"] });
 const link = {
-  send(json: string) {
+  send(json) {
     bridge.stdin.write(encode(JSON.parse(json)));
-    bridge.stdin.flush();
   },
 };
 process.on("exit", () => bridge.kill());
@@ -27,7 +25,7 @@ const page = { url: "https://example.com/", title: "Example Domain" };
 const html =
   '<body><div><h1>Example Domain</h1><p>This domain is for use in illustrative examples.</p><p><a href="https://iana.org/domains/example">More information...</a></p></div></body>';
 
-const tools: Record<string, (p: any) => unknown> = {
+const tools = {
   get_tab: (p) => ({ ...page, tabId: p.tabId, userIsViewingIt: true }),
   get_page_content: (p) => ({ length: html.length, truncated: false, content: p.format === "text" ? "Example Domain\nThis domain is for use in illustrative examples." : html }),
   query_selector_all: (p) => ({ total: 1, elements: [{ tag: "h1", classes: [], text: "Example Domain", html: "<h1>Example Domain</h1>", selector: p.selector }] }),
@@ -35,36 +33,29 @@ const tools: Record<string, (p: any) => unknown> = {
   screenshot: () => ({ base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", width: 1, height: 1, viewportWidth: 1, cssPxPerImagePx: 1 }),
   get_console_logs: () => ({ total: 0, entries: [] }),
   apply_mods: (p) => {
-    console.log(`\n[mods] ${p.mods.map((m: any) => m.id + (m.error ? ` (${m.error})` : "")).join(", ") || "(none)"} changed=[${p.changed}] reloadTabs=${JSON.stringify(p.reloadTabs)}`);
+    console.log(`\n[mods] ${p.mods.map((m) => m.id + (m.error ? ` (${m.error})` : "")).join(", ") || "(none)"} changed=[${p.changed}] reloadTabs=${JSON.stringify(p.reloadTabs)}`);
     return { errors: {} };
   },
   reload_tab: () => "reloaded",
 };
 
-type TabState = { prompted: boolean; selecting: boolean; done: boolean; text: string };
-const state = new Map<number, TabState>(tabs.map((t) => [t.tab, { prompted: false, selecting: false, done: false, text: "" }]));
-const label = (tabId: number) => (tabs.length > 1 ? `[tab ${tabId}] ` : "");
+const state = new Map(tabs.map((t) => [t.tab, { prompted: false, selecting: false, done: false, text: "" }]));
+const label = (tabId) => (tabs.length > 1 ? `[tab ${tabId}] ` : "");
 
 link.send(JSON.stringify({ type: "hello", tabs: tabs.map((t) => t.tab) }));
 for (const t of tabs) link.send(JSON.stringify({ type: "open_chat", tabId: t.tab }));
 
 let pageCalls = 0;
 const decoder = new Decoder();
-const unchunker = new Unchunker();
-void (async () => {
-  for await (const chunk of bridge.stdout) {
-    for (const raw of decoder.push(chunk)) {
-      const msg = unchunker.take(raw);
-      if (msg) onMessage(msg);
-    }
-  }
+bridge.stdout.on("data", (chunk) => decoder.push(chunk).forEach(onMessage));
+bridge.on("exit", () => {
   console.error("Agent Bridge exited");
   process.exit(1);
-})();
+});
 
-function onMessage(msg: any) {
+function onMessage(msg) {
   const t = tabs.find((x) => x.tab === msg.tabId);
-  const st = t && state.get(t.tab)!;
+  const st = t && state.get(t.tab);
   switch (msg.type) {
     case "agents": {
       const ins = msg.agents.installing;
@@ -115,7 +106,7 @@ function onMessage(msg: any) {
       break;
     }
     case "permission_request": {
-      const allow = msg.options.find((o: any) => o.kind === "allow_once") ?? msg.options[0];
+      const allow = msg.options.find((o) => o.kind === "allow_once") ?? msg.options[0];
       console.log(`\n${label(msg.tabId)}[permission] ${msg.toolCall?.title} -> ${allow.name}`);
       link.send(JSON.stringify({ type: "permission_response", id: msg.id, optionId: allow.optionId }));
       break;
