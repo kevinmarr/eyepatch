@@ -1,0 +1,39 @@
+[package]
+name = "eyepatch-agent-bridge"
+version = "0.2.0"
+description = "Agent Bridge for the Eyepatch Chrome extension: runs coding agents over ACP"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "eyepatch-agent-bridge"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22"
+fancy-regex = "0.14"
+getrandom = "0.2"
+humantime = "2"
+md-5 = "0.10"
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt", "net", "process", "io-util", "io-std", "time", "fs", "macros", "sync", "signal"] }
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier", "gzip"] }
+url = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
