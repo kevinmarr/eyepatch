@@ -569,15 +569,39 @@ function pickElement() {
     box.style.cssText = base + "border:2px solid #19191b;background:rgba(25,25,27,.08);border-radius:3px;outline:1px solid #fff;display:none";
     tag.style.cssText =
       base + "padding:3px 7px;border-radius:5px;background:#19191b;color:#fff;font:500 12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:none";
-    document.documentElement.append(box, tag);
+    // Covers the page while picking, so the pointer's events come to us even
+    // over iframes, which would otherwise swallow them.
+    const shield = document.createElement("div");
+    shield.style.cssText = "position:fixed;inset:0;z-index:2147483646;cursor:crosshair;background:transparent";
+    document.documentElement.append(shield, box, tag);
     let current = null;
+
+    const elementAt = (x, y) => {
+      shield.style.pointerEvents = "none";
+      const el = document.elementFromPoint(x, y);
+      shield.style.pointerEvents = "";
+      return el;
+    };
+    // The shield would only ever scroll the page, so scroll what's under it.
+    const scrollUnder = (e) => {
+      for (let n = elementAt(e.clientX, e.clientY); n && n !== document.documentElement; n = n.parentElement) {
+        const s = getComputedStyle(n);
+        const y = /auto|scroll|overlay/.test(s.overflowY) && n.scrollHeight > n.clientHeight;
+        const x = /auto|scroll|overlay/.test(s.overflowX) && n.scrollWidth > n.clientWidth;
+        if ((e.deltaY && y) || (e.deltaX && x)) {
+          e.preventDefault();
+          n.scrollBy(e.deltaX, e.deltaY);
+          return;
+        }
+      }
+    };
 
     // "h1.title", "nav#toc", or for a bare tag its text: a “Second link”.
     const label = (el) => {
       let s = el.tagName.toLowerCase();
       if (el.id) return `${s}#${el.id}`;
       if (typeof el.className === "string" && el.className.trim()) return s + "." + el.className.trim().split(/\s+/).slice(0, 2).join(".");
-      const text = (el.innerText ?? "").trim().replace(/\s+/g, " ");
+      const text = (el.innerText || el.title || "").trim().replace(/\s+/g, " ");
       return text ? `${s} “${text.length > 24 ? text.slice(0, 23) + "…" : text}”` : s;
     };
     const unique = (sel) => {
@@ -617,6 +641,7 @@ function pickElement() {
     };
     const finish = (result) => {
       window.__eyepatchPick = undefined;
+      shield.remove();
       box.remove();
       tag.remove();
       for (const [type, fn] of handlers) removeEventListener(type, fn, true);
@@ -629,12 +654,12 @@ function pickElement() {
     };
     const handlers = [
       ["mousemove", (e) => {
-        const el = document.elementFromPoint(e.clientX, e.clientY);
-        if (el && el !== current && el !== box && el !== tag) show(el);
+        const el = elementAt(e.clientX, e.clientY);
+        if (el && el !== current) show(el);
       }],
       ["click", (e) => {
         swallow(e);
-        const el = current ?? document.elementFromPoint(e.clientX, e.clientY);
+        const el = current ?? elementAt(e.clientX, e.clientY);
         if (!el) return;
         const clone = el.cloneNode(true);
         clone.querySelectorAll("script, style, svg").forEach((n) => (n.tagName === "svg" ? (n.innerHTML = "") : n.remove()));
@@ -651,9 +676,10 @@ function pickElement() {
         finish(null);
       }],
       ["scroll", () => current && show(current)],
+      ["wheel", scrollUnder],
       ...["mousedown", "mouseup", "pointerdown", "pointerup", "auxclick", "dblclick", "contextmenu"].map((t) => [t, swallow]),
     ];
-    for (const [type, fn] of handlers) addEventListener(type, fn, true);
+    for (const [type, fn] of handlers) addEventListener(type, fn, { capture: true, passive: false }); // wheel is passive by default on window
     window.__eyepatchPick = finish;
   });
 }
