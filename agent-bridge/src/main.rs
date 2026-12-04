@@ -18,6 +18,7 @@ mod chats;
 mod config;
 mod dev;
 mod extension;
+mod git_shim;
 mod http;
 mod ipc;
 mod log;

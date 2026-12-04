@@ -127,6 +127,12 @@ Copies can be large: Claude Agent is about 200 MB to download and 425 MB on
 disk, since it includes Claude Code. Agents usually share sign-in with their
 regular install, so if you already use one you're probably signed in.
 
+On a Mac without the Command Line Developer Tools, `git` is a stub that shows
+an "install the tools" dialog each time it runs, and agents like Codex run it
+during every turn. Agent Bridge then starts agents with `~/.eyepatch/shims`
+ahead of their `PATH`, holding a `git` that just fails, so no dialog appears.
+Once the tools are installed, agents use the real `git` again.
+
 To start a new chat with a different agent, click the agent's name at the top
 of the side panel and pick one of your installed agents; **Add more agents**
 opens the Options page. The model

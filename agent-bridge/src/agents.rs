@@ -324,6 +324,7 @@ fn resolve_launch(launch: &LaunchSpec, dir: &Path) -> LaunchSpec {
             env.insert("PATH".into(), n.path_env().to_string_lossy().into_owned());
         }
     }
+    crate::git_shim::apply(&mut env);
     LaunchSpec { cmd: fill(&launch.cmd), args: launch.args.iter().map(|a| fill(a)).collect(), env }
 }
 
