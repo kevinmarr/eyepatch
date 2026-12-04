@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use tokio::process::Command;
 use tokio::sync::mpsc;
 
-use crate::agents::AgentManager;
+use crate::agents::{auth_methods_override, AgentManager};
 use crate::auth::{agent_title, Auth, AuthDeps};
 use crate::chats::Chats;
 use crate::config::{mods_dir, VERSION};
@@ -214,7 +214,7 @@ impl AgentProcess {
         });
         *self.conn.borrow_mut() = Some(conn.clone());
 
-        let init = conn
+        let mut init = conn
             .request(
                 "initialize",
                 json!({
@@ -237,6 +237,9 @@ impl AgentProcess {
         }
         if let Some(name) = agent_title(&init) {
             *self.name.borrow_mut() = name;
+        }
+        if let Some(methods) = self.agents.launch_spec(&self.id).and_then(|spec| auth_methods_override(&self.id, &spec)) {
+            init["authMethods"] = methods;
         }
         self.auth.on_initialized(&init);
         let caps = &init["agentCapabilities"];

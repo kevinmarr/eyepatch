@@ -3,7 +3,8 @@
 //! set up already. This only covers the case where the agent reports it's
 //! signed out, using the agent's own sign-in methods.
 //!
-//! Everything agent-specific comes from the agent over ACP:
+//! Everything agent-specific comes from the agent over ACP (except sign-in
+//! methods for the few agents in `agents::auth_methods_override`):
 //! - `authMethods` from `initialize` lists how it can sign in. "terminal"
 //!   methods are a command we run (its output and a line of input are relayed
 //!   to the panel, e.g. to paste an OAuth code); other methods are handed to
