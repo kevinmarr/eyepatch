@@ -37,9 +37,6 @@ if [ "$os" = darwin ] && [ "$arch" = x64 ] && [ "$(sysctl -n sysctl.proc_transla
 fi
 
 target="$os-$arch"
-if [ "$os" = linux ] && { ls /lib/ld-musl-* >/dev/null 2>&1 || ldd --version 2>&1 | grep -qi musl; }; then
-  target="$target-musl"
-fi
 
 if [ "$os" = darwin ]; then
   dir="$HOME/Library/Application Support/Eyepatch"

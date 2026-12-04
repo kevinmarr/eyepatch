@@ -1,3 +1,0 @@
-[test]
-# Tests never touch the real ~/.eyepatch.
-preload = ["./test/setup.ts"]

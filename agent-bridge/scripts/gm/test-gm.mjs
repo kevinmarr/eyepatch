@@ -1,8 +1,8 @@
 // GM API conformance: runs suite.user.js (and start.user.js) in Eyepatch and
 // compares each result with reference.json, recorded from Violentmonkey.
 //
-//   bun run test:gm                          run in Eyepatch and compare
-//   bun run test:gm --reference <dir>        record reference.json from an
+//   npm run test:gm                          run in Eyepatch and compare
+//   npm run test:gm -- --reference <dir>     record reference.json from an
 //                                            unpacked Violentmonkey (MV3)
 //
 // Needs Playwright and its Chromium, and port 8124 free
@@ -17,12 +17,13 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import { buildBridge } from "../bridge.mjs";
 
 let chromium;
 try {
   ({ chromium } = createRequire(import.meta.url)("playwright"));
 } catch {
-  console.error("Playwright isn't installed: run `bun install` in agent-bridge/.");
+  console.error("Playwright isn't installed: run `npm install` in agent-bridge/.");
   process.exit(1);
 }
 
@@ -98,7 +99,7 @@ if (!referenceExt) {
   for (const f of ["suite.user.js", "start.user.js"]) fs.writeFileSync(path.join(home, "mods", f), file(f));
   // Chromium starts Agent Bridge: register it as the test profile's native messaging host.
   const hosts = path.join(TMP, "profile", "NativeMessagingHosts");
-  spawnSync("bun", ["src/main.ts", "install", "--dir", hosts], { cwd: BRIDGE_DIR, env: { ...process.env, EYEPATCH_HOME: home }, stdio: "inherit" });
+  spawnSync(buildBridge(), ["install", "--dir", hosts], { env: { ...process.env, EYEPATCH_HOME: home }, stdio: "inherit" });
 }
 
 const launch = () =>

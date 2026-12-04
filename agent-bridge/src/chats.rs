@@ -1,0 +1,1365 @@
+//! One chat per browser tab. Each chat has its own agent (tabs can use
+//! different agents) and its own ACP session; tabs using the same agent share
+//! one agent process. Chats are saved to ~/.eyepatch/sessions so they can be
+//! restored later.
+
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::rc::{Rc, Weak};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use regex::Regex;
+use serde_json::{json, Value};
+use tokio::sync::{oneshot, OnceCell};
+
+use crate::agent_process::{AgentProcess, Reopen};
+use crate::agents::{AgentManager, SelectKind};
+use crate::auth::AUTH_REQUIRED;
+use crate::config::{home, mods_dir};
+use crate::extension::Extension;
+use crate::matching::mod_applies;
+use crate::modfile::is_mod_file;
+use crate::mods::load_mods;
+use crate::rpc::{RpcConn, RpcError};
+use crate::tools::{BrowserCall, ToolRoute, ToolServer};
+
+fn sessions_dir() -> PathBuf {
+    home().join("sessions")
+}
+const MAX_EVENTS: usize = 2000;
+/// How long after an agent edits a mod its tab counts as the one that changed it.
+const EDIT_ATTRIBUTION: Duration = Duration::from_secs(120);
+/// How long a permission the agent asked for covers the tool call that follows it.
+const APPROVAL_WINDOW: Duration = Duration::from_secs(60);
+
+/// Browser tools that run without asking (read-only, plus reloading the tab),
+/// as agents title them when asking permission: "mcp__eyepatch__get_tab"
+/// (Claude), "eyepatch.get_tab", …
+fn unprompted_browser_tool() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)eyepatch[^a-z0-9]{1,3}(get_tab|get_page_content|query_selector_all|screenshot|get_console_logs|reload_tab)($|[^a-z0-9_])")
+            .unwrap()
+    })
+}
+
+/// Browser tools the user approves each use of, whatever the agent's own approval settings.
+const GUARDED_TOOLS: &[&str] = &["run_js", "navigate"];
+
+fn guarded_tool_in(title: &str) -> Option<&'static str> {
+    static RES: OnceLock<Vec<(&'static str, Regex)>> = OnceLock::new();
+    let res = RES.get_or_init(|| {
+        GUARDED_TOOLS.iter().map(|t| (*t, Regex::new(&format!(r"(?i)eyepatch[^a-z0-9]{{1,3}}{t}($|[^a-z0-9_])")).unwrap())).collect()
+    });
+    res.iter().find(|(_, re)| re.is_match(title)).map(|(t, _)| *t)
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+fn iso(ms: u64) -> String {
+    humantime::format_rfc3339_millis(UNIX_EPOCH + Duration::from_millis(ms)).to_string()
+}
+
+fn parse_iso(s: &str) -> Option<u64> {
+    humantime::parse_rfc3339_weak(s).ok()?.duration_since(UNIX_EPOCH).ok().map(|d| d.as_millis() as u64)
+}
+
+/// Why something failed, with the agent's error code when it gave one.
+#[derive(Clone, Debug)]
+pub struct Failure {
+    pub code: Option<i64>,
+    pub message: String,
+}
+
+impl From<RpcError> for Failure {
+    fn from(e: RpcError) -> Failure {
+        Failure { code: Some(e.code), message: e.message }
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(s: &str) -> Failure {
+        Failure { code: None, message: s.into() }
+    }
+}
+
+type SessionStart = Rc<OnceCell<Result<String, Failure>>>;
+
+struct Chat {
+    tab_id: i64,
+    agent_id: Option<String>,
+    session_id: Option<String>,
+    session_starting: Option<SessionStart>,
+    busy: bool,
+    config_options: Vec<Value>,
+    /// The agent's modes, for agents that report them only the older way (not as a config option).
+    modes: Option<Value>,
+    /// This conversation's route to the browser tools.
+    browser_tools: Option<ToolRoute>,
+    /// Guarded tools the user just approved (tool → when), or always allows in this chat.
+    approvals: HashMap<String, Instant>,
+    always_allowed: HashSet<String>,
+    /// Shown in the tab's chat, replayed when its side panel opens.
+    events: Vec<Value>,
+    /// Mods this chat's agent edited, and when (for deciding which tabs to reload).
+    edits: HashMap<String, Instant>,
+    created_at: u64,
+    url: Option<String>,
+    /// Bumped when the tab starts a new conversation, so a turn from the old one ends quietly.
+    conversation: u64,
+    /// How many events were last saved, so an unchanged chat isn't saved again.
+    saved: usize,
+    /// A saved chat to reopen when this chat's session starts: (session id, agent id).
+    reopen: Option<(String, Option<String>)>,
+    /// The saved chat this one was restored from; replaced if it continues under a new session.
+    restored_from: Option<String>,
+}
+
+type ChatRef = Rc<RefCell<Chat>>;
+
+struct PendingPermission {
+    tab_id: i64,
+    guarded: Option<&'static str>,
+    options: Value,
+    tx: oneshot::Sender<Option<String>>,
+}
+
+fn attr(s: &str) -> String {
+    s.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;")
+}
+
+/// Context prepended to each user message: the tab, and the mods that apply
+/// to it (matched the same way Chrome does), so the agent knows what's already
+/// running without searching.
+async fn page_context(page: &Value) -> String {
+    let Some(url) = page["url"].as_str() else { return String::new() };
+    let mut lines = vec![format!(r#"<active-tab url="{}" title="{}" />"#, attr(url), attr(page["title"].as_str().unwrap_or("")))];
+    let mods = match load_mods(false).await {
+        Ok(mods) => mods.into_iter().filter(|m| (!m.matches.is_empty() || m.filter.is_some()) && mod_applies(m, url)).collect(),
+        Err(e) => {
+            crate::error!("[chats] could not load mods for context: {e}");
+            vec![]
+        }
+    };
+    if mods.is_empty() {
+        lines.push("<mods-on-this-page>none</mods-on-this-page>".into());
+    } else {
+        lines.push("<mods-on-this-page>".into());
+        for m in mods {
+            let mut flags: Vec<String> = vec![];
+            if !m.enabled {
+                flags.push("disabled".into());
+            }
+            if let Some(e) = &m.error {
+                flags.push(format!("error: {e}"));
+            }
+            flags.extend(m.warnings.clone().unwrap_or_default());
+            let description = m.description.as_ref().map(|d| format!(": {d}")).unwrap_or_default();
+            let flags = if flags.is_empty() { String::new() } else { format!(" [{}]", flags.join("; ")) };
+            lines.push(format!("  {} — {}{description}{flags}", m.id, m.name));
+        }
+        lines.push("</mods-on-this-page>".into());
+    }
+    lines.join("\n") + "\n\n"
+}
+
+/// Elements the user picked on the page, so the agent knows what "this" refers to.
+fn picked_context(elements: &[Value]) -> String {
+    if elements.is_empty() {
+        return String::new();
+    }
+    let parts: Vec<String> = elements
+        .iter()
+        .map(|e| {
+            let text = e["text"].as_str().filter(|t| !t.is_empty()).map(|t| format!("\n<text>{t}</text>")).unwrap_or_default();
+            format!(
+                "<selected-element selector=\"{}\">\n{}{text}\n</selected-element>",
+                attr(e["selector"].as_str().unwrap_or("")),
+                e["html"].as_str().unwrap_or("")
+            )
+        })
+        .collect();
+    let which = if elements.len() == 1 { "this element" } else { "these elements" };
+    format!("The user picked {which} on the page:\n{}\n\n", parts.join("\n"))
+}
+
+/// The mod a file path is, if it's a mod file in the mods dir.
+fn mod_id_of(file: &Value) -> Option<String> {
+    let file = Path::new(file.as_str()?);
+    let full = if file.is_absolute() { file.to_path_buf() } else { mods_dir().join(file) };
+    let rel = full.strip_prefix(mods_dir()).ok()?;
+    let mut parts = rel.components();
+    let name = parts.next()?.as_os_str().to_str()?.to_string();
+    (parts.next().is_none() && is_mod_file(&name)).then_some(name)
+}
+
+/// Merge streamed chunks so saved history stays small.
+fn compact(events: &[Value]) -> Vec<Value> {
+    let mut out: Vec<Value> = Vec::with_capacity(events.len());
+    for e in events {
+        let text_chunk = |v: &Value| -> Option<String> {
+            let u = &v["update"];
+            let kind = u["sessionUpdate"].as_str()?;
+            (v["type"] == "session_update" && kind.ends_with("_chunk") && u["content"]["type"] == "text").then(|| kind.to_string())
+        };
+        if let (Some(kind), Some(prev)) = (text_chunk(e), out.last_mut()) {
+            if text_chunk(prev).as_deref() == Some(kind.as_str()) {
+                let more = e["update"]["content"]["text"].as_str().unwrap_or("").to_string();
+                let text = &mut prev["update"]["content"]["text"];
+                *text = json!(format!("{}{more}", text.as_str().unwrap_or("")));
+                continue;
+            }
+        }
+        out.push(e.clone());
+    }
+    out
+}
+
+fn history_file(session_id: &str) -> PathBuf {
+    let safe: String = session_id.chars().map(|c| if c.is_ascii_alphanumeric() || "_.-".contains(c) { c } else { '_' }).collect();
+    sessions_dir().join(format!("{safe}.json"))
+}
+
+/// A saved chat: its summary for the history list, plus createdAt and events.
+fn read_record(file: &Path) -> Option<Value> {
+    let r: Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    if !r["sessionId"].is_string() || !r["events"].is_array() {
+        return None;
+    }
+    let created = r["createdAt"].as_str().unwrap_or("").to_string();
+    Some(json!({
+        "sessionId": r["sessionId"],
+        "agentId": r["agentId"],
+        "agent": r["agent"],
+        "title": r["title"].as_str().unwrap_or(""),
+        "url": r["url"],
+        "createdAt": created,
+        "updatedAt": r["updatedAt"].as_str().unwrap_or(&created),
+        "events": r["events"],
+    }))
+}
+
+fn summary(r: &Value) -> Value {
+    json!({ "sessionId": r["sessionId"], "agentId": r["agentId"], "agent": r["agent"], "title": r["title"], "url": r["url"], "updatedAt": r["updatedAt"] })
+}
+
+/// A saved chat's summary, and the file's modification time when it was read.
+type IndexEntry = (Option<SystemTime>, Option<Value>);
+
+pub struct Chats {
+    me: Weak<Chats>,
+    chats: RefCell<HashMap<i64, ChatRef>>,
+    agents: RefCell<HashMap<String, Rc<AgentProcess>>>,
+    permissions: RefCell<HashMap<String, PendingPermission>>,
+    permission_seq: Cell<u64>,
+    /// Saved chats' summaries by file, kept until the file changes.
+    history_index: RefCell<HashMap<PathBuf, IndexEntry>>,
+    /// The Options page is open: keep every installed agent running so it can show their sign-in status.
+    options_open: Cell<bool>,
+    pending_restarts: RefCell<HashSet<String>>,
+    extension: Rc<Extension>,
+    catalog: Rc<AgentManager>,
+    tool_server: Rc<ToolServer>,
+}
+
+impl Chats {
+    pub fn new(extension: Rc<Extension>, catalog: Rc<AgentManager>, tool_server: Rc<ToolServer>) -> Rc<Chats> {
+        let chats = Rc::new_cyclic(|me| Chats {
+            me: me.clone(),
+            chats: RefCell::default(),
+            agents: RefCell::default(),
+            permissions: RefCell::default(),
+            permission_seq: Cell::new(0),
+            history_index: RefCell::default(),
+            options_open: Cell::new(false),
+            pending_restarts: RefCell::default(),
+            extension,
+            catalog: catalog.clone(),
+            tool_server,
+        });
+        // A newer copy of an agent was installed: switch to it once its chats are idle.
+        let weak = Rc::downgrade(&chats);
+        catalog.on_updated(move |id| {
+            if let Some(c) = weak.upgrade() {
+                c.restart_when_idle(id);
+            }
+        });
+        let _ = std::fs::create_dir_all(sessions_dir());
+        chats
+    }
+
+    fn rc(&self) -> Rc<Chats> {
+        self.me.upgrade().expect("Chats is alive")
+    }
+
+    /// Run `fut` in the background.
+    fn spawn(&self, fut: impl Future<Output = ()> + 'static) {
+        tokio::task::spawn_local(fut);
+    }
+
+    /// The extension (re)connected: send it the agents and their sign-in state.
+    pub fn on_connect(&self) {
+        self.catalog.send_view();
+        for agent in self.running_agents() {
+            agent.auth.send();
+        }
+    }
+
+    fn running_agents(&self) -> Vec<Rc<AgentProcess>> {
+        self.agents.borrow().values().cloned().collect()
+    }
+
+    /// Mod ids → the tabs whose agent just edited them. Empty if none did (e.g. a hand edit).
+    pub fn tabs_that_edited(&self, mod_ids: &[String]) -> Vec<i64> {
+        let mut tabs: Vec<i64> = vec![];
+        for chat in self.chats.borrow().values() {
+            let c = chat.borrow();
+            if mod_ids.iter().any(|id| c.edits.get(id).is_some_and(|t| t.elapsed() < EDIT_ATTRIBUTION)) && !tabs.contains(&c.tab_id) {
+                tabs.push(c.tab_id);
+            }
+        }
+        tabs
+    }
+
+    // ---------- messages from the extension ----------
+
+    pub fn on_message(&self, msg: &Value) {
+        let me = self.rc();
+        let tab = msg["tabId"].as_i64().unwrap_or(-1);
+        let s = |k: &str| msg[k].as_str().unwrap_or_default().to_string();
+        match msg["type"].as_str().unwrap_or_default() {
+            "hello" => {
+                if let Some(tabs) = msg["tabs"].as_array() {
+                    self.forget_closed_tabs(&tabs.iter().filter_map(Value::as_i64).collect::<Vec<_>>());
+                }
+                self.on_connect();
+            }
+            "open_chat" => self.open(tab),
+            "close_chat" => self.spawn(async move { me.close(tab).await }),
+            "prompt" => {
+                let (text, page) = (s("text"), msg.get("page").cloned().filter(|p| p.is_object()));
+                let images = msg["images"].as_array().cloned().unwrap_or_default();
+                let elements = msg["elements"].as_array().cloned().unwrap_or_default();
+                self.spawn(async move { me.prompt(tab, text, page, images, elements).await });
+            }
+            "cancel" => self.spawn(async move { me.cancel(tab).await }),
+            "new_session" => self.spawn(async move { me.new_session(tab).await }),
+            "history_list" => {
+                let items = self.list_history();
+                self.extension.send(json!({ "type": "history", "tabId": tab, "items": items }));
+            }
+            "history_restore" => {
+                let id = s("sessionId");
+                self.spawn(async move { me.restore(tab, &id).await });
+            }
+            "permission_response" => self.resolve_permission(&s("id"), msg["optionId"].as_str().map(str::to_string)),
+            kind @ ("set_model" | "set_effort" | "set_mode") => {
+                let kind = match kind {
+                    "set_model" => SelectKind::Model,
+                    "set_effort" => SelectKind::Effort,
+                    _ => SelectKind::Mode,
+                };
+                let value = s("value");
+                self.spawn(async move { me.set_option(tab, kind, &value).await });
+            }
+            "agent_select" => {
+                let id = s("id");
+                self.spawn(async move { me.set_agent(tab, &id).await });
+            }
+            "agents_refresh" => {
+                let catalog = self.catalog.clone();
+                self.spawn(async move { catalog.refresh().await });
+            }
+            "agent_install" => {
+                let id = s("id");
+                self.spawn(async move { me.install(&id).await });
+            }
+            "agent_remove" => {
+                let id = s("id");
+                self.spawn(async move { me.remove(&id).await });
+            }
+            "options_open" => {
+                self.options_open.set(true);
+                for id in self.catalog.installed_ids() {
+                    if let Some(a) = self.process(&id) {
+                        a.auth.send();
+                    }
+                }
+            }
+            "options_close" => {
+                self.options_open.set(false);
+                self.stop_unused_agents();
+            }
+            "auth_start" => {
+                if let Some(agent) = self.process(&s("agentId")) {
+                    let method = s("methodId");
+                    self.spawn(async move { agent.auth.start(&method).await });
+                }
+            }
+            "auth_input" => {
+                if let Some(a) = self.agents.borrow().get(&s("agentId")) {
+                    a.auth.input(&s("text"));
+                }
+            }
+            "auth_cancel" => {
+                if let Some(a) = self.agents.borrow().get(&s("agentId")) {
+                    a.auth.cancel();
+                }
+            }
+            "auth_recheck" => {
+                // The user may have signed in outside Eyepatch; a fresh agent
+                // process re-reads its credentials and reports status again.
+                if let Some(agent) = self.process(&s("agentId")) {
+                    agent.auth.begin_check();
+                    self.restart_when_idle(&agent.id);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Install an agent from the Options page. It becomes the agent for new tabs.
+    async fn install(&self, id: &str) {
+        if !self.catalog.choose(id).await {
+            return;
+        }
+        self.adopt_default();
+        if self.options_open.get() {
+            self.process(id);
+        }
+    }
+
+    /// Uninstall an agent. Tabs using it end their chat and move to the default agent.
+    async fn remove(&self, id: &str) {
+        for chat in self.chats_on(id) {
+            let tab = chat.borrow().tab_id;
+            self.cancel(tab).await;
+            self.end_session(&chat);
+            chat.borrow_mut().agent_id = None;
+        }
+        let agent = self.agents.borrow_mut().remove(id);
+        if let Some(a) = agent {
+            a.stop().await;
+        }
+        self.catalog.remove(id).await;
+        self.adopt_default();
+    }
+
+    /// Tabs without an agent (none was installed, or theirs was removed) start using the default.
+    fn adopt_default(&self) {
+        let id = self.catalog.default_id();
+        let chats: Vec<ChatRef> = self.chats.borrow().values().cloned().collect();
+        for chat in chats {
+            if chat.borrow().agent_id.is_some() {
+                continue;
+            }
+            chat.borrow_mut().agent_id = id.clone();
+            self.send_transcript(&chat);
+            self.send_chat(&chat);
+            self.start_conversation(&chat);
+        }
+    }
+
+    /// Send the chat's agent's sign-in state, and start its session now so the
+    /// agent's models show before the first message.
+    fn start_conversation(&self, chat: &ChatRef) {
+        if let Some(agent) = self.agent_for(chat) {
+            agent.auth.send();
+            if agent.ready() {
+                self.spawn_session(chat, false);
+            }
+        }
+    }
+
+    /// Create the chat's session in the background; `report` shows failures in the chat.
+    fn spawn_session(&self, chat: &ChatRef, report: bool) {
+        let (me, chat) = (self.rc(), chat.clone());
+        self.spawn(async move {
+            if let Err(e) = me.ensure_session(&chat).await {
+                if report {
+                    me.error(&chat, &e.message);
+                }
+            }
+        });
+    }
+
+    // ---------- chats ----------
+
+    fn chat(&self, tab_id: i64) -> ChatRef {
+        if let Some(c) = self.chats.borrow().get(&tab_id) {
+            return c.clone();
+        }
+        let chat = Rc::new(RefCell::new(Chat {
+            tab_id,
+            agent_id: self.catalog.default_id(),
+            session_id: None,
+            session_starting: None,
+            busy: false,
+            config_options: vec![],
+            modes: None,
+            browser_tools: None,
+            approvals: HashMap::new(),
+            always_allowed: HashSet::new(),
+            events: vec![],
+            edits: HashMap::new(),
+            created_at: now_ms(),
+            url: None,
+            conversation: 0,
+            saved: 0,
+            reopen: None,
+            restored_from: None,
+        }));
+        self.chats.borrow_mut().insert(tab_id, chat.clone());
+        chat
+    }
+
+    fn chats_on(&self, agent_id: &str) -> Vec<ChatRef> {
+        self.chats.borrow().values().filter(|c| c.borrow().agent_id.as_deref() == Some(agent_id)).cloned().collect()
+    }
+
+    fn busy_on(&self, agent_id: &str) -> bool {
+        self.chats_on(agent_id).iter().any(|c| c.borrow().busy)
+    }
+
+    fn send_transcript(&self, chat: &ChatRef) {
+        let c = chat.borrow();
+        self.extension.send(json!({ "type": "transcript", "tabId": c.tab_id, "events": c.events }));
+    }
+
+    /// A side panel opened for this tab: send its state and history, and get its agent going.
+    fn open(&self, tab_id: i64) {
+        let chat = self.chat(tab_id);
+        // A tab opened before any agent was installed picks up the default once there is one.
+        if chat.borrow().agent_id.is_none() {
+            chat.borrow_mut().agent_id = self.catalog.default_id();
+        }
+        self.send_transcript(&chat);
+        self.send_chat(&chat);
+        self.start_conversation(&chat);
+    }
+
+    /// The tab closed: end its session but keep its history.
+    async fn close(&self, tab_id: i64) {
+        let Some(chat) = self.chats.borrow().get(&tab_id).cloned() else { return };
+        self.cancel(tab_id).await;
+        self.end_session(&chat);
+        self.chats.borrow_mut().remove(&tab_id);
+        self.stop_unused_agents();
+    }
+
+    /// After a browser restart, tab ids are new; drop chats for tabs that no longer exist.
+    fn forget_closed_tabs(&self, open: &[i64]) {
+        let closed: Vec<i64> = self.chats.borrow().keys().filter(|t| !open.contains(t)).copied().collect();
+        for tab in closed {
+            let me = self.rc();
+            self.spawn(async move { me.close(tab).await });
+        }
+    }
+
+    async fn new_session(&self, tab_id: i64) {
+        let Some(chat) = self.chats.borrow().get(&tab_id).cloned() else { return };
+        self.cancel(tab_id).await;
+        self.end_session(&chat);
+        self.extension.send(json!({ "type": "transcript", "tabId": tab_id, "events": [] }));
+        self.send_chat(&chat);
+        if self.agent_for(&chat).is_some_and(|a| a.ready()) {
+            self.spawn_session(&chat, false);
+        }
+    }
+
+    /// Use another agent in this tab (installing it if needed). Starts a new conversation.
+    async fn set_agent(&self, tab_id: i64, agent_id: &str) {
+        let chat = self.chat(tab_id);
+        if !self.catalog.choose(agent_id).await {
+            return;
+        }
+        {
+            let c = chat.borrow();
+            if c.agent_id.as_deref() == Some(agent_id) && c.session_id.is_some() {
+                return;
+            }
+        }
+        self.cancel(tab_id).await; // like New chat, this interrupts a reply in progress
+        self.end_session(&chat);
+        chat.borrow_mut().agent_id = Some(agent_id.into());
+        self.extension.send(json!({ "type": "transcript", "tabId": tab_id, "events": [] }));
+        self.send_chat(&chat);
+        self.start_conversation(&chat);
+        self.stop_unused_agents();
+    }
+
+    /// Save the chat's history and forget its session (the agent keeps its own copy).
+    fn end_session(&self, chat: &ChatRef) {
+        self.save_history(chat);
+        let (session, agent_id) = {
+            let c = chat.borrow();
+            (c.session_id.clone(), c.agent_id.clone())
+        };
+        if let (Some(s), Some(a)) = (session, agent_id) {
+            if let Some(agent) = self.agents.borrow().get(&a) {
+                agent.remove_session(&s);
+            }
+        }
+        let mut c = chat.borrow_mut();
+        c.browser_tools = None;
+        c.session_id = None;
+        c.session_starting = None;
+        c.config_options.clear();
+        c.modes = None;
+        c.events.clear();
+        c.edits.clear();
+        c.approvals.clear();
+        c.always_allowed.clear();
+        c.created_at = now_ms();
+        c.busy = false;
+        c.conversation += 1;
+        c.saved = 0;
+        c.reopen = None;
+        c.restored_from = None;
+        c.url = None;
+    }
+
+    fn send_chat(&self, chat: &ChatRef) {
+        let agent = chat.borrow().agent_id.as_ref().and_then(|a| self.agents.borrow().get(a).cloned());
+        let c = chat.borrow();
+        let name = match (&agent, &c.agent_id) {
+            (Some(a), _) => json!(a.name()),
+            (None, Some(id)) => json!(self.catalog.name_of(id)),
+            _ => Value::Null,
+        };
+        self.extension.send(json!({
+            "type": "chat",
+            "tabId": c.tab_id,
+            "chat": {
+                "agentId": c.agent_id,
+                "agent": name,
+                "ready": agent.as_ref().is_some_and(|a| a.ready()),
+                "images": agent.as_ref().is_some_and(|a| a.images()),
+                "busy": c.busy,
+                "sessionId": c.session_id,
+                "model": option_view(&c, SelectKind::Model),
+                "effort": option_view(&c, SelectKind::Effort),
+                "mode": option_view(&c, SelectKind::Mode),
+            },
+        }));
+    }
+
+    /// Record something for the tab's chat and send it to the extension.
+    fn emit(&self, chat: &ChatRef, mut event: Value) {
+        if event.get("at").is_none() {
+            event["at"] = json!(now_ms()); // the side panel shows how long turns and tools took
+        }
+        let tab = {
+            let mut c = chat.borrow_mut();
+            c.events.push(event.clone());
+            if c.events.len() > MAX_EVENTS {
+                let extra = c.events.len() - MAX_EVENTS;
+                c.events.drain(..extra);
+            }
+            c.tab_id
+        };
+        event["tabId"] = json!(tab);
+        self.extension.send(event);
+    }
+
+    fn error(&self, chat: &ChatRef, message: &str) {
+        self.emit(chat, json!({ "type": "error", "message": message }));
+    }
+
+    // ---------- agents ----------
+
+    /// The chat's agent process, started if it isn't running.
+    fn agent_for(&self, chat: &ChatRef) -> Option<Rc<AgentProcess>> {
+        let id = chat.borrow().agent_id.clone()?;
+        self.process(&id)
+    }
+
+    /// An installed agent's process, started if it isn't running.
+    fn process(&self, id: &str) -> Option<Rc<AgentProcess>> {
+        if !self.catalog.is_installed(id) {
+            return None;
+        }
+        if let Some(a) = self.agents.borrow().get(id) {
+            return Some(a.clone());
+        }
+        let ext = self.extension.clone();
+        let agent = AgentProcess::new(id, self.catalog.clone(), self.me.clone(), Rc::new(move |msg| ext.send(msg)));
+        self.agents.borrow_mut().insert(id.into(), agent.clone());
+        agent.spawn_start();
+        Some(agent)
+    }
+
+    /// The agent came up (or came back): chats can start sessions.
+    pub fn on_agent_ready(&self, agent: &Rc<AgentProcess>) {
+        for c in self.chats_on(&agent.id) {
+            self.send_chat(&c);
+            self.spawn_session(&c, false);
+        }
+    }
+
+    /// The agent's process went away: every session on it is gone.
+    pub fn on_agent_reset(&self, agent: &Rc<AgentProcess>) {
+        for c in self.chats_on(&agent.id) {
+            self.cancel_permissions(&c);
+            {
+                let mut chat = c.borrow_mut();
+                chat.browser_tools = None;
+                chat.session_id = None;
+                chat.session_starting = None;
+                chat.busy = false;
+                chat.config_options.clear();
+                chat.modes = None;
+            }
+            self.send_chat(&c);
+        }
+    }
+
+    /// Save every chat and stop every agent (Agent Bridge is exiting).
+    pub async fn shutdown(&self) {
+        let chats: Vec<ChatRef> = self.chats.borrow().values().cloned().collect();
+        for c in &chats {
+            self.save_history(c);
+        }
+        let agents: Vec<Rc<AgentProcess>> = self.agents.borrow_mut().drain().map(|(_, a)| a).collect();
+        for a in agents {
+            a.stop().await;
+        }
+        self.catalog.release_all();
+    }
+
+    /// Stop agent processes no tab uses anymore (unless the Options page is showing them).
+    fn stop_unused_agents(&self) {
+        let unused: Vec<String> = self
+            .agents
+            .borrow()
+            .keys()
+            .filter(|id| self.chats_on(id).is_empty() && !(self.options_open.get() && self.catalog.is_installed(id)))
+            .cloned()
+            .collect();
+        for id in unused {
+            let agent = self.agents.borrow_mut().remove(&id);
+            if let Some(a) = agent {
+                self.spawn(async move { a.stop().await });
+            }
+        }
+    }
+
+    pub fn restart_when_idle(&self, agent_id: &str) {
+        let Some(agent) = self.agents.borrow().get(agent_id).cloned() else {
+            return; // not running; the new copy is used next time it starts
+        };
+        if self.busy_on(agent_id) {
+            self.pending_restarts.borrow_mut().insert(agent_id.into());
+        } else {
+            self.spawn(async move { agent.restart().await });
+        }
+    }
+
+    // ---------- sessions ----------
+
+    /// Create the chat's session once, even if several callers ask at the same time.
+    async fn ensure_session(&self, chat: &ChatRef) -> Result<String, Failure> {
+        if let Some(id) = chat.borrow().session_id.clone() {
+            return Ok(id);
+        }
+        let cell = chat.borrow_mut().session_starting.get_or_insert_with(|| Rc::new(OnceCell::new())).clone();
+        let result = cell.get_or_init(|| self.create_session(chat.clone())).await.clone();
+        let mut c = chat.borrow_mut();
+        if c.session_starting.as_ref().is_some_and(|s| Rc::ptr_eq(s, &cell)) {
+            c.session_starting = None;
+        }
+        result
+    }
+
+    /// The browser tools' calls for this chat's tab.
+    fn browser_call(&self, tab_id: i64) -> BrowserCall {
+        let weak = self.me.clone();
+        Rc::new(move |method: String, args: Value, timeout: Option<Duration>| {
+            let weak = weak.clone();
+            Box::pin(async move {
+                let me = weak.upgrade().ok_or("Agent Bridge is stopping")?;
+                if GUARDED_TOOLS.contains(&method.as_str()) && !me.approve_tool(tab_id, &method, &args).await {
+                    return Err("The user declined this.".to_string());
+                }
+                let mut params = args;
+                params["tabId"] = json!(tab_id);
+                me.extension.call(&method, params, timeout, false).await
+            })
+        })
+    }
+
+    async fn create_session(&self, chat: ChatRef) -> Result<String, Failure> {
+        let agent = self.agent_for(&chat);
+        let (Some(agent), Some(conn)) = (agent.clone(), agent.as_ref().and_then(|a| a.conn())) else {
+            return Err("The agent is still starting. Try again in a moment.".into());
+        };
+        if !agent.ready() {
+            return Err("The agent is still starting. Try again in a moment.".into());
+        }
+        let agent_id = agent.id.clone();
+        let tab_id = chat.borrow().tab_id;
+
+        // Browser tools for this tab only: a stdio MCP server the agent starts,
+        // which connects back to Agent Bridge.
+        let (server, route) = self.tool_server.register(self.browser_call(tab_id));
+
+        let reopen = chat.borrow_mut().reopen.take();
+        let mut res = None;
+        let attempt = async {
+            if let Some(saved) = &reopen {
+                res = self.reopen_session(&chat, &agent, saved, &server).await?;
+            }
+            if res.is_none() {
+                res = Some(conn.request("session/new", json!({ "cwd": mods_dir(), "mcpServers": [server] })).await?);
+            }
+            Ok::<(), RpcError>(())
+        }
+        .await;
+        if let Err(e) = attempt {
+            if e.code == AUTH_REQUIRED {
+                agent.auth.mark_auth_required();
+                let mut c = chat.borrow_mut();
+                if c.reopen.is_none() {
+                    c.reopen = reopen; // try again once signed in
+                }
+            }
+            return Err(e.into());
+        }
+        let res = res.unwrap_or(Value::Null);
+        let same_conn = agent.conn().is_some_and(|c| Rc::ptr_eq(&c, &conn));
+        if !same_conn || chat.borrow().agent_id.as_deref() != Some(&agent_id) {
+            return Err("The agent restarted".into());
+        }
+        let session_id = res["sessionId"].as_str().unwrap_or_default().to_string();
+        {
+            let mut c = chat.borrow_mut();
+            c.session_id = Some(session_id.clone());
+            c.browser_tools = Some(route);
+            c.config_options = res["configOptions"].as_array().cloned().unwrap_or_default();
+            c.modes = res.get("modes").cloned().filter(|m| m.is_object());
+        }
+        agent.add_session(&session_id, tab_id);
+
+        // Use the model, effort and mode last picked for this agent (model first:
+        // the effort levels on offer can depend on it). Until a mode is picked,
+        // accept edits: mods live in their own directory and apply live, so don't
+        // prompt for every file edit. Commands and other tools still ask.
+        for kind in SelectKind::ALL {
+            let view = option_view(&chat.borrow(), kind);
+            let preferred = self.catalog.preferred(kind, &agent_id).or_else(|| (kind == SelectKind::Mode).then(|| "acceptEdits".to_string()));
+            let (Some(view), Some(preferred)) = (view, preferred) else { continue };
+            let offered = view["options"].as_array().is_some_and(|o| o.iter().any(|o| o["value"] == preferred.as_str()));
+            if view["current"] == preferred.as_str() || !offered {
+                continue;
+            }
+            if let Err(e) = apply_option(&chat, &conn, &session_id, kind, &preferred).await {
+                crate::warn!("[{agent_id}] couldn't restore the {}: {e}", kind.name());
+            }
+        }
+        self.send_chat(&chat);
+        Ok(session_id)
+    }
+
+    /// Continue a saved chat in the agent's own session, if the agent can reopen
+    /// one. Otherwise (or if it fails) the chat goes on in a new session, and the
+    /// agent doesn't remember the earlier messages.
+    async fn reopen_session(
+        &self,
+        chat: &ChatRef,
+        agent: &Rc<AgentProcess>,
+        saved: &(String, Option<String>),
+        server: &Value,
+    ) -> Result<Option<Value>, RpcError> {
+        let starts_over = |why: String| {
+            self.emit(chat, json!({ "type": "note", "text": format!("{why} Your next message starts a new conversation with {}.", agent.name()) }));
+        };
+        let (session_id, saved_agent) = saved;
+        if saved_agent.as_deref() != Some(agent.id.as_str()) {
+            let name = saved_agent.as_ref().map(|a| self.catalog.name_of(a)).filter(|n| !n.is_empty()).unwrap_or_else(|| "That agent".into());
+            starts_over(format!("{name} isn't installed."));
+            return Ok(None);
+        }
+        let Some(how) = agent.reopen() else {
+            starts_over(format!("{} can't continue earlier chats.", agent.name()));
+            return Ok(None);
+        };
+        let Some(conn) = agent.conn() else { return Ok(None) };
+        let params = json!({ "sessionId": session_id, "cwd": mods_dir(), "mcpServers": [server] });
+        // session/load replays the conversation as updates; the session isn't
+        // registered yet, so they're dropped (the chat already shows it).
+        let method = if how == Reopen::Resume { "session/resume" } else { "session/load" };
+        match conn.request(method, params).await {
+            Ok(mut r) => {
+                if !r.is_object() {
+                    r = json!({});
+                }
+                r["sessionId"] = json!(session_id);
+                Ok(Some(r))
+            }
+            Err(e) if e.code == AUTH_REQUIRED => Err(e),
+            Err(e) => {
+                crate::warn!("[{}] couldn't reopen {session_id}: {e}", agent.id);
+                starts_over(format!("{} couldn't continue this chat.", agent.name()));
+                Ok(None)
+            }
+        }
+    }
+
+    /// A session update from the agent, for the chat in `tab_id`.
+    pub fn on_update(&self, tab_id: i64, session_id: &str, update: Value) {
+        let Some(chat) = self.chats.borrow().get(&tab_id).cloned() else { return };
+        if chat.borrow().session_id.as_deref() != Some(session_id) {
+            return;
+        }
+        match update["sessionUpdate"].as_str().unwrap_or_default() {
+            "config_option_update" => {
+                chat.borrow_mut().config_options = update["configOptions"].as_array().cloned().unwrap_or_default();
+                return self.send_chat(&chat);
+            }
+            // The agent changed mode itself (e.g. leaving plan mode once its plan is approved).
+            "current_mode_update" => {
+                if let Some(modes) = chat.borrow_mut().modes.as_mut() {
+                    modes["currentModeId"] = update["currentModeId"].clone();
+                }
+                return self.send_chat(&chat);
+            }
+            // Remember which mods this chat's agent edits, so only its tab reloads.
+            "tool_call" | "tool_call_update" => {
+                let mut files: Vec<&Value> = update["locations"].as_array().map(|l| l.iter().map(|x| &x["path"]).collect()).unwrap_or_default();
+                files.push(&update["rawInput"]["file_path"]);
+                for f in files {
+                    if let Some(id) = mod_id_of(f) {
+                        chat.borrow_mut().edits.insert(id, Instant::now());
+                    }
+                }
+            }
+            _ => {}
+        }
+        self.emit(&chat, json!({ "type": "session_update", "update": update }));
+    }
+
+    async fn prompt(&self, tab_id: i64, text: String, page: Option<Value>, images: Vec<Value>, elements: Vec<Value>) {
+        let chat = self.chat(tab_id);
+        let Some(agent) = self.agent_for(&chat) else { return self.error(&chat, "Choose an agent first.") };
+        if !agent.ready() {
+            return self.error(&chat, "The agent is still starting. Try again in a moment.");
+        }
+        if chat.borrow().busy {
+            return self.error(&chat, "The agent is busy; stop it or wait for it to finish.");
+        }
+        if agent.auth.needs_sign_in() {
+            return self.error(&chat, &format!("Authenticate {} first.", agent.name()));
+        }
+        if !images.is_empty() && !agent.images() {
+            return self.error(&chat, &format!("{} can't read images.", agent.name()));
+        }
+
+        let conversation = {
+            let mut c = chat.borrow_mut();
+            c.busy = true;
+            if c.url.is_none() {
+                c.url = page.as_ref().and_then(|p| p["url"].as_str()).map(str::to_string);
+            }
+            c.conversation
+        };
+        // The user started a new chat (or switched agents) mid-turn: that ended
+        // this turn on purpose, so nothing about it belongs in the new chat.
+        let replaced = || chat.borrow().conversation != conversation;
+        // The chat keeps thumbnails only; the full images go to the agent.
+        let thumbs: Vec<Value> =
+            images.iter().filter_map(|i| i.get("thumb").filter(|t| t.as_str().is_some_and(|s| !s.is_empty())).cloned()).collect();
+        let mut message = json!({ "type": "user_message", "text": text, "url": page.as_ref().map(|p| p["url"].clone()) });
+        if !thumbs.is_empty() {
+            message["images"] = json!(thumbs);
+        }
+        if !elements.is_empty() {
+            message["elements"] = json!(elements.iter().map(|e| json!({ "selector": e["selector"], "label": e["label"] })).collect::<Vec<_>>());
+        }
+        self.emit(&chat, message);
+        self.send_chat(&chat);
+
+        let result: Result<Value, Failure> = async {
+            let session_id = self.ensure_session(&chat).await?;
+            let context = match &page {
+                Some(p) => page_context(p).await,
+                None => String::new(),
+            };
+            let mut prompt = vec![json!({ "type": "text", "text": format!("{context}{}{text}", picked_context(&elements)) })];
+            prompt.extend(images.iter().map(|i| json!({ "type": "image", "mimeType": i["mimeType"], "data": i["data"] })));
+            let conn: Rc<RpcConn> = agent.conn().ok_or(Failure::from("The agent restarted"))?;
+            Ok(conn.request("session/prompt", json!({ "sessionId": session_id, "prompt": prompt })).await?)
+        }
+        .await;
+        match result {
+            Ok(res) => {
+                agent.auth.mark_working();
+                if !replaced() {
+                    self.emit(&chat, json!({ "type": "turn_end", "stopReason": res["stopReason"] }));
+                }
+            }
+            Err(e) if !replaced() => {
+                crate::error!("[{}] prompt failed: {}", agent.id, e.message);
+                let message = match e.code {
+                    Some(AUTH_REQUIRED) => {
+                        agent.auth.mark_auth_required();
+                        format!("Authenticate {} to continue.", agent.name())
+                    }
+                    // Method not found, e.g. no session/new.
+                    Some(-32601) => format!(
+                        "{} can't start a conversation, so it can't be used with Eyepatch. Pick another agent from the New chat menu.",
+                        agent.name()
+                    ),
+                    _ => e.message,
+                };
+                self.error(&chat, &message);
+                self.emit(&chat, json!({ "type": "turn_end", "stopReason": "error" }));
+            }
+            Err(_) => {}
+        }
+        if !replaced() {
+            chat.borrow_mut().busy = false;
+            self.send_chat(&chat);
+            self.save_history(&chat);
+        }
+        agent.auth.refresh_if_unknown();
+        if self.pending_restarts.borrow().contains(&agent.id) && !self.busy_on(&agent.id) {
+            self.pending_restarts.borrow_mut().remove(&agent.id);
+            agent.restart().await;
+        }
+    }
+
+    async fn cancel(&self, tab_id: i64) {
+        let Some(chat) = self.chats.borrow().get(&tab_id).cloned() else { return };
+        self.cancel_permissions(&chat);
+        let (session, busy, agent_id) = {
+            let c = chat.borrow();
+            (c.session_id.clone(), c.busy, c.agent_id.clone())
+        };
+        let agent = agent_id.and_then(|a| self.agents.borrow().get(&a).cloned());
+        if let (Some(session), true, Some(conn)) = (session, busy, agent.and_then(|a| a.conn())) {
+            conn.notify("session/cancel", json!({ "sessionId": session }));
+        }
+    }
+
+    // ---------- model, effort and mode ----------
+
+    async fn set_option(&self, tab_id: i64, kind: SelectKind, value: &str) {
+        let chat = self.chat(tab_id);
+        let result: Result<(), Failure> = async {
+            let session_id = self.ensure_session(&chat).await?;
+            let agent = self.agent_for(&chat);
+            let (Some(agent), Some(conn)) = (agent.clone(), agent.and_then(|a| a.conn())) else { return Ok(()) };
+            if option_view(&chat.borrow(), kind).is_none() {
+                return Ok(());
+            }
+            apply_option(&chat, &conn, &session_id, kind, value).await?;
+            self.catalog.set_preferred(kind, &agent.id, value);
+            Ok(())
+        }
+        .await;
+        if let Err(e) = result {
+            self.error(&chat, &format!("Couldn't change the {}: {}", kind.name(), e.message));
+        }
+        self.send_chat(&chat);
+    }
+
+    // ---------- permissions ----------
+
+    /// The agent asks to use a tool. Resolves with the ACP answer.
+    pub async fn request_permission(&self, tab_id: i64, session_id: &str, params: Value, cancelled: impl Future<Output = ()>) -> Value {
+        let cancelled_answer = json!({ "outcome": { "outcome": "cancelled" } });
+        let Some(chat) = self.chats.borrow().get(&tab_id).cloned() else { return cancelled_answer };
+        if !self.extension.connected() || (!session_id.is_empty() && chat.borrow().session_id.as_deref() != Some(session_id)) {
+            return cancelled_answer;
+        }
+        let title = params["toolCall"]["title"].as_str().unwrap_or("").to_string();
+        let options = params["options"].clone();
+        // Read-only browser tools and reload_tab don't need a prompt. run_js still asks.
+        if unprompted_browser_tool().is_match(&title) {
+            if let Some(allow) = options.as_array().and_then(|o| o.iter().find(|o| o["kind"] == "allow_once")) {
+                return json!({ "outcome": { "outcome": "selected", "optionId": allow["optionId"] } });
+            }
+        }
+        let id = format!("p{}", self.next_permission_seq());
+        let (tx, rx) = oneshot::channel();
+        self.permissions
+            .borrow_mut()
+            .insert(id.clone(), PendingPermission { tab_id, guarded: guarded_tool_in(&title), options: options.clone(), tx });
+        self.emit(&chat, json!({ "type": "permission_request", "id": id, "toolCall": params["toolCall"], "options": options }));
+        tokio::pin!(rx);
+        let choice = tokio::select! {
+            r = &mut rx => r.ok().flatten(),
+            _ = cancelled => {
+                self.resolve_permission(&id, None);
+                rx.await.ok().flatten()
+            }
+        };
+        match choice {
+            Some(option_id) => json!({ "outcome": { "outcome": "selected", "optionId": option_id } }),
+            None => cancelled_answer,
+        }
+    }
+
+    fn next_permission_seq(&self) -> u64 {
+        self.permission_seq.set(self.permission_seq.get() + 1);
+        self.permission_seq.get()
+    }
+
+    /// The user answered a permission request (None: cancelled).
+    fn resolve_permission(&self, id: &str, option_id: Option<String>) {
+        let Some(p) = self.permissions.borrow_mut().remove(id) else { return };
+        let option = p.options.as_array().and_then(|o| o.iter().find(|o| option_id.as_deref().is_some_and(|id| o["optionId"] == id)).cloned());
+        let kind = option.as_ref().and_then(|o| o["kind"].as_str()).unwrap_or_default().to_string();
+        let chat = self.chats.borrow().get(&p.tab_id).cloned();
+        if let Some(chat) = chat {
+            // Remember it so the tool call itself doesn't ask a second time.
+            if let Some(tool) = p.guarded {
+                let mut c = chat.borrow_mut();
+                if kind == "allow_once" {
+                    c.approvals.insert(tool.into(), Instant::now());
+                }
+                if kind == "allow_always" {
+                    c.always_allowed.insert(tool.into());
+                }
+            }
+            let shown = option.map(|o| json!({ "name": o["name"], "kind": o["kind"] })).unwrap_or(Value::Null);
+            self.emit(&chat, json!({ "type": "permission_resolved", "id": id, "option": shown }));
+        }
+        let _ = p.tx.send(option_id);
+    }
+
+    /// A guarded tool is about to run. Fine if the user approved it through the
+    /// agent's own permission request just before (Claude asks); otherwise (e.g.
+    /// Codex approves tool calls itself) ask the user here.
+    async fn approve_tool(&self, tab_id: i64, tool: &str, args: &Value) -> bool {
+        let Some(chat) = self.chats.borrow().get(&tab_id).cloned() else { return false };
+        {
+            let mut c = chat.borrow_mut();
+            if c.always_allowed.contains(tool) {
+                return true;
+            }
+            if c.approvals.get(tool).is_some_and(|at| at.elapsed() < APPROVAL_WINDOW) {
+                c.approvals.remove(tool);
+                return true;
+            }
+        }
+        let params = json!({
+            "sessionId": chat.borrow().session_id,
+            // Titled like the agent's own requests ("eyepatch.run_js"); the side panel shows a readable name.
+            "toolCall": { "toolCallId": format!("eyepatch-{}", self.next_permission_seq()), "title": format!("eyepatch.{tool}"), "rawInput": args },
+            "options": [
+                { "optionId": "allow", "name": "Allow", "kind": "allow_once" },
+                { "optionId": "always", "name": "Always allow in this chat", "kind": "allow_always" },
+                { "optionId": "deny", "name": "Deny", "kind": "reject_once" },
+            ],
+        });
+        let res = self.request_permission(tab_id, "", params, std::future::pending()).await;
+        let choice = res["outcome"]["optionId"].as_str().unwrap_or_default();
+        if choice == "always" {
+            chat.borrow_mut().always_allowed.insert(tool.into());
+        }
+        choice == "allow" || choice == "always"
+    }
+
+    fn cancel_permissions(&self, chat: &ChatRef) {
+        let tab = chat.borrow().tab_id;
+        let ids: Vec<String> = self.permissions.borrow().iter().filter(|(_, p)| p.tab_id == tab).map(|(id, _)| id.clone()).collect();
+        for id in ids {
+            self.resolve_permission(&id, None);
+        }
+    }
+
+    // ---------- history ----------
+
+    /// Save a chat to ~/.eyepatch/sessions/<session id>.json.
+    fn save_history(&self, chat: &ChatRef) {
+        let record = {
+            let mut c = chat.borrow_mut();
+            let Some(session_id) = c.session_id.clone() else { return };
+            if !c.events.iter().any(|e| e["type"] == "user_message") {
+                return;
+            }
+            // Nothing new (a note about a restored chat doesn't count).
+            if !c.events[c.saved.min(c.events.len())..].iter().any(|e| e["type"] != "note") {
+                return;
+            }
+            c.saved = c.events.len();
+            let first = c.events.iter().find(|e| e["type"] == "user_message").and_then(|e| e["text"].as_str()).unwrap_or("");
+            let title: String = first.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(120).collect();
+            let agent = c.agent_id.as_ref().map(|a| self.agents.borrow().get(a).map(|p| p.name()).unwrap_or_else(|| self.catalog.name_of(a)));
+            json!({
+                "sessionId": session_id,
+                "agentId": c.agent_id,
+                "agent": agent,
+                "title": title,
+                "url": c.url,
+                "createdAt": iso(c.created_at),
+                "updatedAt": iso(now_ms()),
+                "events": compact(&c.events),
+            })
+        };
+        let session_id = record["sessionId"].as_str().unwrap_or_default().to_string();
+        if let Err(e) = std::fs::write(history_file(&session_id), record.to_string()) {
+            crate::warn!("[chats] couldn't save history: {e}");
+        }
+        // A restored chat that went on in a new session replaces its old copy.
+        let mut c = chat.borrow_mut();
+        if let Some(from) = c.restored_from.clone().filter(|f| *f != session_id) {
+            let _ = std::fs::remove_file(history_file(&from));
+            c.restored_from = Some(session_id);
+        }
+    }
+
+    /// Saved chats, newest first.
+    fn list_history(&self) -> Vec<Value> {
+        let mut names = vec![];
+        let mut items = vec![];
+        for entry in std::fs::read_dir(sessions_dir()).into_iter().flatten().flatten() {
+            let file = entry.path();
+            if file.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else { continue };
+            let mtime = meta.modified().ok();
+            names.push(file.clone());
+            let cached = self.history_index.borrow().get(&file).filter(|(m, _)| *m == mtime).map(|(_, item)| item.clone());
+            let item = match cached {
+                Some(item) => item,
+                None => {
+                    let item = read_record(&file).map(|r| summary(&r));
+                    self.history_index.borrow_mut().insert(file.clone(), (mtime, item.clone()));
+                    item
+                }
+            };
+            items.extend(item);
+        }
+        self.history_index.borrow_mut().retain(|f, _| names.contains(f));
+        items.sort_by(|a, b| b["updatedAt"].as_str().unwrap_or("").cmp(a["updatedAt"].as_str().unwrap_or("")));
+        items
+    }
+
+    /// Show a saved chat in this tab and continue it. Like New chat, this ends the tab's current chat.
+    async fn restore(&self, tab_id: i64, session_id: &str) {
+        let record = read_record(&history_file(session_id));
+        let chat = self.chat(tab_id);
+        let Some(record) = record else { return self.error(&chat, "That chat couldn't be found.") };
+        if chat.borrow().session_id.as_deref() == Some(session_id) {
+            return;
+        }
+        self.cancel(tab_id).await;
+        self.end_session(&chat);
+        {
+            let mut c = chat.borrow_mut();
+            let agent_id = record["agentId"].as_str().map(str::to_string);
+            if let Some(a) = agent_id.as_ref().filter(|a| self.catalog.is_installed(a)) {
+                c.agent_id = Some(a.clone());
+            }
+            c.events = record["events"].as_array().cloned().unwrap_or_default();
+            c.saved = c.events.len();
+            c.url = record["url"].as_str().map(str::to_string);
+            c.created_at = record["createdAt"].as_str().and_then(parse_iso).unwrap_or_else(now_ms);
+            let saved_id = record["sessionId"].as_str().unwrap_or_default().to_string();
+            c.reopen = Some((saved_id.clone(), agent_id));
+            c.restored_from = Some(saved_id);
+        }
+        self.send_transcript(&chat);
+        self.send_chat(&chat);
+        if let Some(agent) = self.agent_for(&chat) {
+            agent.auth.send();
+            if agent.ready() {
+                self.spawn_session(&chat, true);
+            }
+        }
+        self.stop_unused_agents();
+    }
+}
+
+/// The agent's model picker, effort (reasoning) level or mode, if it has one as a config option.
+fn select_option(chat: &Chat, kind: SelectKind) -> Option<Value> {
+    let category = if kind == SelectKind::Effort { "thought_level" } else { kind.name() };
+    chat.config_options.iter().find(|o| o["category"] == category && o["type"] == "select").cloned()
+}
+
+fn flat_options(opt: &Value) -> Vec<Value> {
+    opt["options"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .flat_map(|o| if o.get("group").is_some() { o["options"].as_array().cloned().unwrap_or_default() } else { vec![o.clone()] })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn option_view(chat: &Chat, kind: SelectKind) -> Option<Value> {
+    let describe =
+        |v: &Value, name: &Value, d: &Value| json!({ "value": v, "name": name, "description": if d.is_null() { Value::Null } else { d.clone() } });
+    match select_option(chat, kind) {
+        Some(opt) => Some(json!({
+            "current": opt["currentValue"],
+            "options": flat_options(&opt).iter().map(|o| describe(&o["value"], &o["name"], &o["description"])).collect::<Vec<_>>(),
+        })),
+        None if kind == SelectKind::Mode => {
+            let modes = chat.modes.as_ref()?;
+            let available = modes["availableModes"].as_array().filter(|a| !a.is_empty())?;
+            Some(json!({
+                "current": modes["currentModeId"],
+                "options": available.iter().map(|m| describe(&m["id"], &m["name"], &m["description"])).collect::<Vec<_>>(),
+            }))
+        }
+        None => None,
+    }
+}
+
+/// Set a model, effort or mode: as a config option, or for older agents' modes with session/set_mode.
+async fn apply_option(chat: &ChatRef, conn: &RpcConn, session_id: &str, kind: SelectKind, value: &str) -> Result<(), RpcError> {
+    let opt = select_option(&chat.borrow(), kind);
+    if let Some(opt) = opt {
+        let res = conn.request("session/set_config_option", json!({ "sessionId": session_id, "configId": opt["id"], "value": value })).await?;
+        chat.borrow_mut().config_options = res["configOptions"].as_array().cloned().unwrap_or_default();
+    } else if kind == SelectKind::Mode && chat.borrow().modes.is_some() {
+        conn.request("session/set_mode", json!({ "sessionId": session_id, "modeId": value })).await?;
+        if let Some(m) = chat.borrow_mut().modes.as_mut() {
+            m["currentModeId"] = json!(value);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn streamed_text_is_merged_for_saving() {
+        let chunk = |t: &str| json!({ "type": "session_update", "update": { "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": t } } });
+        let events = vec![chunk("Hel"), chunk("lo"), json!({ "type": "turn_end" }), chunk("!")];
+        let out = compact(&events);
+        assert_eq!(out.len(), 3);
+        assert_eq!(out[0]["update"]["content"]["text"], "Hello");
+    }
+
+    #[test]
+    fn tool_titles() {
+        assert!(unprompted_browser_tool().is_match("mcp__eyepatch__get_tab"));
+        assert!(unprompted_browser_tool().is_match("eyepatch.screenshot"));
+        assert!(!unprompted_browser_tool().is_match("mcp__eyepatch__run_js"));
+        assert_eq!(guarded_tool_in("mcp__eyepatch__run_js"), Some("run_js"));
+        assert_eq!(guarded_tool_in("eyepatch.navigate"), Some("navigate"));
+        assert_eq!(guarded_tool_in("eyepatch.run_jsx"), None);
+    }
+
+    #[test]
+    fn mod_files_from_tool_calls() {
+        assert_eq!(mod_id_of(&json!("a.user.css")).as_deref(), Some("a.user.css"));
+        assert_eq!(mod_id_of(&json!(mods_dir().join("b.user.js").to_string_lossy())).as_deref(), Some("b.user.js"));
+        assert_eq!(mod_id_of(&json!("sub/c.user.js")), None);
+        assert_eq!(mod_id_of(&json!("/elsewhere/d.user.js")), None);
+        assert_eq!(mod_id_of(&json!("CLAUDE.md")), None);
+    }
+}

@@ -1,4 +1,4 @@
-// Which pages a mod applies to. Same logic as agent-bridge/src/match.ts (see
+// Which pages a mod applies to. Same logic as agent-bridge/src/matching.rs (see
 // there for the rule types).
 
 /**

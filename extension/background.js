@@ -16,7 +16,7 @@ const MAX_SCREENSHOT_EDGE = 1568; // larger images get downscaled by the model A
 // older one is told to update itself to it; a newer one (another browser's
 // newer Eyepatch updated it) means this extension needs updating. Publish the
 // Agent Bridge release before the extension version that asks for it.
-const BRIDGE_VERSION = "0.1.1";
+const BRIDGE_VERSION = "0.2.0";
 
 let bridge = null; // the native messaging port
 let connected = false; // Agent Bridge answered on `bridge`
@@ -45,7 +45,7 @@ let modList = []; // every mod, without its code (for the side panel and Options
 // script adds to the page, which many userscripts rely on; it only governs
 // the user's own mods.
 const WORLD_CSP = "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; object-src 'self'";
-let modUpdates = null; // newer versions of mods from the web, from Agent Bridge (see updates.ts)
+let modUpdates = null; // newer versions of mods from the web, from Agent Bridge (see agent-bridge/src/updates.rs)
 let tokenFor = () => undefined; // mod id -> its GM API token (see gm.js)
 const gm = createGmHost({ onMenusChanged: (tabId) => broadcastState(tabId), onValuesChanged: updateModValues });
 const panels = new Map(); // tab id -> Set of ports (that tab's side panel)
@@ -100,7 +100,7 @@ let retry = null;
 
 /**
  * Connect to Agent Bridge. Chrome starts it (or, in development, the shim that
- * reaches `bun run dev`) and stops it when this port closes. An open port also
+ * reaches `cargo run -- dev`) and stops it when this port closes. An open port also
  * keeps this service worker alive, so agents keep working with no panel open.
  */
 function connect({ force = false } = {}) {
@@ -109,7 +109,7 @@ function connect({ force = false } = {}) {
   const port = chrome.runtime.connectNative(BRIDGE_HOST);
   bridge = port;
   let checked = false; // Agent Bridge said it's the version we talk to
-  const chunks = new Map(); // id -> parts of a message too big for one (see agent-bridge/src/native-messaging.ts)
+  const chunks = new Map(); // id -> parts of a message too big for one (see agent-bridge/src/native_messaging.rs)
   port.onMessage.addListener((msg) => {
     if (bridge !== port) return;
     if (msg.type === "chunk") {
