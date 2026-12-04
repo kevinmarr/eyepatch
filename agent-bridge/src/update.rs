@@ -87,9 +87,18 @@ async fn install(base: &str, asset: &str, exe: &Path, tmp: &Path, version: &str,
     }
 
     if cfg!(target_os = "macos") {
-        check_signature(exe, &fresh).await?;
+        match team_of(exe).await {
+            Some(team) => check_signature(&team, &fresh).await?,
+            // A development build isn't notarized and neither is what it
+            // downloads, which Gatekeeper kills if it's quarantined. Release
+            // builds keep the quarantine: Gatekeeper checks their notarization.
+            None => {
+                let _ = proc::run("xattr", &["-d", "com.apple.quarantine", &fresh.to_string_lossy()]).await;
+            }
+        }
     }
-    let reported = proc::run(&fresh, &["version"]).await.map(|(out, _)| out.trim().to_string()).unwrap_or_default();
+    let reported =
+        proc::run(&fresh, &["version"]).await.map(|(out, _)| out.trim().to_string()).map_err(|e| format!("The download didn't run: {e}"))?;
     if reported != version {
         let shown = if reported.is_empty() { "(nothing)" } else { &reported };
         return Err(format!("The download says it's version {shown}, not {version}"));
@@ -130,11 +139,10 @@ async fn download(url: &str) -> Result<Vec<u8>, String> {
     Ok(res.body)
 }
 
-/// If this executable is signed with a Developer ID, the new one has to be
-/// signed by the same team. (An ad-hoc signed build accepts any build that
-/// passes the checksum.)
-async fn check_signature(current: &Path, fresh: &Path) -> Result<(), String> {
-    let Some(team) = team_of(current).await else { return Ok(()) };
+/// The new executable has to be signed with a Developer ID from the same team
+/// as this one. (An ad-hoc signed build accepts any build that passes the
+/// checksum.)
+async fn check_signature(team: &str, fresh: &Path) -> Result<(), String> {
     let requirement =
         format!("anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = \"{team}\"");
     let fresh = fresh.to_string_lossy();
