@@ -299,7 +299,8 @@ fn launch_for_script(file: &Path, args: Vec<String>, env: BTreeMap<String, Strin
 fn relative_to(spec: LaunchSpec, tmp: &Path) -> LaunchSpec {
     let prefix = tmp.to_string_lossy().into_owned();
     let rel = |s: String| match s.strip_prefix(&prefix) {
-        Some(rest) if rest.starts_with(std::path::MAIN_SEPARATOR) => format!("{DIR}{rest}"),
+        // Windows takes / as well as \.
+        Some(rest) if rest.starts_with(['/', std::path::MAIN_SEPARATOR]) => format!("{DIR}{rest}"),
         _ => s,
     };
     LaunchSpec { cmd: rel(spec.cmd), args: spec.args.into_iter().map(rel).collect(), env: spec.env }
