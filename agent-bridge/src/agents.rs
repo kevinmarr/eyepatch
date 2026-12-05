@@ -64,6 +64,22 @@ fn not_offered(id: &str) -> Option<&'static str> {
     })
 }
 
+/// Sign-in methods used instead of the ones an agent offers over ACP, for
+/// agents whose own can't sign you in. Cursor's only method, `cursor_login`,
+/// just accepts credentials you already have ("Run 'agent login' first"):
+/// it can't sign in someone new, and does nothing when you're signed in.
+/// `cursor-agent login` starts a browser login either way.
+pub fn auth_methods_override(id: &str, spec: &LaunchSpec) -> Option<Value> {
+    match id {
+        "cursor" => Some(json!([{
+            "id": "cursor_cli_login",
+            "name": "Cursor Login",
+            "_meta": { "terminal-auth": { "command": spec.cmd, "args": ["login"], "label": "Cursor Login" } },
+        }])),
+        _ => None,
+    }
+}
+
 /// Shown first in the picker; the rest are under "More agents".
 const FEATURED: &[&str] = &["claude-acp", "codex-acp", "gemini", "github-copilot-cli", "cursor", "opencode"];
 
@@ -1065,6 +1081,16 @@ impl AgentManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cursor_authenticates_with_its_own_login_command() {
+        let spec = LaunchSpec { cmd: "/x/cursor-agent".into(), args: vec!["acp".into()], env: BTreeMap::new() };
+        let methods = auth_methods_override("cursor", &spec).unwrap();
+        let meta = &methods[0]["_meta"]["terminal-auth"];
+        assert_eq!(meta["command"], "/x/cursor-agent");
+        assert_eq!(meta["args"], json!(["login"]));
+        assert!(auth_methods_override("claude-acp", &spec).is_none());
+    }
 
     #[test]
     fn agents_eyepatch_cant_run_are_hidden_others_say_why_theyre_unavailable() {

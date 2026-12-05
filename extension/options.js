@@ -19,7 +19,6 @@ const $ = (id) => document.getElementById(id);
 
 let state = null;
 let port;
-let picking = null; // agent id whose authentication methods are showing
 let menuFor = null; // agent id whose ⋮ menu is open
 let confirming = null; // "agent:<id>" or "mod:<id>" awaiting confirmation
 // From the side panel's Authenticate button: options.html#signin=<agent id>
@@ -111,8 +110,6 @@ const commandBox = (command) =>
 
 /** How to install, update or start Agent Bridge, for the first setup step. */
 function bridgeStep(s) {
-  // A spinner only while Eyepatch is busy, never while it's waiting for you to run a command.
-  const spinner = (text) => `<span class="working">${icon("loader-circle", { size: 15, stroke: 2.25, cls: "spin" })}${text}</span>`;
   const pkg = installerUrl(s.bridgeWanted);
   const command = installCommand(s.bridgeWanted);
   const install = (label) =>
@@ -197,6 +194,8 @@ document.addEventListener("click", async (e) => {
 const rowKeys = new Map(); // agent id -> what its row was last built from
 
 const tile = (a, cls = "tile") => `<span class="${cls}">${a.icon ? `<img src="${esc(a.icon)}" alt="" />` : esc(a.name?.[0] ?? "?")}</span>`;
+// A spinner only while Eyepatch is busy, never while it's waiting for you to do something.
+const spinner = (text) => `<span class="working">${icon("loader-circle", { size: 15, stroke: 2.25, cls: "spin" })}${text}</span>`;
 
 function installedAgents(s) {
   const agents = s.agents;
@@ -210,10 +209,8 @@ function renderAgents(s) {
   $("agents-section").hidden = !s.connected || !agents;
   if ($("agents-section").hidden) return;
   $("add-btn").hidden = Boolean(agents.custom);
-  $("add-btn").disabled = Boolean(agents.installing && !agents.installing.update);
 
   const installed = installedAgents(s);
-  // Rebuild only rows whose content changed, so a code being typed isn't lost.
   const ids = installed.map((a) => a.id);
   if ([...el.children].map((d) => d.dataset.agent).join() !== ids.join()) {
     el.innerHTML = ids.map((id) => `<div class="agent" data-agent="${esc(id)}"></div>`).join("");
@@ -224,22 +221,21 @@ function renderAgents(s) {
     const auth = s.auths[a.id];
     if (signinFromLink === a.id && auth) {
       signinFromLink = null;
-      startAuth(a, auth);
-      requestAnimationFrame(() => box.scrollIntoView({ block: "center" }));
+      openAuth(a.id);
     }
-    const key = JSON.stringify([a, agents.installing?.id === a.id && agents.installing, auth && { ...auth, signIn: auth.signIn && { ...auth.signIn, output: null } }, picking === a.id, menuFor === a.id, confirming === `agent:${a.id}`]);
-    if (rowKeys.get(a.id) === key) {
-      const out = box.querySelector(".terminal");
-      if (out && auth?.signIn) setOutput(out, auth.signIn.output);
-      continue;
-    }
+    // Rebuild only rows whose content changed, so an open ⋮ menu isn't lost.
+    const key = JSON.stringify([a, agents.installing?.id === a.id && agents.installing, auth && { ...auth, signIn: Boolean(auth.signIn) }, menuFor === a.id, confirming === `agent:${a.id}`]);
+    if (rowKeys.get(a.id) === key) continue;
     rowKeys.set(a.id, key);
     box.innerHTML = agentRow(a, auth, agents);
-    const out = box.querySelector(".terminal");
-    if (out) setOutput(out, auth.signIn.output);
-    box.querySelector(".code-form input")?.focus();
   }
 }
+
+/** Whatever the agent reports about the account, as it reports it. */
+const accountLine = (auth) =>
+  (auth?.accounts ?? [])
+    .map((x) => [x.label, x.email && x.email !== x.label ? x.email : null, x.organization].filter(Boolean).join(" · "))
+    .join(", ");
 
 function agentRow(a, auth, agents) {
   if (confirming === `agent:${a.id}`) {
@@ -248,94 +244,51 @@ function agentRow(a, auth, agents) {
     return `<div class="confirm"><div class="main"><span class="name">Uninstall ${esc(a.name)}?</span><span class="sub">${consequence}</span></div>
       <div class="actions"><button type="button" class="btn quiet" data-do="confirm-cancel">Cancel</button><button type="button" class="btn danger" data-do="uninstall">Uninstall</button></div></div>`;
   }
-  // Whatever the agent reports about the account, as it reports it.
-  const account = (auth?.accounts ?? [])
-    .map((x) => [x.label, x.email && x.email !== x.label ? x.email : null, x.organization].filter(Boolean).join(" · "))
-    .join(", ");
+  const account = accountLine(auth);
   const unauthenticated = auth?.state === "unauthenticated";
   const updating = agents.installing?.update && agents.installing.id === a.id;
-  const inFlow = Boolean(auth?.signIn) || picking === a.id;
-  const failed = Boolean(auth?.error) && !inFlow;
+  const failed = Boolean(auth?.error) && !auth?.signIn;
+  const busy = (text) => `<span class="sub">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}${text}</span>`;
 
   let sub = "";
   if (auth?.signIn) sub = `<span class="sub">Authenticating</span>`;
-  else if (picking === a.id) sub = `<span class="sub">Choose how to authenticate</span>`;
-  else if (auth?.restartPending) sub = `<span class="sub">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}Restarting after the current reply…</span>`;
-  else if (auth?.checking) sub = `<span class="sub">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}Checking…</span>`;
+  else if (auth?.restartPending) sub = busy("Restarting after the current reply…");
+  else if (auth?.checking) sub = busy("Checking…");
   else if (failed) sub = `<span class="sub danger">Authentication failed: ${esc(auth.error)}</span>`;
   else if (unauthenticated) sub = `<span class="sub danger">Not authenticated</span>`;
-  else if (updating) sub = `<span class="sub">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}Updating…</span>`;
+  else if (updating) sub = busy("Updating…");
   else if (account) sub = `<span class="sub">${esc(account)}</span>`;
 
   let actions = "";
-  if (inFlow) {
-    actions = `<button type="button" class="icon-btn lg" data-do="cancel" aria-label="Cancel authentication for ${esc(a.name)}" title="Cancel">${icon("x")}</button>`;
-  } else {
-    // Authenticated somewhere else (e.g. in a terminal): ask the agent again.
-    if (unauthenticated && !auth.checking) actions += `<button type="button" class="btn quiet" data-do="recheck">Check again</button>`;
-    if (failed && auth.methods.length) actions += `<button type="button" class="btn primary" data-do="auth">Try again</button>`;
-    else if (unauthenticated && auth.methods.length) actions += `<button type="button" class="btn primary" data-do="auth">Authenticate</button>`;
-    const items = [];
-    if (auth?.methods.length && !unauthenticated) items.push(`<button type="button" class="menu-item" role="menuitem" data-do="auth">Reauthenticate</button>`);
-    if (!a.custom) items.push(`<button type="button" class="menu-item danger" role="menuitem" data-do="ask-uninstall" ${agents.installing?.id === a.id ? "disabled" : ""}>Uninstall</button>`);
-    if (items.length) {
-      actions +=
-        `<div class="menu-anchor"><button type="button" class="icon-btn lg" data-do="menu" aria-label="More actions for ${esc(a.name)}" aria-haspopup="menu" aria-expanded="${menuFor === a.id}">${icon("ellipsis-vertical")}</button>` +
-        (menuFor === a.id ? `<div class="menu row-menu" role="menu">${items.join("")}</div>` : "") +
-        `</div>`;
-    }
-  }
-
-  let flow = "";
-  if (picking === a.id && !auth?.signIn) {
-    flow =
-      `<div class="inset-box list" role="list" aria-label="Authentication methods">` +
-      auth.methods
-        .map(
-          (m) =>
-            `<button type="button" class="option" role="listitem" data-method="${esc(m.id)}"><span class="main"><span class="name">${esc(m.name)}</span>${m.description ? `<span class="sub">${esc(m.description)}</span>` : ""}</span>${icon("chevron-right", { size: 15 })}</button>`,
-        )
-        .join("") +
+  // Authenticated somewhere else (e.g. in a terminal): ask the agent again.
+  if (unauthenticated && !auth.checking && !auth.signIn) actions += `<button type="button" class="btn quiet" data-do="recheck">Check again</button>`;
+  if (failed && auth.methods.length) actions += `<button type="button" class="btn primary" data-do="auth">Try again</button>`;
+  else if (unauthenticated && auth.methods.length && !auth.signIn) actions += `<button type="button" class="btn primary" data-do="auth">Authenticate</button>`;
+  const items = [];
+  if (auth?.methods.length && !unauthenticated) items.push(`<button type="button" class="menu-item" role="menuitem" data-do="auth">Reauthenticate</button>`);
+  if (!a.custom) items.push(`<button type="button" class="menu-item danger" role="menuitem" data-do="ask-uninstall" ${agents.installing?.id === a.id ? "disabled" : ""}>Uninstall</button>`);
+  if (items.length) {
+    actions +=
+      `<div class="menu-anchor"><button type="button" class="icon-btn lg" data-do="menu" aria-label="More actions for ${esc(a.name)}" aria-haspopup="menu" aria-expanded="${menuFor === a.id}">${icon("ellipsis-vertical")}</button>` +
+      (menuFor === a.id ? `<div class="menu row-menu" role="menu">${items.join("")}</div>` : "") +
       `</div>`;
-  } else if (auth?.signIn) {
-    const terminal = auth.methods.find((m) => m.id === auth.signIn.methodId)?.kind === "terminal";
-    flow = terminal
-      ? `<div class="inset-box"><pre class="terminal"></pre><form class="code-form"><input class="field" name="text" autocomplete="off" placeholder="Paste the code" aria-label="Paste the code" />` +
-        `<button type="submit" class="send" aria-label="Submit code">${icon("arrow-up", { stroke: 2.25 })}</button></form></div>`
-      : `<div class="inset-box"><div class="browser">${icon("loader-circle", { size: 15, stroke: 2.25, cls: "spin" })}<span>Continue in your browser</span></div></div>`;
   }
-
-  return `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(a.name)}</span>${sub}</div><div class="actions">${actions}</div></div>${flow}`;
-}
-
-function startAuth(a, auth) {
-  menuFor = null;
-  if (auth.methods.length === 1) post({ type: "auth_start", agentId: a.id, methodId: auth.methods[0].id });
-  else picking = a.id;
-  rerender();
+  return `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(a.name)}</span>${sub}</div><div class="actions">${actions}</div></div>`;
 }
 
 $("agents").addEventListener("click", (e) => {
   const box = e.target.closest("[data-agent]");
   if (!box) return;
   const a = installedAgents(state).find((x) => x.id === box.dataset.agent);
-  const auth = state.auths[a.id];
-  const method = e.target.closest("[data-method]")?.dataset.method;
-  if (method) {
-    picking = null;
-    post({ type: "auth_start", agentId: a.id, methodId: method });
-    return rerender();
-  }
   const what = e.target.closest("[data-do]")?.dataset.do;
   if (!what) return;
   e.stopPropagation();
   if (what === "menu") menuFor = menuFor === a.id ? null : a.id;
-  else if (what === "auth") return startAuth(a, auth);
-  else if (what === "recheck") post({ type: "auth_recheck", agentId: a.id });
-  else if (what === "cancel") {
-    if (auth?.signIn) post({ type: "auth_cancel", agentId: a.id });
-    picking = null;
-  } else if (what === "ask-uninstall") {
+  else if (what === "auth") {
+    menuFor = null;
+    return openAuth(a.id);
+  } else if (what === "recheck") post({ type: "auth_recheck", agentId: a.id });
+  else if (what === "ask-uninstall") {
     menuFor = null;
     confirming = `agent:${a.id}`;
   } else if (what === "confirm-cancel") confirming = null;
@@ -344,15 +297,6 @@ $("agents").addEventListener("click", (e) => {
     post({ type: "agent_remove", id: a.id });
   }
   rerender();
-});
-$("agents").addEventListener("submit", (e) => {
-  if (!e.target.matches(".code-form")) return;
-  e.preventDefault();
-  const id = e.target.closest("[data-agent]").dataset.agent;
-  const input = e.target.elements.text;
-  if (!input.value.trim()) return;
-  post({ type: "auth_input", agentId: id, text: input.value.trim() });
-  input.value = "";
 });
 document.addEventListener("click", (e) => {
   if (menuFor && !e.target.closest(".menu")) {
@@ -368,38 +312,39 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-/** Authentication command output, with URLs as links. */
-function setOutput(pre, text) {
-  const atBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 20;
-  pre.innerHTML = esc(text.trim() || "Starting…").replace(
-    /https?:\/\/[^\s<>"']+/g,
-    (u) => `<a href="${u}" target="_blank" rel="noreferrer">${u.length > 60 ? u.slice(0, 57) + "…" : u}</a>`,
-  );
-  if (atBottom) pre.scrollTop = pre.scrollHeight;
-}
+/** Whether a sign-in command's output asks for a code to paste (URLs aside, which may say "code"). */
+const asksForCode = (output) => /\b(code|paste)\b/i.test(output.replace(/https?:\/\/\S+/g, ""));
 
 // ---------- installing ----------
 
-const fmtMB = (n) => `${Math.round(n / 1e6)} MB`;
+const fmtSize = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
+const ofTotal = (ins) => (ins.received ? ` (${fmtSize(ins.received)}${ins.total ? ` of ${fmtSize(ins.total)}` : ""})` : "");
 
+/** What an install is doing, and its progress bar. */
+function installProgress(ins) {
+  const what = {
+    downloading: `Downloading ${esc(ins.name)}${ofTotal(ins)}…`,
+    verifying: `Checking the download…`,
+    extracting: `Unpacking ${esc(ins.name)}…`,
+    node: `Downloading Node.js${ofTotal(ins)}…`,
+    npm: `Installing ${esc(ins.name)}…`,
+    waiting: `Waiting for another install to finish…`,
+    checking: `Installing ${esc(ins.name)}…`,
+  }[ins.phase] ?? `Installing ${esc(ins.name)}…`;
+  const pct = ins.total && (ins.phase === "downloading" || ins.phase === "node") ? ((100 * ins.received) / ins.total).toFixed(1) : 100;
+  return { what, bar: `<div class="progress"><span style="width: ${pct}%"></span></div>` };
+}
+
+// Under the list, for an install the Add an agent dialog was closed on.
 function renderAddStatus(s) {
   const agents = s.agents;
   const parts = [];
   const ins = agents?.installing;
   if (s.connected && ins && !ins.update) {
-    const pct = ins.total ? (100 * ins.received) / ins.total : null;
-    const what = {
-      downloading: `Downloading ${esc(ins.name)}${ins.received ? ` (${fmtMB(ins.received)}${ins.total ? ` of ${fmtMB(ins.total)}` : ""})` : ""}…`,
-      verifying: `Checking the download…`,
-      extracting: `Unpacking ${esc(ins.name)}…`,
-      node: `Downloading Node.js, which ${esc(ins.name)} runs on${ins.received ? ` (${fmtMB(ins.received)}${ins.total ? ` of ${fmtMB(ins.total)}` : ""})` : ""}…`,
-      npm: `Installing ${esc(ins.name)}…`,
-      waiting: `Waiting for another install to finish…`,
-      checking: `Installing ${esc(ins.name)}…`,
-    }[ins.phase] ?? `Installing ${esc(ins.name)}…`;
+    const { what, bar } = installProgress(ins);
     parts.push(
       `<div class="row agent">${tile(agents.list.find((a) => a.id === ins.id) ?? ins)}<div class="main"><span class="name">${esc(ins.name)}</span><span class="sub">${what}</span></div></div>` +
-        `<div class="install-status"><div class="progress"><span style="width: ${pct == null || (ins.phase !== "downloading" && ins.phase !== "node") ? 100 : pct.toFixed(1)}%"></span></div></div>`,
+        `<div class="install-status">${bar}</div>`,
     );
   }
   if (s.connected && agents?.installError) {
@@ -421,41 +366,232 @@ $("add-status").addEventListener("click", (e) => {
   if (e.target.closest("[data-do=refresh]")) post({ type: "agents_refresh" });
 });
 
-// ---------- add an agent ----------
+// ---------- add an agent, install it, authenticate ----------
+// One dialog: the agent list, then an agent's Install screen (progress
+// included), then its Authenticate screen if it isn't authenticated.
+// Reauthenticate and the side panel's link open the Authenticate screen.
+
+// null: the list. { screen: "install" | "auth", id }, plus for "auth":
+// started (a sign-in was asked for here), seen (it got going) and, after an
+// install, since (when the agent was first asked whether it's authenticated).
+let flow = null;
+let flowKey = "";
+const CHECK_TIMEOUT = 20000; // agents that never say whether they're authenticated
 
 $("add-btn").addEventListener("click", openAddDialog);
 $("add-close").addEventListener("click", () => $("add-dialog").close());
 $("add-filter").addEventListener("input", renderAddDialog);
 $("add-dialog").addEventListener("click", (e) => e.target === $("add-dialog") && $("add-dialog").close());
+// Closing stops a sign-in in progress; an install carries on (under the list).
+$("add-dialog").addEventListener("close", () => {
+  if (flow?.screen === "auth" && state?.auths[flow.id]?.signIn) post({ type: "auth_cancel", agentId: flow.id });
+  flow = null;
+});
+
+// ?demo=dialog&screen=<name>: open the dialog at that screen.
+if (demo?.dialogFlow !== undefined && new URLSearchParams(location.search).get("demo") === "dialog") {
+  document.body.classList.add("pointer");
+  setTimeout(() => {
+    openAddDialog();
+    flow = demo.dialogFlow && { ...demo.dialogFlow };
+    renderAddDialog();
+    if (demo.dialogFocus) document.querySelector(`[data-add="${demo.dialogFocus}"]`).focus();
+  }, 50);
+}
 
 function openAddDialog() {
+  const ins = state?.agents?.installing;
+  flow = ins && !ins.update ? { screen: "install", id: ins.id } : null;
   $("add-filter").value = "";
   $("add-dialog").showModal();
   renderAddDialog();
-  $("add-filter").focus();
+  if (!flow) $("add-filter").focus();
+}
+
+function openAuth(id) {
+  const st = state.auths[id]?.state;
+  flow = { screen: "auth", id, started: false, wasAuthenticated: st === "authenticated" || st === "not_required" };
+  if (!$("add-dialog").open) $("add-dialog").showModal();
+  renderAddDialog();
+}
+
+function startMethod(id, methodId) {
+  flow.started = true;
+  flow.seen = false;
+  flow.startedAt = Date.now();
+  post({ type: "auth_start", agentId: id, methodId });
 }
 
 function renderAddDialog() {
   if (!$("add-dialog").open || !state?.agents) return;
+  if (flow) return renderFlow();
+  flowKey = "";
+  $("add-h").textContent = "Add an agent";
+  $("add-pick").hidden = false;
+  $("add-flow").hidden = true;
   const q = $("add-filter").value.trim().toLowerCase();
   // Agents that can't be installed on this computer aren't worth listing.
   const list = state.agents.list
     .filter((a) => !a.unavailable && (!q || a.name.toLowerCase().includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
-  $("add-list").innerHTML =
+  const html =
     list
       .map((a) =>
         a.installedVersion
           ? `<button type="button" class="option" role="listitem" disabled>${tile(a)}<span class="main"><span class="name">${esc(a.name)}</span></span><span class="installed">${icon("check", { size: 14 })}Installed</span></button>`
-          : `<button type="button" class="option" role="listitem" data-add="${esc(a.id)}">${tile(a)}<span class="main"><span class="name">${esc(a.name)}</span></span></button>`,
+          : `<div class="option" role="listitem">${tile(a)}<span class="main"><span class="name">${esc(a.name)}</span></span><button type="button" class="btn primary" data-add="${esc(a.id)}" aria-label="Install ${esc(a.name)}">Install</button></div>`,
       )
       .join("") || `<p class="muted" style="padding: 8px 14px">No agents match.</p>`;
+  if ($("add-list").dataset.html !== html) $("add-list").innerHTML = $("add-list").dataset.html = html;
 }
 $("add-list").addEventListener("click", (e) => {
   const id = e.target.closest("[data-add]")?.dataset.add;
   if (!id) return;
+  flow = { screen: "install", id };
+  // A failed attempt's error goes once the new one starts; don't show it meanwhile.
+  if (state.agents.installError?.id === id) state.agents.installError = null;
   post({ type: "agent_install", id });
-  $("add-dialog").close();
+  renderAddDialog();
+});
+
+/** The Install or Authenticate screen: { title, body, actions, back }, or null to close the dialog. */
+function flowScreen() {
+  const a = state.agents.list.find((x) => x.id === flow.id) ?? installedAgents(state).find((x) => x.id === flow.id);
+  if (!a) return null;
+  const auth = state.auths[a.id];
+  const ins = state.agents.installing;
+
+  if (flow.screen === "install") {
+    const title = `Installing ${esc(a.name)}`;
+    const failed = state.agents.installError?.id === a.id ? state.agents.installError : null;
+    if (!a.installedVersion && !failed) {
+      // Until Agent Bridge reports the install, it's starting.
+      const { what, bar } = installProgress(ins?.id === a.id && !ins.update ? ins : { name: a.name, phase: "starting" });
+      return { title, body: `<div class="install-progress"><span class="muted">${what}</span>${bar}</div>` };
+    }
+    if (failed) {
+      return {
+        title,
+        body: `<span class="error-text">Couldn’t install: ${esc(failed.message)}</span>`,
+        actions: `<button type="button" class="btn primary" data-flow="install">Try again</button>`,
+      };
+    }
+    // Installed: authenticate next, if it needs it.
+    flow = { screen: "auth", id: a.id, started: false, since: Date.now() };
+    setTimeout(rerender, CHECK_TIMEOUT);
+    return flowScreen();
+  }
+
+  const title = `Authenticate ${esc(a.name)}`;
+  if (auth?.signIn || auth?.restartPending) flow.seen = true;
+  const done = !auth?.signIn && !auth?.error && !auth?.restartPending && !auth?.checking;
+  // Just installed: wait for the agent to say whether it's authenticated.
+  if (flow.since && !flow.started) {
+    const unknown = !auth || auth.state === "unknown";
+    if (unknown && Date.now() - flow.since < CHECK_TIMEOUT) return { title: `Installing ${esc(a.name)}`, body: spinner("Checking authentication…") };
+    if (auth?.state !== "unauthenticated" || !auth.methods.length) return null;
+  }
+  if (!auth) return null;
+  if (flow.seen && done && auth.state !== "unauthenticated" && auth.state !== "unknown") {
+    // Reauthenticating finished at once: the agent just accepted the credentials
+    // it already had. Say so, rather than flash the dialog and close it.
+    if (flow.wasAuthenticated && Date.now() - flow.startedAt < 3000) flow.already = true;
+    if (!flow.already) return null;
+    const account = accountLine(auth);
+    return {
+      title,
+      body: `<p>${esc(a.name)} is already authenticated${account ? ` as ${esc(account)}` : ""}.</p>`,
+      actions: `<button type="button" class="btn primary" data-flow="close">Done</button>`,
+    };
+  }
+  if (auth.signIn) {
+    const back = auth.methods.length > 1;
+    // Terminal methods run the agent's login command, which opens the browser
+    // too; its output stays hidden, but a code it asks for can be pasted.
+    const terminal = auth.methods.find((m) => m.id === auth.signIn.methodId)?.kind === "terminal";
+    return {
+      title,
+      back: auth.methods.length > 1,
+      body:
+        `<div class="browser">${icon("square-arrow-out-up-right", { size: 15 })}<span>Finish authenticating in your browser</span></div>` +
+        (terminal && asksForCode(auth.signIn.output)
+          ? `<form class="code-form"><input class="field" name="text" autocomplete="off" placeholder="Paste the code" aria-label="Paste the code" />` +
+            `<button type="submit" class="send" aria-label="Submit code">${icon("arrow-up", { stroke: 2.25 })}</button></form>`
+          : ""),
+    };
+  }
+  if (auth.restartPending) return { title, body: spinner("Restarting after the current reply…") };
+  if (flow.seen && (auth.checking || auth.state === "unknown")) return { title, body: spinner("Checking authentication…") };
+  // An error from before this dialog opened is on the row; starting again clears it.
+  if (auth.error && flow.started) {
+    return {
+      title,
+      body: `<span class="error-text">Authentication failed: ${esc(auth.error)}</span>`,
+      actions: `<button type="button" class="btn primary" data-flow="retry">Try again</button>`,
+    };
+  }
+  // Only one way to authenticate: start it.
+  if (auth.methods.length === 1 && !flow.started) startMethod(a.id, auth.methods[0].id);
+  if (flow.started) return { title, body: spinner("Starting…") };
+  return {
+    title,
+    list: true,
+    body: auth.methods
+      .map(
+        (m) =>
+          `<button type="button" class="option" data-method="${esc(m.id)}"><span class="main"><span class="name">${esc(m.name)}</span>${m.description ? `<span class="sub">${esc(m.description)}</span>` : ""}</span>${icon("chevron-right", { size: 15 })}</button>`,
+      )
+      .join(""),
+  };
+}
+
+function renderFlow() {
+  const screen = flowScreen();
+  if (!screen) return $("add-dialog").close();
+  const a = state.agents.list.find((x) => x.id === flow.id) ?? installedAgents(state).find((x) => x.id === flow.id);
+  $("add-pick").hidden = true;
+  $("add-flow").hidden = false;
+  const actions = (screen.back ? `<button type="button" class="btn quiet" data-flow="back">Back</button>` : "") + (screen.actions ?? "");
+  const html = (screen.body ? `<div class="flow-body${screen.list ? " list" : ""}">${screen.body}</div>` : "") + (actions ? `<div class="flow-actions">${actions}</div>` : "");
+  const key = screen.title + html;
+  if (flowKey !== key) {
+    flowKey = key;
+    $("add-h").innerHTML = `<span>${screen.title}</span>`;
+    $("add-flow").innerHTML = html;
+    $("add-flow").querySelector(".code-form input, .flow-actions .btn.primary")?.focus();
+  }
+}
+
+$("add-flow").addEventListener("click", (e) => {
+  const method = e.target.closest("[data-method]")?.dataset.method;
+  if (method) startMethod(flow.id, method);
+  const what = e.target.closest("[data-flow]")?.dataset.flow;
+  if (what === "install") {
+    state.agents.installError = null;
+    post({ type: "agent_install", id: flow.id });
+  }
+  if (what === "close") return $("add-dialog").close();
+  if (what === "back") {
+    if (flow.screen === "auth" && state.auths[flow.id]?.signIn) {
+      // Back from a method to the list of methods.
+      post({ type: "auth_cancel", agentId: flow.id });
+      flow.started = flow.seen = false;
+    } else flow = null;
+  }
+  if (what === "retry") {
+    const methods = state.auths[flow.id].methods;
+    if (methods.length === 1) startMethod(flow.id, methods[0].id);
+    else flow.started = flow.seen = false;
+  }
+  rerender();
+});
+$("add-flow").addEventListener("submit", (e) => {
+  if (!e.target.matches(".code-form")) return;
+  e.preventDefault();
+  const input = e.target.elements.text;
+  if (!input.value.trim()) return;
+  post({ type: "auth_input", agentId: flow.id, text: input.value.trim() });
+  input.value = "";
 });
 
 // ---------- mods ----------

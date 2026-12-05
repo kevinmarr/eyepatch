@@ -3,6 +3,8 @@
 // ?demo=partial a checklist with one step left; ?demo=updating, update_failed,
 // too_old or extension_outdated for Agent Bridge versions that don't match.
 // Add &os=win (or linux, cros) for other install commands.
+// ?demo=dialog&screen=<name> opens the Add an agent dialog at one of its
+// screens (see SCREENS below); ?demo=dialog lists them.
 
 const variant = new URLSearchParams(location.search).get("demo");
 
@@ -69,9 +71,59 @@ const too_old = mismatch("too_old");
 const extension_outdated = mismatch("extension_outdated", { bridgeVersion: "0.3.0" });
 const partial = { connected: true, userScripts: true, agents: { list: list.map((a) => ({ ...a, installedVersion: null })) }, auths: {}, mods: [] };
 
+// The Add an agent dialog's screens: state changes, and where the dialog is.
+const more = {
+  cursor: { installedVersion: null },
+};
+const catalog = list.map((a) => ({ ...a, ...more[a.id] }));
+const installing = (phase, more = {}) => ({ agents: { installing: { id: "cursor", name: "Cursor", phase, received: 0, total: null, update: false, ...more } } });
+const cursorAuth = (more = {}) => ({ auths: { cursor: { agent: "Cursor", state: "unauthenticated", accounts: [], methods: [{ id: "cursor_cli_login", name: "Cursor Login", kind: "terminal" }], ...more } } });
+const claudeAuth = (more = {}) => ({ auths: { "claude-acp": { agent: "Claude Agent", state: "unauthenticated", accounts: [], methods, ...more } } });
+const installed = { agents: { list: catalog.map((a) => (a.id === "cursor" ? { ...a, installedVersion: "2026.12.02" } : a)) } };
+const loginOutput =
+  "Starting login process...\nAuthenticating with Cursor...\nWaiting for browser authentication...\nOpen a browser and navigate to this link: https://cursor.com/loginDeepControl?challenge=p1Yzq7_lVpxPZ6JZ&uuid=075f69be-44de-4ce8&mode=login&redirectTarget=cli";
+export const SCREENS = {
+  pick: { flow: null },
+  "pick-hover": { flow: null, focus: "cursor" }, // Install shows on hover; focus stands in for it
+  "install-starting": { flow: { screen: "install", id: "cursor" } },
+  downloading: { flow: { screen: "install", id: "cursor" }, ...installing("downloading", { received: 84e6, total: 175.7e6 }) },
+  "downloading-node": { flow: { screen: "install", id: "cursor" }, ...installing("node", { received: 12e6, total: 48e6 }) },
+  unpacking: { flow: { screen: "install", id: "cursor" }, ...installing("extracting") },
+  "waiting-for-other-install": { flow: { screen: "install", id: "cursor" }, ...installing("waiting") },
+  "install-failed": { flow: { screen: "install", id: "cursor" }, agents: { installError: { id: "cursor", message: "the download's checksum didn't match" } } },
+  "checking-after-install": { flow: { screen: "auth", id: "cursor", started: false, since: Infinity }, ...installed, ...cursorAuth({ state: "unknown" }) },
+  "choose-method": { flow: { screen: "auth", id: "claude-acp", started: false }, ...claudeAuth() },
+  starting: { flow: { screen: "auth", id: "cursor", started: true }, ...installed, ...cursorAuth() },
+  terminal: { flow: { screen: "auth", id: "cursor", started: true, seen: true }, ...installed, ...cursorAuth({ signIn: { methodId: "cursor_cli_login", name: "Cursor Login", output: loginOutput } }) },
+  "terminal-with-code": {
+    flow: { screen: "auth", id: "claude-acp", started: true, seen: true },
+    ...claudeAuth({ methods: methods.map((m) => ({ ...m, kind: "terminal" })), signIn: { methodId: "claude", name: "Claude subscription", output: "Browser didn't open? Use the url below to sign in:\n\nhttps://claude.ai/oauth/authorize?code=true&client_id=9d1c250a&response_type=code\n\nPaste code here if prompted >" } }),
+  },
+  browser: { flow: { screen: "auth", id: "claude-acp", started: true, seen: true }, ...claudeAuth({ signIn: { methodId: "claude", name: "Claude subscription", output: "" } }) },
+  restarting: { flow: { screen: "auth", id: "cursor", started: true, seen: true }, ...installed, ...cursorAuth({ state: "authenticated", restartPending: true }) },
+  "checking-after-auth": { flow: { screen: "auth", id: "cursor", started: true, seen: true }, ...installed, ...cursorAuth({ state: "unknown" }) },
+  // The dialog closed: on the page.
+  "closed-during-install": { flow: undefined, ...installing("downloading", { received: 84e6, total: 175.7e6 }) },
+  "closed-not-authenticated": { flow: undefined, ...installed, ...cursorAuth() },
+  "already-authenticated": { flow: { screen: "auth", id: "cursor", started: true, seen: true, already: true }, ...installed, ...cursorAuth({ state: "authenticated", accounts: [{ label: "person@example.com" }] }) },
+  "auth-failed": { flow: { screen: "auth", id: "cursor", started: true, seen: true }, ...installed, ...cursorAuth({ error: "it didn't finish (exit 1). Login timed out" }) },
+};
+const screen = variant === "dialog" ? (SCREENS[new URLSearchParams(location.search).get("screen")] ?? SCREENS.pick) : null;
+/** Where the dialog opens, for ?demo=dialog. */
+export const dialogFlow = screen && screen.flow;
+export const dialogFocus = screen?.focus;
+
+function dialogState() {
+  const s = structuredClone(full);
+  Object.assign(s.agents, { list: catalog, installing: null, installError: null }, screen.agents);
+  for (const a of Object.values(s.auths)) delete a.signIn; // only while the dialog is open
+  Object.assign(s.auths, screen.auths);
+  return s;
+}
+
 export function connect() {
   const listeners = [];
-  const state = structuredClone({ setup, partial, updating, update_failed, too_old, extension_outdated }[variant] ?? full);
+  const state = structuredClone(screen ? dialogState() : ({ setup, partial, updating, update_failed, too_old, extension_outdated }[variant] ?? full));
   const emit = () => setTimeout(() => listeners.forEach((l) => l({ type: "state", state: structuredClone(state) })), 0);
   return {
     onMessage: {
@@ -85,6 +137,7 @@ export function connect() {
       if (msg.type === "mod_set_enabled") state.mods.find((m) => m.id === msg.id).enabled = msg.enabled;
       if (msg.type === "mod_delete") state.mods = state.mods.filter((m) => m.id !== msg.id);
       if (msg.type === "auth_cancel") delete state.auths[msg.agentId].signIn;
+      if (screen) return; // the dialog's screens stay put
       if (msg.type === "agent_remove") state.agents.list.find((a) => a.id === msg.id).installedVersion = null;
       emit();
     },

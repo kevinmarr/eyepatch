@@ -136,14 +136,23 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
   reports it, and a ⋮ menu (`ellipsis-vertical`) with "Reauthenticate" and
   "Uninstall" (red). Never a trash icon for agents. Not authenticated: a red
   "Not authenticated" line and a `.btn.primary` "Authenticate".
-- **Authentication flows** open in an `.inset-box` under the row, and the
-  row's ⋮ becomes an X that cancels: choose a method (`.inset-box.list` of
-  `.option`s), continue in the browser ("Open page again"), or a command with
-  live output (`.terminal`, clickable links) plus a `.field` to paste a code.
-  Failure: red reason and "Try again".
-- **Add an agent:** a `<dialog class="dialog">` with search and the full list.
-  Installing shows "Downloading Claude Agent (84 MB of 199 MB)…" and a
-  `.progress` bar; failures show the reason and "Try again".
+- **Add an agent** is one `<dialog class="dialog">` with screens; the title
+  changes (text only, no agent logo), and a quiet "Back" sits beside the
+  screen's buttons where there's somewhere to go back to (never a back arrow
+  in the header). The list (search, every agent; an "Install" button shows
+  on hover or keyboard focus) → "Installing Cursor": progress in place
+  ("Downloading Cursor (84 MB of 176 MB)…" and a `.progress` bar) →
+  "Checking authentication…" → closes if the agent is authenticated, else
+  "Authenticate Cursor". Closing during an install leaves it running, shown
+  under the agent list.
+- **Authentication** is the dialog's "Authenticate <agent>" screen, also
+  opened by Authenticate, Reauthenticate and the side panel's link: choose a
+  method (`.option`s; only one method starts at once), then "Finish
+  authenticating in your browser" (static, no spinner) for every method. A
+  login command's output stays hidden; a `.field` to paste a code appears
+  only once the command asks for one. Failure: red reason (with the
+  command's last lines) and "Try again". Closing cancels it; the dialog
+  closes by itself once the agent is authenticated.
 - **Mods:** grouped by site (`.group-title`, 16 px, globe icon) with
   `.group-items` indented under the name; mods for several sites or every
   site go last under "Other mods", each with a globe after its name that
