@@ -82,6 +82,12 @@ connectPort();
 reportScheme();
 
 const openTab = (url) => (DEMO ? console.log("open", url) : chrome.tabs.create({ url }));
+/** Opens `url` in a new tab right after the panel's tab, so closing it returns there. */
+async function openTabBeside(url) {
+  if (DEMO) return openTab(url);
+  const me = await chrome.tabs.get(TAB_ID).catch(() => null);
+  return chrome.tabs.create({ url, ...(me ? { index: me.index + 1, openerTabId: me.id, windowId: me.windowId } : {}) });
+}
 /** Agents are installed and authenticated in Settings. Reuses a Settings tab that's already open. */
 async function openSettings(hash = "") {
   if (DEMO) return openTab(`options.html${hash}`);
@@ -174,7 +180,7 @@ function renderAlerts() {
 
 $("alerts").addEventListener("click", (e) => {
   const action = e.target.closest("[data-action]")?.dataset.action;
-  if (action === "user-scripts") openTab(`chrome://extensions/?id=${DEMO ? "" : chrome.runtime.id}`);
+  if (action === "user-scripts") openTabBeside(`chrome://extensions/?id=${DEMO ? "" : chrome.runtime.id}`);
   if (action === "authenticate") openSettings(`#signin=${encodeURIComponent(state.bridge.agentId)}`);
   if (action === "bridge-help") openSettings();
 });

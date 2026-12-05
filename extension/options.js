@@ -66,6 +66,12 @@ connectPort();
 
 const post = (msg) => port.postMessage(msg);
 const openTab = (url) => (DEMO ? console.log("open", url) : chrome.tabs.create({ url }));
+/** Opens `url` in a new tab right after this one, so it's easy to come back to Settings (closing it returns here). */
+async function openTabBeside(url) {
+  if (DEMO) return openTab(url);
+  const me = await chrome.tabs.getCurrent().catch(() => null);
+  return chrome.tabs.create({ url, ...(me ? { index: me.index + 1, openerTabId: me.id, windowId: me.windowId } : {}) });
+}
 const rerender = () => render(state);
 
 function render(s) {
@@ -176,7 +182,7 @@ function renderSetup(s) {
 
 document.addEventListener("click", async (e) => {
   const action = e.target.closest("[data-action]")?.dataset.action;
-  if (action === "user-scripts") openTab(`chrome://extensions/?id=${DEMO ? "" : chrome.runtime.id}`);
+  if (action === "user-scripts") openTabBeside(`chrome://extensions/?id=${DEMO ? "" : chrome.runtime.id}`);
   if (action === "add-agent") openAddDialog();
   const copy = e.target.closest("[data-copy]");
   if (copy) {
