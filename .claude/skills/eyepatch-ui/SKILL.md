@@ -46,7 +46,8 @@ design review; this skill is how to keep new UI consistent with it.
 - **Spinners** mean Eyepatch is busy ("Updating…", "Checking…"). Never show
   one while waiting for the user to do something (run a command, flip a
   setting): the page updates by itself when they do.
-- Everything works at a 320 px panel width.
+- The side panel works at 320 px wide. The Settings page doesn't need narrow
+  widths: it's a desktop browser tab, never opened on a phone.
 
 ## Type and size
 
@@ -131,7 +132,10 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
   case). Sections `.section` > `h2`.
 - **Setup checklist:** while incomplete, numbered steps (`.step`, not
   checkboxes) with the fix for each; done steps shrink to one muted line with
-  a check. When all are done, one line of three checks.
+  a check. When all are done, one line of checks. The last step, "Pin
+  Eyepatch (Optional)", shows how to pin it with Chrome's puzzle and pin
+  icons, and a gray "Dismiss" button; it's done once pinned (Chrome reports
+  it) or dismissed.
 - **Agents:** `.row.agent`: `.tile`, name, account line exactly as the agent
   reports it, and a ⋮ menu (`ellipsis-vertical`) with "Reauthenticate" and
   "Uninstall" (red). Never a trash icon for agents. Not authenticated: a red
@@ -159,8 +163,14 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
   lists its sites on hover or focus. Each mod: name, one-line description,
   `.switch.lg`, then icon buttons for show in folder (`folder-open`) and
   delete (`trash-2`). No export: mods are already files. Broken mods are listed
-  first under a red "Not running" group with their error. An "Import a mod"
-  `.add-row` ends the section.
+  first under a red "Not running" group with their error. No import button:
+  mods come from chats, and files can be dropped into `~/.eyepatch/mods`.
+  The section shows once Agent Bridge runs, agent or not. No mods yet: a
+  dashed panel where the mods will go, centered: a line drawing of a page
+  with part of it struck out and "No mods yet" (15 px, below the section
+  heading). With an agent installed, it adds "Start with one of these" and
+  example `.chip`s that open their site with the side panel and the request
+  typed in.
 - **Install dialog** (opening a `.user.js`/`.user.css` URL): a `.dialog` with
   the mod's name, description, a `dl` of Version / Runs on / Uses / Can reach / From, then a quiet "Cancel" and a primary "Install".
 - **Confirmations are inline:** the row becomes a `.confirm` band with the

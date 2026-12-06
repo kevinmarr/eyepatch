@@ -69,6 +69,12 @@ const updating = mismatch("updating", { bridgeVersion: "0.1.0" });
 const update_failed = mismatch("update_failed", { bridgeVersion: "0.1.0", bridgeDetail: "Couldn’t download eyepatch-agent-bridge-darwin-arm64.tar.gz (HTTP 404)" });
 const too_old = mismatch("too_old");
 const extension_outdated = mismatch("extension_outdated", { bridgeVersion: "0.3.0" });
+// Set up, no mods yet: what comes after the checklist.
+const fresh = { ...structuredClone(full), mods: [], modUpdates: { mods: {} } };
+// Right after setup: one agent, authenticated.
+fresh.agents.installing = fresh.agents.installError = null;
+fresh.agents.list = list.map((a) => ({ ...a, installedVersion: a.id === "claude-acp" ? a.installedVersion : null }));
+fresh.auths = { "claude-acp": full.auths["claude-acp"] };
 const partial = { connected: true, userScripts: true, agents: { list: list.map((a) => ({ ...a, installedVersion: null })) }, auths: {}, mods: [] };
 
 // The Add an agent dialog's screens: state changes, and where the dialog is.
@@ -123,7 +129,7 @@ function dialogState() {
 
 export function connect() {
   const listeners = [];
-  const state = structuredClone(screen ? dialogState() : ({ setup, partial, updating, update_failed, too_old, extension_outdated }[variant] ?? full));
+  const state = structuredClone(screen ? dialogState() : ({ setup, partial, fresh, updating, update_failed, too_old, extension_outdated }[variant] ?? full));
   const emit = () => setTimeout(() => listeners.forEach((l) => l({ type: "state", state: structuredClone(state) })), 0);
   return {
     onMessage: {

@@ -210,6 +210,11 @@ input.addEventListener("input", () => {
   autosize();
   renderSend();
 });
+// From an example in Settings: sidepanel.html?tab=…&draft=<request>, typed in, for you to send.
+if (params.get("draft")) {
+  input.value = params.get("draft");
+  queueMicrotask(() => input.dispatchEvent(new Event("input")));
+}
 
 const hasDraft = () => Boolean(input.value.trim() || attachments.length || picked.length);
 
