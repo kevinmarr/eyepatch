@@ -6,14 +6,9 @@ in order.
 ## 1. Setup flow
 
 The Options page is the setup page: Chrome opens it on install, and it has a
-checklist (Agent Bridge running, Allow User Scripts, an agent installed), the
-installed agents with sign-in, and the agent catalog. Still needed:
-
-- **Say what to do once setup is done.** After the last step, Settings just
-  shows the checks and leaves you wondering what's next. Tell people to open
-  a website and click Eyepatch's toolbar icon (perhaps pin it to the toolbar
-  first) to open the side panel and ask for a change. Maybe a button that
-  opens an example page with the panel ready.
+checklist (Agent Bridge running, Allow User Scripts, an agent installed, Pin
+Eyepatch), the installed agents, and the mods (with examples to start from
+when there are none). Still needed:
 
 - **macOS Install button:** Settings downloads
   `eyepatch-agent-bridge-darwin-<arch>.pkg` from the release for
