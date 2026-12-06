@@ -5,7 +5,14 @@
 # Downloads the latest release, checks it against the release's SHA256SUMS,
 # puts it in %LOCALAPPDATA%\Eyepatch and registers it with every
 # Chromium-based browser. Running it again updates Agent Bridge.
+#
+# For a given version (what Eyepatch's Settings page gives you; this one also
+# works in Command Prompt):
+#
+#   powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/kevinmarr/eyepatch/main/install.ps1))) '0.2.0'"
+#
 # Not yet tested on a real Windows machine.
+param([string]$Version = $env:EYEPATCH_VERSION)
 $ErrorActionPreference = "Stop"
 
 $repo = "kevinmarr/eyepatch"
@@ -14,7 +21,7 @@ if ($env:PROCESSOR_ARCHITECTURE -ne "AMD64" -and $env:PROCESSOR_ARCHITEW6432 -ne
   Write-Host "Eyepatch: no native build for $env:PROCESSOR_ARCHITECTURE; using x64."
 }
 $asset = "eyepatch-agent-bridge-windows-x64.zip"
-$base = if ($env:EYEPATCH_VERSION) { "https://github.com/$repo/releases/download/v$($env:EYEPATCH_VERSION.TrimStart('v'))" } else { "https://github.com/$repo/releases/latest/download" }
+$base = if ($Version) { "https://github.com/$repo/releases/download/v$($Version.TrimStart('v'))" } else { "https://github.com/$repo/releases/latest/download" }
 $dir = Join-Path $env:LOCALAPPDATA "Eyepatch"
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("eyepatch-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $tmp | Out-Null

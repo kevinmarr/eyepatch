@@ -97,10 +97,13 @@ const RELEASES = "https://github.com/kevinmarr/eyepatch/releases/download";
 // x64 Chrome on Apple silicon gets the x64 build, which runs under Rosetta.
 const installerUrl = (v) =>
   PLATFORM === "mac" ? `${RELEASES}/v${v}/eyepatch-agent-bridge-darwin-${PLATFORM_INFO.arch === "x86-64" ? "x64" : "arm64"}.pkg` : null;
+// The Windows command starts PowerShell itself, so it works pasted into either
+// Command Prompt or PowerShell. It has no `$` (PowerShell would expand it
+// inside the double quotes), so the version goes to install.ps1 as an argument.
 const installCommand = (v) =>
   ({
     linux: `curl -fsSL ${SCRIPTS}/install.sh | EYEPATCH_VERSION=${v} sh`,
-    win: `$env:EYEPATCH_VERSION="${v}"; irm ${SCRIPTS}/install.ps1 | iex`,
+    win: `powershell -c "& ([scriptblock]::Create((irm ${SCRIPTS}/install.ps1))) '${v}'"`,
   })[PLATFORM];
 // Chrome reached the dev shim, but `cargo run -- dev` isn't running (see the README's Dev loop).
 const START_COMMAND = "cd agent-bridge && cargo run -- dev";

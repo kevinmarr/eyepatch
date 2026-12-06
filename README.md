@@ -44,7 +44,8 @@ messaging), and stops it when Chrome quits. Nothing listens on a port.
    (Windows) and is registered with every Chromium-based browser. The
    commands check the download against the release's checksums. Settings
    installs the exact version that Eyepatch talks to (`EYEPATCH_VERSION=…`
-   in the commands); without it you get the latest. After that, Eyepatch
+   on Linux; on Windows, an argument to the script, in a command that also
+   works in Command Prompt); without it you get the latest. After that, Eyepatch
    updates Agent Bridge itself (see [Updates](#updates)).
 3. Settings then links to **Allow User Scripts** (mods need it) and installs
    a coding agent.
