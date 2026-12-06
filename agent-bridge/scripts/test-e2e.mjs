@@ -225,17 +225,6 @@ if (opts) {
   check("Settings lists the mods", listed.length === 6, JSON.stringify(listed));
 }
 
-if (opts) {
-  // Import from files.
-  fs.writeFileSync(path.join(HERE, "Some Style.user.css"), `/* ==UserStyle==\n@name Imported\n==/UserStyle== */\n@-moz-document domain("x.com") { a {} }`);
-  fs.writeFileSync(path.join(HERE, "junk.js"), "alert(1)");
-  await opts.locator("#import-file").setInputFiles([path.join(HERE, "Some Style.user.css"), path.join(HERE, "junk.js")]);
-  for (let i = 0; i < 30 && !fs.existsSync(path.join(MODS, "some-style.user.css")); i++) await opts.waitForTimeout(100);
-  check("import from file", fs.existsSync(path.join(MODS, "some-style.user.css")), fs.readdirSync(MODS).join(","));
-  await opts.waitForTimeout(300);
-  check("import rejects non-userscripts", /Couldn’t import junk\.js/.test(await opts.locator("#mods-status").innerText()), await opts.locator("#mods-status").innerText());
-}
-
 // A script change reloads the tab (by hand: every matching tab).
 await page.evaluate(() => (window.marker = 2));
 write("page.user.js", fs.readFileSync(path.join(MODS, "page.user.js"), "utf8").replace('window.fromMod = "hi"', 'window.fromMod = "changed"'));

@@ -46,7 +46,8 @@ design review; this skill is how to keep new UI consistent with it.
 - **Spinners** mean Eyepatch is busy ("Updating…", "Checking…"). Never show
   one while waiting for the user to do something (run a command, flip a
   setting): the page updates by itself when they do.
-- Everything works at a 320 px panel width.
+- The side panel works at 320 px wide. The Settings page doesn't need narrow
+  widths: it's a desktop browser tab, never opened on a phone.
 
 ## Type and size
 
@@ -159,8 +160,12 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
   lists its sites on hover or focus. Each mod: name, one-line description,
   `.switch.lg`, then icon buttons for show in folder (`folder-open`) and
   delete (`trash-2`). No export: mods are already files. Broken mods are listed
-  first under a red "Not running" group with their error. An "Import a mod"
-  `.add-row` ends the section.
+  first under a red "Not running" group with their error. No import button:
+  mods come from chats, and files can be dropped into `~/.eyepatch/mods`.
+  No mods yet (once setup is done): a dashed panel where the mods will go,
+  centered: a line drawing of a page with part of it struck out, "No mods yet" (15 px, below the section heading), "Start
+  with one of these", and example `.chip`s that open their site with the
+  side panel and the request typed in.
 - **Install dialog** (opening a `.user.js`/`.user.css` URL): a `.dialog` with
   the mod's name, description, a `dl` of Version / Runs on / Uses / Can reach / From, then a quiet "Cancel" and a primary "Install".
 - **Confirmations are inline:** the row becomes a `.confirm` band with the

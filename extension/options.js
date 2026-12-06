@@ -177,10 +177,49 @@ function renderSetup(s) {
   if ($("steps").dataset.html !== html) $("steps").innerHTML = $("steps").dataset.html = html;
 }
 
+// ---------- first mod ----------
+
+// The empty Mods section's examples: each opens its site with the side panel
+// beside it and the request typed in, ready to send.
+const EXAMPLES = [
+  { icon: "eye-off", label: "Hide Shorts on YouTube", url: "https://www.youtube.com/", draft: "Hide Shorts everywhere on YouTube" },
+  { icon: "eye-off", label: "Hide promoted posts on Reddit", url: "https://www.reddit.com/", draft: "Hide promoted posts and ads in feeds and comments" },
+  // An article with most of what Wikipedia styles: infobox, images, tables, charts, a gallery, quotes, notes, references, navboxes.
+  { icon: "sparkles", label: "Restyle Wikipedia to look modern and beautiful", url: "https://en.wikipedia.org/wiki/Coffee", draft: "Restyle Wikipedia to look modern and beautiful" },
+];
+
+// A page with part of it struck out.
+const EMPTY_ART = `<svg class="art" width="176" height="124" viewBox="0 0 176 124" fill="none" aria-hidden="true">
+  <rect x="1" y="1" width="174" height="122" rx="12" fill="var(--bg)" stroke="currentColor" stroke-opacity=".45"/>
+  <path d="M1 22h174" stroke="currentColor" stroke-opacity=".45"/>
+  <circle cx="14" cy="11.5" r="2.5" fill="currentColor" fill-opacity=".45"/><circle cx="23" cy="11.5" r="2.5" fill="currentColor" fill-opacity=".45"/><circle cx="32" cy="11.5" r="2.5" fill="currentColor" fill-opacity=".45"/>
+  <rect x="18" y="36" width="64" height="7" rx="3.5" fill="currentColor" fill-opacity=".4"/>
+  <rect x="18" y="52" width="140" height="5" rx="2.5" fill="currentColor" fill-opacity=".2"/>
+  <rect x="18" y="63" width="128" height="5" rx="2.5" fill="currentColor" fill-opacity=".2"/>
+  <rect x="18" y="74" width="134" height="5" rx="2.5" fill="currentColor" fill-opacity=".2"/>
+  <rect x="18" y="92" width="140" height="18" rx="4" stroke="currentColor" stroke-dasharray="3.5 3"/>
+  <path d="M80 95.5l16 11M96 95.5l-16 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+</svg>`;
+
+/**
+ * Open a site in a new tab with the side panel open, `draft` typed in.
+ * sidePanel.open needs the click's user gesture; Chrome carries it into
+ * tabs.create's callback, so nothing else may be awaited first. If it's
+ * refused, the site still opens.
+ */
+async function tryExample({ url, draft }) {
+  if (DEMO) return openTab(url);
+  const tab = await chrome.tabs.create({ url });
+  chrome.sidePanel.setOptions({ tabId: tab.id, path: `sidepanel.html?tab=${tab.id}&draft=${encodeURIComponent(draft)}`, enabled: true });
+  chrome.sidePanel.open({ tabId: tab.id }).catch((e) => console.warn("[eyepatch] open panel:", e));
+}
+
 document.addEventListener("click", async (e) => {
   const action = e.target.closest("[data-action]")?.dataset.action;
   if (action === "user-scripts") openTabBeside(`chrome://extensions/?id=${DEMO ? "" : chrome.runtime.id}`);
   if (action === "add-agent") openAddDialog();
+  const example = e.target.closest("[data-example]")?.dataset.example;
+  if (example) tryExample(EXAMPLES[example]);
   const copy = e.target.closest("[data-copy]");
   if (copy) {
     await navigator.clipboard.writeText(copy.dataset.copy).catch(() => {});
@@ -648,6 +687,17 @@ const missingPermissions = (mod) => (mod.error ? [] : OPTIONAL.filter((o) => mod
 function renderMods(s) {
   const mods = s.mods ?? [];
   $("mods-section").hidden = !s.connected && !mods.length;
+  // No mods yet: once Eyepatch is set up, examples to start from.
+  const setUp = Boolean(s.connected && s.userScripts && installedAgents(s).length);
+  if (!mods.length) $("mods-section").hidden = !setUp;
+  $("mods-empty").hidden = Boolean(mods.length);
+  if (!mods.length && !$("mods-empty").dataset.filled) {
+    $("mods-empty").dataset.filled = "1";
+    $("mods-empty").innerHTML =
+      `${EMPTY_ART}<h3>No mods yet</h3><p>Start with one of these</p><div class="chips" role="list">` +
+      EXAMPLES.map((x, i) => `<button type="button" class="chip" role="listitem" data-example="${i}">${icon(x.icon, { size: 15 })}<span>${esc(x.label)}</span></button>`).join("") +
+      `</div>`;
+  }
   const arrived = Boolean(modFromLink && mods.some((m) => m.id === modFromLink));
   if (arrived) {
     currentMod = modFromLink;
@@ -828,19 +878,6 @@ function showModsStatus(lines) {
   $("mods-status").innerHTML = lines.map((l) => `<span class="error-text">${esc(l)}</span>`).join("");
 }
 
-$("import-btn").addEventListener("click", () => $("import-file").click());
-$("import-file").addEventListener("change", async (e) => {
-  const files = [...e.target.files];
-  e.target.value = "";
-  const errors = [];
-  showModsStatus([]);
-  for (const file of files) {
-    importMod(file.name, await file.text(), (r) => {
-      if (r.error) errors.push(`Couldn’t import ${file.name}: ${r.error}`);
-      showModsStatus(errors);
-    });
-  }
-});
 
 // Opening a .user.js / .user.css URL brings you here (see interceptInstalls in
 // background.js): options.html?install=<url>, the URL as it was, unencoded.

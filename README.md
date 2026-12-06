@@ -203,10 +203,10 @@ there describe the formats. Whether each mod is on is kept in
 `~/.eyepatch/mods-state.json`, not in the file.
 
 The Options page lists every mod by site (mods for several sites or every
-site under **Other mods**), with an on/off switch, show-in-folder and delete (deleted mods move to `~/.eyepatch/trash/`), and
-**Import a mod** for `.user.js` and `.user.css` files. Opening a `.user.js` or
-`.user.css` URL, for example Greasy Fork's Install button, opens Settings and
-offers to install it. You can also drop files into the folder.
+site under **Other mods**), with an on/off switch, show-in-folder and delete (deleted mods move to `~/.eyepatch/trash/`).
+Opening a `.user.js` or `.user.css` URL, for example Greasy Fork's Install
+button, opens Settings and offers to install it. To add a file you already
+have, drop it into the folder.
 
 Files apply live. Styles hot-swap in every open tab, including when they're
 turned on or off. A script change reloads the tab

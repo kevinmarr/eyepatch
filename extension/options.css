@@ -60,7 +60,12 @@
 .sites-icon .tip-label { color: var(--text-muted); }
 .sites-icon:hover .tip, .sites-icon:focus-visible .tip, .info-icon:hover .tip, .info-icon:focus-visible .tip { display: flex; }
 .confirm .actions { display: flex; gap: 8px; flex: none; }
-#mods-section .add-row { margin-top: 12px; }
+/* No mods yet: a dashed panel where the mods will go, unlike a row of content. */
+.mods-empty { margin-top: 6px; padding: 32px 24px 28px; border: 1px dashed var(--line); border-radius: var(--r-xl); display: flex; flex-direction: column; align-items: center; text-align: center; }
+.mods-empty .art { color: var(--text-faint); max-width: 100%; height: auto; margin-bottom: 18px; }
+.mods-empty h3 { margin: 0; font-size: 15px; line-height: 1.4; font-weight: 600; }
+.mods-empty p { margin: 2px 0 16px; font-size: var(--fs-ui); color: var(--text-muted); }
+.mods-empty .chips { justify-content: center; }
 .mods-status:empty { display: none; }
 .mods-status { margin-top: 14px; display: flex; flex-direction: column; gap: 4px; }
 
