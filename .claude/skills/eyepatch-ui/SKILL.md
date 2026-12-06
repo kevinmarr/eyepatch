@@ -132,7 +132,10 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
   case). Sections `.section` > `h2`.
 - **Setup checklist:** while incomplete, numbered steps (`.step`, not
   checkboxes) with the fix for each; done steps shrink to one muted line with
-  a check. When all are done, one line of three checks.
+  a check. When all are done, one line of checks. The last step, "Pin
+  Eyepatch (Optional)", shows how to pin it with Chrome's puzzle and pin
+  icons, and a gray "Dismiss" button; it's done once pinned (Chrome reports
+  it) or dismissed.
 - **Agents:** `.row.agent`: `.tile`, name, account line exactly as the agent
   reports it, and a ⋮ menu (`ellipsis-vertical`) with "Reauthenticate" and
   "Uninstall" (red). Never a trash icon for agents. Not authenticated: a red

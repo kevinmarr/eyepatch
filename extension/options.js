@@ -146,19 +146,37 @@ const BRIDGE_TIP = "Eyepatch Agent Bridge is the companion application needed to
 const infoIcon = (text) =>
   `<span class="info-icon" tabindex="0" role="img" aria-label="${esc(text)}">${icon("info", { size: 14 })}<span class="tip" aria-hidden="true">${esc(text)}</span></span>`;
 
+// Pinned to the toolbar, or the step was dismissed. Chrome can't pin an
+// extension for you, but says when you do.
+let pinned = false;
+let pinDismissed = false;
+async function readPin() {
+  if (DEMO) return;
+  pinned = (await chrome.action.getUserSettings()).isOnToolbar;
+  pinDismissed = Boolean((await chrome.storage.local.get("pinDismissed")).pinDismissed);
+  if (state) rerender();
+}
+readPin();
+if (!DEMO) chrome.action.onUserSettingsChanged?.addListener((s) => {
+  pinned = s.isOnToolbar;
+  if (state) rerender();
+});
+
 function renderSetup(s) {
   const hasAgent = Boolean(s.agents?.custom || s.agents?.list.some((a) => a.installedVersion));
   const steps = [
     { done: s.connected, name: "Agent Bridge running", ...bridgeStep(s) },
     { done: s.userScripts, name: "User scripts allowed", todo: "Allow user scripts" },
     { done: hasAgent, name: "Agent installed", todo: "Install an agent" },
+    // Dismissed without pinning: done, but not listed as something that happened.
+    { done: pinned || pinDismissed, name: pinned ? "Eyepatch pinned" : null, todo: `Pin Eyepatch <span class="optional">(Optional)</span>` },
   ];
   const done = steps.filter((x) => x.done).length;
   const complete = done === steps.length;
   $("setup").hidden = complete;
   $("setup-done").hidden = !complete;
   if (complete) {
-    $("setup-done").innerHTML = steps.map((x) => `<li>${icon("circle-check", { size: 16 })}<span>${x.name}</span></li>`).join("");
+    $("setup-done").innerHTML = steps.filter((x) => x.name).map((x) => `<li>${icon("circle-check", { size: 16 })}<span>${x.name}</span></li>`).join("");
     return;
   }
   $("setup-count").textContent = `${done} of ${steps.length}`;
@@ -166,11 +184,13 @@ function renderSetup(s) {
     steps[0].body,
     `<div><button type="button" class="btn primary" data-action="user-scripts">Open extension settings</button></div>`,
     s.connected ? `<div><button type="button" class="btn primary" data-action="add-agent">Choose an agent</button></div>` : "",
+    `<div class="pin-how">Click ${icon("puzzle", { size: 15, label: "the puzzle piece" })} in Chrome’s toolbar, then ${icon("pin", { size: 15, label: "the pin" })} next to Eyepatch</div>` +
+      `<div><button type="button" class="btn" data-action="dismiss-pin">Dismiss</button></div>`,
   ];
   const html = steps
     .map((x, i) =>
       x.done
-        ? `<li class="done"><span class="step-done">${icon("circle-check", { size: 18 })}</span><div class="main"><span class="name">${x.name}</span></div></li>`
+        ? `<li class="done"><span class="step-done">${icon("circle-check", { size: 18 })}</span><div class="main"><span class="name">${x.name ?? "Pinning skipped"}</span></div></li>`
         : `<li><span class="step">${i + 1}</span><div class="main"><span class="name">${x.todo}${x.tip ? infoIcon(x.tip) : ""}</span>${bodies[i]}</div></li>`,
     )
     .join("");
@@ -218,6 +238,11 @@ document.addEventListener("click", async (e) => {
   const action = e.target.closest("[data-action]")?.dataset.action;
   if (action === "user-scripts") openTabBeside(`chrome://extensions/?id=${DEMO ? "" : chrome.runtime.id}`);
   if (action === "add-agent") openAddDialog();
+  if (action === "dismiss-pin") {
+    pinDismissed = true;
+    if (!DEMO) chrome.storage.local.set({ pinDismissed: true });
+    rerender();
+  }
   const example = e.target.closest("[data-example]")?.dataset.example;
   if (example) tryExample(EXAMPLES[example]);
   const copy = e.target.closest("[data-copy]");
