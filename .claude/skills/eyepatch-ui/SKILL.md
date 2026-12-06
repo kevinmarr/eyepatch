@@ -165,10 +165,12 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
   delete (`trash-2`). No export: mods are already files. Broken mods are listed
   first under a red "Not running" group with their error. No import button:
   mods come from chats, and files can be dropped into `~/.eyepatch/mods`.
-  No mods yet (once setup is done): a dashed panel where the mods will go,
-  centered: a line drawing of a page with part of it struck out, "No mods yet" (15 px, below the section heading), "Start
-  with one of these", and example `.chip`s that open their site with the
-  side panel and the request typed in.
+  The section shows once Agent Bridge runs, agent or not. No mods yet: a
+  dashed panel where the mods will go, centered: a line drawing of a page
+  with part of it struck out and "No mods yet" (15 px, below the section
+  heading). With an agent installed, it adds "Start with one of these" and
+  example `.chip`s that open their site with the side panel and the request
+  typed in.
 - **Install dialog** (opening a `.user.js`/`.user.css` URL): a `.dialog` with
   the mod's name, description, a `dl` of Version / Runs on / Uses / Can reach / From, then a quiet "Cancel" and a primary "Install".
 - **Confirmations are inline:** the row becomes a `.confirm` band with the

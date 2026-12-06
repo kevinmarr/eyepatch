@@ -712,16 +712,18 @@ const missingPermissions = (mod) => (mod.error ? [] : OPTIONAL.filter((o) => mod
 function renderMods(s) {
   const mods = s.mods ?? [];
   $("mods-section").hidden = !s.connected && !mods.length;
-  // No mods yet: once Eyepatch is set up, examples to start from.
-  const setUp = Boolean(s.connected && s.userScripts && installedAgents(s).length);
-  if (!mods.length) $("mods-section").hidden = !setUp;
   $("mods-empty").hidden = Boolean(mods.length);
-  if (!mods.length && !$("mods-empty").dataset.filled) {
-    $("mods-empty").dataset.filled = "1";
+  // No mods yet: examples to start from, once there's an agent to make them.
+  const examples = installedAgents(s).length > 0;
+  if (!mods.length && $("mods-empty").dataset.examples !== String(examples)) {
+    $("mods-empty").dataset.examples = String(examples);
     $("mods-empty").innerHTML =
-      `${EMPTY_ART}<h3>No mods yet</h3><p>Start with one of these</p><div class="chips" role="list">` +
-      EXAMPLES.map((x, i) => `<button type="button" class="chip" role="listitem" data-example="${i}">${icon(x.icon, { size: 15 })}<span>${esc(x.label)}</span></button>`).join("") +
-      `</div>`;
+      `${EMPTY_ART}<h3>No mods yet</h3>` +
+      (examples
+        ? `<p>Start with one of these</p><div class="chips" role="list">` +
+          EXAMPLES.map((x, i) => `<button type="button" class="chip" role="listitem" data-example="${i}">${icon(x.icon, { size: 15 })}<span>${esc(x.label)}</span></button>`).join("") +
+          `</div>`
+        : "");
   }
   const arrived = Boolean(modFromLink && mods.some((m) => m.id === modFromLink));
   if (arrived) {
