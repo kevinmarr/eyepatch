@@ -383,9 +383,10 @@ releases that don't change `BRIDGE_VERSION` leave Agent Bridge alone.
 
 - Page content is untrusted input to an agent that runs on your machine. File
   edits in the mods dir are auto-accepted. Read-only browser tools and
-  `reload_tab` run without asking. `run_js` and `navigate` always ask in the side panel, even with
-  agents that approve tool calls themselves (Codex); shell commands and
-  anything else ask when the agent asks.
+  `reload_tab` run without asking. `run_js`, `navigate`, shell commands and
+  anything else follow the agent's own approval mode: they ask in the side
+  panel when the agent asks, and run without asking when the agent approves
+  them itself (e.g. Claude's Auto or Bypass permissions modes, or Codex).
 - Only Eyepatch can start Agent Bridge: its native messaging manifest allows
   one extension ID (`ilbbppjdddgjalodmdcmgdigaakgblpe`, fixed by the `key` in
   `extension/manifest.json`). It talks to Chrome over stdin and stdout, and
