@@ -82,7 +82,7 @@ fn tools() -> Value {
         },
         {
             "name": "navigate",
-            "description": "Load another http(s) URL in this tab and wait for it to finish loading; returns the final URL and title. The user approves each use. Use it to check a mod on other sites or pages it applies to. The tab stays on the new page, and the other tools act on it from then on.",
+            "description": "Load another http(s) URL in this tab and wait for it to finish loading; returns the final URL and title. Use it to check a mod on other sites or pages it applies to. The tab stays on the new page, and the other tools act on it from then on.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "url": { "type": "string", "description": "Absolute http(s) URL" } },

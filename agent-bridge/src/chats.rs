@@ -32,8 +32,6 @@ fn sessions_dir() -> PathBuf {
 const MAX_EVENTS: usize = 2000;
 /// How long after an agent edits a mod its tab counts as the one that changed it.
 const EDIT_ATTRIBUTION: Duration = Duration::from_secs(120);
-/// How long a permission the agent asked for covers the tool call that follows it.
-const APPROVAL_WINDOW: Duration = Duration::from_secs(60);
 
 /// Browser tools that run without asking (read-only, plus reloading the tab),
 /// as agents title them when asking permission: "mcp__eyepatch__get_tab"
@@ -44,17 +42,6 @@ fn unprompted_browser_tool() -> &'static Regex {
         Regex::new(r"(?i)eyepatch[^a-z0-9]{1,3}(get_tab|get_page_content|query_selector_all|screenshot|get_console_logs|reload_tab)($|[^a-z0-9_])")
             .unwrap()
     })
-}
-
-/// Browser tools the user approves each use of, whatever the agent's own approval settings.
-const GUARDED_TOOLS: &[&str] = &["run_js", "navigate"];
-
-fn guarded_tool_in(title: &str) -> Option<&'static str> {
-    static RES: OnceLock<Vec<(&'static str, Regex)>> = OnceLock::new();
-    let res = RES.get_or_init(|| {
-        GUARDED_TOOLS.iter().map(|t| (*t, Regex::new(&format!(r"(?i)eyepatch[^a-z0-9]{{1,3}}{t}($|[^a-z0-9_])")).unwrap())).collect()
-    });
-    res.iter().find(|(_, re)| re.is_match(title)).map(|(t, _)| *t)
 }
 
 fn now_ms() -> u64 {
@@ -101,9 +88,6 @@ struct Chat {
     modes: Option<Value>,
     /// This conversation's route to the browser tools.
     browser_tools: Option<ToolRoute>,
-    /// Guarded tools the user just approved (tool → when), or always allows in this chat.
-    approvals: HashMap<String, Instant>,
-    always_allowed: HashSet<String>,
     /// Shown in the tab's chat, replayed when its side panel opens.
     events: Vec<Value>,
     /// Mods this chat's agent edited, and when (for deciding which tabs to reload).
@@ -124,7 +108,6 @@ type ChatRef = Rc<RefCell<Chat>>;
 
 struct PendingPermission {
     tab_id: i64,
-    guarded: Option<&'static str>,
     options: Value,
     tx: oneshot::Sender<Option<String>>,
 }
@@ -503,8 +486,6 @@ impl Chats {
             config_options: vec![],
             modes: None,
             browser_tools: None,
-            approvals: HashMap::new(),
-            always_allowed: HashSet::new(),
             events: vec![],
             edits: HashMap::new(),
             created_at: now_ms(),
@@ -613,8 +594,6 @@ impl Chats {
         c.modes = None;
         c.events.clear();
         c.edits.clear();
-        c.approvals.clear();
-        c.always_allowed.clear();
         c.created_at = now_ms();
         c.busy = false;
         c.conversation += 1;
@@ -783,9 +762,6 @@ impl Chats {
             let weak = weak.clone();
             Box::pin(async move {
                 let me = weak.upgrade().ok_or("Agent Bridge is stopping")?;
-                if GUARDED_TOOLS.contains(&method.as_str()) && !me.approve_tool(tab_id, &method, &args).await {
-                    return Err("The user declined this.".to_string());
-                }
                 let mut params = args;
                 params["tabId"] = json!(tab_id);
                 me.extension.call(&method, params, timeout, false).await
@@ -1079,7 +1055,7 @@ impl Chats {
         }
         let title = params["toolCall"]["title"].as_str().unwrap_or("").to_string();
         let options = params["options"].clone();
-        // Read-only browser tools and reload_tab don't need a prompt. run_js still asks.
+        // Read-only browser tools and reload_tab don't need a prompt. run_js and navigate ask when the agent asks.
         if unprompted_browser_tool().is_match(&title) {
             if let Some(allow) = options.as_array().and_then(|o| o.iter().find(|o| o["kind"] == "allow_once")) {
                 return json!({ "outcome": { "outcome": "selected", "optionId": allow["optionId"] } });
@@ -1087,9 +1063,7 @@ impl Chats {
         }
         let id = format!("p{}", self.next_permission_seq());
         let (tx, rx) = oneshot::channel();
-        self.permissions
-            .borrow_mut()
-            .insert(id.clone(), PendingPermission { tab_id, guarded: guarded_tool_in(&title), options: options.clone(), tx });
+        self.permissions.borrow_mut().insert(id.clone(), PendingPermission { tab_id, options: options.clone(), tx });
         self.emit(&chat, json!({ "type": "permission_request", "id": id, "toolCall": params["toolCall"], "options": options }));
         tokio::pin!(rx);
         let choice = tokio::select! {
@@ -1114,56 +1088,12 @@ impl Chats {
     fn resolve_permission(&self, id: &str, option_id: Option<String>) {
         let Some(p) = self.permissions.borrow_mut().remove(id) else { return };
         let option = p.options.as_array().and_then(|o| o.iter().find(|o| option_id.as_deref().is_some_and(|id| o["optionId"] == id)).cloned());
-        let kind = option.as_ref().and_then(|o| o["kind"].as_str()).unwrap_or_default().to_string();
         let chat = self.chats.borrow().get(&p.tab_id).cloned();
         if let Some(chat) = chat {
-            // Remember it so the tool call itself doesn't ask a second time.
-            if let Some(tool) = p.guarded {
-                let mut c = chat.borrow_mut();
-                if kind == "allow_once" {
-                    c.approvals.insert(tool.into(), Instant::now());
-                }
-                if kind == "allow_always" {
-                    c.always_allowed.insert(tool.into());
-                }
-            }
             let shown = option.map(|o| json!({ "name": o["name"], "kind": o["kind"] })).unwrap_or(Value::Null);
             self.emit(&chat, json!({ "type": "permission_resolved", "id": id, "option": shown }));
         }
         let _ = p.tx.send(option_id);
-    }
-
-    /// A guarded tool is about to run. Fine if the user approved it through the
-    /// agent's own permission request just before (Claude asks); otherwise (e.g.
-    /// Codex approves tool calls itself) ask the user here.
-    async fn approve_tool(&self, tab_id: i64, tool: &str, args: &Value) -> bool {
-        let Some(chat) = self.chats.borrow().get(&tab_id).cloned() else { return false };
-        {
-            let mut c = chat.borrow_mut();
-            if c.always_allowed.contains(tool) {
-                return true;
-            }
-            if c.approvals.get(tool).is_some_and(|at| at.elapsed() < APPROVAL_WINDOW) {
-                c.approvals.remove(tool);
-                return true;
-            }
-        }
-        let params = json!({
-            "sessionId": chat.borrow().session_id,
-            // Titled like the agent's own requests ("eyepatch.run_js"); the side panel shows a readable name.
-            "toolCall": { "toolCallId": format!("eyepatch-{}", self.next_permission_seq()), "title": format!("eyepatch.{tool}"), "rawInput": args },
-            "options": [
-                { "optionId": "allow", "name": "Allow", "kind": "allow_once" },
-                { "optionId": "always", "name": "Always allow in this chat", "kind": "allow_always" },
-                { "optionId": "deny", "name": "Deny", "kind": "reject_once" },
-            ],
-        });
-        let res = self.request_permission(tab_id, "", params, std::future::pending()).await;
-        let choice = res["outcome"]["optionId"].as_str().unwrap_or_default();
-        if choice == "always" {
-            chat.borrow_mut().always_allowed.insert(tool.into());
-        }
-        choice == "allow" || choice == "always"
     }
 
     fn cancel_permissions(&self, chat: &ChatRef) {
@@ -1349,9 +1279,6 @@ mod tests {
         assert!(unprompted_browser_tool().is_match("mcp__eyepatch__get_tab"));
         assert!(unprompted_browser_tool().is_match("eyepatch.screenshot"));
         assert!(!unprompted_browser_tool().is_match("mcp__eyepatch__run_js"));
-        assert_eq!(guarded_tool_in("mcp__eyepatch__run_js"), Some("run_js"));
-        assert_eq!(guarded_tool_in("eyepatch.navigate"), Some("navigate"));
-        assert_eq!(guarded_tool_in("eyepatch.run_jsx"), None);
     }
 
     #[test]
