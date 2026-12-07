@@ -87,15 +87,19 @@ async fn install(base: &str, asset: &str, exe: &Path, tmp: &Path, version: &str,
     }
 
     if cfg!(target_os = "macos") {
-        match team_of(exe).await {
-            Some(team) => check_signature(&team, &fresh).await?,
-            // A development build isn't notarized and neither is what it
-            // downloads, which Gatekeeper kills if it's quarantined. Release
-            // builds keep the quarantine: Gatekeeper checks their notarization.
-            None => {
-                let _ = proc::run("xattr", &["-d", "com.apple.quarantine", &fresh.to_string_lossy()]).await;
-            }
+        if let Some(team) = team_of(exe).await {
+            check_signature(&team, &fresh).await?;
         }
+        // When Chrome started Agent Bridge, macOS quarantines what it
+        // downloads, and Gatekeeper then checks the new executable on its
+        // first run. A bare executable can't carry its notarization ticket,
+        // so that check needs Apple's servers: offline, or behind a firewall
+        // that blocks them, Gatekeeper says it can't verify Agent Bridge and
+        // the update fails. (A development build's download isn't notarized
+        // at all, so Gatekeeper always kills it.) By now the download matches
+        // the release's checksum and, for a signed build, is signed by the
+        // same team, so the quarantine adds nothing.
+        let _ = proc::run("xattr", &["-d", "com.apple.quarantine", &fresh.to_string_lossy()]).await;
     }
     let reported =
         proc::run(&fresh, &["version"]).await.map(|(out, _)| out.trim().to_string()).map_err(|e| format!("The download didn't run: {e}"))?;
