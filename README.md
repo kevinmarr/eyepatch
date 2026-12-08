@@ -376,12 +376,18 @@ releases that don't change `BRIDGE_VERSION` leave Agent Bridge alone.
 
 ## Chrome Web Store
 
-`PRIVACY.md` is the privacy policy the store listing links to.
+The listing is
+[Eyepatch](https://chromewebstore.google.com/detail/eyepatch/ilbbppjdddgjalodmdcmgdigaakgblpe),
+ID `ilbbppjdddgjalodmdcmgdigaakgblpe`. `PRIVACY.md` is the privacy policy it
+links to.
 
 - `npm run package:extension` zips `extension/` into `agent-bridge/dist/`
   without the demo files and the manifest's `key` (the store rejects it). It
-  refuses if `BRIDGE_VERSION` has no GitHub release yet. For the first upload
-  only, add `-- --key /path/to/key.pem` so the store keeps the extension ID.
+  refuses if `BRIDGE_VERSION` has no GitHub release yet. Upload the zip as a
+  new version of the listing.
+- The first upload was done, so `-- --key /path/to/key.pem` (which put the
+  private key in the zip so the store kept the extension ID) isn't needed
+  again.
 
 ## Config (env vars)
 
