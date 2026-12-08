@@ -1,7 +1,7 @@
 // The welcome page's setup: one step at a time, each moving on by itself
 // once Chrome or Agent Bridge reports it done. Install Agent Bridge, allow
-// user scripts, install and authenticate an agent, then open a site with the
-// side panel beside it. ?demo=<variant> shows canned states (demo-settings.js).
+// user scripts, install and authenticate an agent, then how to make a mod
+// from the toolbar. ?demo=<variant> shows canned states (demo-settings.js).
 
 import { icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
@@ -101,8 +101,8 @@ const SCREENS = {
     const { todo, body } = bridgeStep(s);
     const fresh = !s.bridgeProblem || s.bridgeProblem === "missing";
     return {
-      title: esc(todo.replace("Eyepatch ", "")),
-      sub: fresh ? "A small app that lets Eyepatch use the coding agents on your computer" : "",
+      title: esc(todo),
+      sub: fresh ? "Eyepatch is free because it uses your own AI subscription. To make this possible, you must install Eyepatch’s companion app that connects Chrome to your agent." : "",
       body: `<div class="center">${body}</div>` + (downloaded && fresh ? `<p class="hint">Open the downloaded installer to finish</p>` : ""),
     };
   },
@@ -144,18 +144,23 @@ const SCREENS = {
     };
   },
 
+  // Teaches the way back: next time there's no welcome page, only the toolbar.
   try() {
+    const logo = mark({ size: 17, cls: "inline-mark", label: "Eyepatch" });
     const pin = pinned
-      ? `<p class="hint">Later, click ${mark({ size: 15, cls: "inline-mark" })} in the toolbar on any page</p>`
-      : `<p class="hint">To find Eyepatch later, pin it: click ${icon("puzzle", { size: 15, label: "the puzzle piece" })} in the toolbar, then ${icon("pin", { size: 15, label: "the pin" })}</p>`;
+      ? ""
+      : `<span class="muted">Don’t see it? Click ${icon("puzzle", { size: 15, label: "the puzzle piece" })}, then ${icon("pin", { size: 15, label: "the pin" })} beside Eyepatch</span>`;
+    const steps = [
+      "Go to a site you’d like to modify",
+      `<span>Click ${logo} in the toolbar to open the Eyepatch chat</span>${pin}`,
+      "Describe the change you want",
+    ];
     return {
       title: "Make your first mod",
-      sub: "Open a site you want to change. Eyepatch opens beside it.",
       body:
-        `<form class="site-form"><input class="field" name="site" placeholder="Website address" aria-label="Website address" autocomplete="url" />` +
-        `<button type="submit" class="send" aria-label="Open with Eyepatch">${icon("arrow-up", { stroke: 2.25 })}</button></form>` +
-        `<div class="chips" role="list">${EXAMPLES.map((x, i) => `<button type="button" class="chip" role="listitem" data-example="${i}">${icon(x.icon, { size: 15 })}<span>${esc(x.label)}</span></button>`).join("")}</div>` +
-        pin,
+        `<ol class="try-steps">${steps.map((x, i) => `<li><span class="step">${i + 1}</span><div class="text">${x}</div></li>`).join("")}</ol>` +
+        `<div class="ideas"><p>Need inspiration? Try these</p>` +
+        `<div class="chips" role="list">${EXAMPLES.map((x, i) => `<button type="button" class="chip" role="listitem" data-example="${i}">${icon(x.icon, { size: 15 })}<span>${esc(x.label)}</span></button>`).join("")}</div></div>`,
     };
   },
 };
@@ -199,10 +204,5 @@ $("step-body").addEventListener("input", (e) => {
 });
 
 $("step-body").addEventListener("submit", (e) => {
-  if (e.target.matches(".code-form")) return agentFlow.submit(e);
-  if (!e.target.matches(".site-form")) return;
-  e.preventDefault();
-  const site = e.target.elements.site.value.trim();
-  if (!site) return;
-  openWithPanel({ url: /^https?:\/\//i.test(site) ? site : `https://${site}` });
+  if (e.target.matches(".code-form")) agentFlow.submit(e);
 });

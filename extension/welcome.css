@@ -24,7 +24,9 @@
 
 .setup { justify-content: flex-start; padding-top: 14vh; gap: 28px; }
 .setup > * { width: min(480px, 100%); }
-.progress-steps { margin: 0 0 12px; padding: 0; list-style: none; display: flex; gap: 6px; }
+.setup-top { display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; }
+.setup-label { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+.progress-steps { margin: 0; padding: 0; list-style: none; display: flex; gap: 6px; }
 .progress-steps li { flex: 1; height: 4px; border-radius: 2px; background: var(--surface); transition: background-color .3s ease; }
 .progress-steps li:is(.done, .now) { background: var(--inverse); }
 .setup-head { display: flex; flex-direction: column; gap: 10px; }
@@ -42,10 +44,14 @@
 .step-body .none { padding: 8px 14px; margin: 0; }
 .step-body .agent-flow { padding: 0; }
 .step-body .agent-flow .flow-actions { justify-content: center; }
-.site-form { display: flex; gap: 8px; align-items: center; }
-.site-form .field { flex: 1; min-width: 0; height: 44px; font-size: 15px; }
-.site-form .send { width: 40px; height: 40px; border-radius: 20px; }
-.step-body .chips { justify-content: center; }
+.try-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 16px; }
+.try-steps li { display: flex; align-items: flex-start; gap: 12px; font-size: 16px; line-height: 1.5; }
+.try-steps .step { width: 22px; height: 22px; border-radius: 11px; font-size: 12px; margin-top: 1px; color: var(--text); }
+.try-steps .text { display: flex; flex-direction: column; gap: 4px; }
+.try-steps .muted { font-size: var(--fs-ui); }
+.try-steps .icon, .try-steps .mark { display: inline-block; vertical-align: -3px; margin: 0 2px; color: var(--text); }
+.ideas { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+.ideas p { margin: 0; font-size: var(--fs-ui); color: var(--text-muted); }
 
 /* ---------- The demo: a browser window, page on the left, Eyepatch on the right ---------- */
 

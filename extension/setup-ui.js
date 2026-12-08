@@ -53,23 +53,23 @@ export function bridgeStep(s) {
       ? `<div><a class="btn primary" href="${esc(pkg)}">${label}</a></div>`
       : command
         ? commandBox(command)
-        : `<span class="muted">Agent Bridge runs on macOS, Windows and Linux.</span>`;
+        : `<span class="muted">Eyepatch Agent Bridge runs on macOS, Windows and Linux.</span>`;
   switch (s.bridgeProblem) {
     case "dev_down":
-      return { todo: "Start Agent Bridge", body: commandBox(START_COMMAND) };
+      return { todo: "Start Eyepatch Agent Bridge", body: commandBox(START_COMMAND) };
     case "updating":
-      return { todo: "Update Agent Bridge", body: spinner(`Updating to ${esc(s.bridgeWanted)}…`) };
+      return { todo: "Update Eyepatch Agent Bridge", body: spinner(`Updating to ${esc(s.bridgeWanted)}…`) };
     case "updating_extension":
       return { todo: "Update Eyepatch", body: spinner("Updating…") };
     case "extension_outdated":
       return {
         todo: "Update Eyepatch",
-        body: `<span class="error-text">Agent Bridge ${esc(s.bridgeVersion)} needs a newer Eyepatch, and no update is available yet. Mods keep running.</span>`,
+        body: `<span class="error-text">Eyepatch Agent Bridge ${esc(s.bridgeVersion)} needs a newer Eyepatch, and no update is available yet. Mods keep running.</span>`,
       };
     case "too_old":
-      return { todo: "Update Agent Bridge", body: install("Update") };
+      return { todo: "Update Eyepatch Agent Bridge", body: install("Update") };
     case "update_failed":
-      return { todo: "Update Agent Bridge", body: `<span class="error-text">Couldn’t update to ${esc(s.bridgeWanted)}: ${esc(s.bridgeDetail)}</span>` + install("Update") };
+      return { todo: "Update Eyepatch Agent Bridge", body: `<span class="error-text">Couldn’t update to ${esc(s.bridgeWanted)}: ${esc(s.bridgeDetail)}</span>` + install("Update") };
   }
   // Anything else Chrome reported (e.g. it crashed on start) is worth showing.
   const problem = s.bridgeProblem && s.bridgeProblem !== "missing" ? `<span class="error-text">${esc(s.bridgeProblem)}</span>` : "";

@@ -165,7 +165,7 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
   delete (`trash-2`). No export: mods are already files. Broken mods are listed
   first under a red "Not running" group with their error. No import button:
   mods come from chats, and files can be dropped into `~/.eyepatch/mods`.
-  The section shows once Agent Bridge runs, agent or not. No mods yet: a
+  The section shows once Eyepatch Agent Bridge runs, agent or not. No mods yet: a
   dashed panel where the mods will go, centered: a line drawing of a page
   with part of it struck out and "No mods yet" (15 px, below the section
   heading). With an agent installed, it adds "Start with one of these" and
@@ -183,6 +183,9 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
 - "Mods on this page", "Recent chats", "All chats", "Add more agents",
   "Settings".
 - Sentence case everywhere except the "Settings" title.
+- "Eyepatch Agent Bridge", always in full, never "Agent Bridge" alone: it
+  must read as part of Eyepatch, not third-party software. Describe it as
+  Eyepatch's companion app.
 
 ## Toolbar badge and notifications
 

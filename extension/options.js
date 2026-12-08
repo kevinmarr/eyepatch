@@ -104,7 +104,7 @@ if (!DEMO) chrome.action.onUserSettingsChanged?.addListener((s) => {
 function renderSetup(s) {
   const hasAgent = Boolean(s.agents?.custom || s.agents?.list.some((a) => a.installedVersion));
   const steps = [
-    { done: s.connected, name: "Agent Bridge running", ...bridgeStep(s) },
+    { done: s.connected, name: "Eyepatch Agent Bridge running", ...bridgeStep(s) },
     { done: s.userScripts, name: "User scripts allowed", todo: "Allow user scripts" },
     { done: hasAgent, name: "Agent installed", todo: "Install an agent" },
     // Dismissed without pinning: done, but not listed as something that happened.
@@ -707,7 +707,7 @@ async function offerInstall(url) {
     const what = e.target.closest("[data-do]")?.dataset.do;
     if (what === "cancel") $("install-dialog").close();
     if (what !== "install") return;
-    if (!state?.connected) return show("Agent Bridge isn’t running.");
+    if (!state?.connected) return show("Eyepatch Agent Bridge isn’t running.");
     e.target.disabled = true;
     importMod(fileName, text, (r) => {
       if (r.error) return show(r.error);
