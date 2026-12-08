@@ -352,18 +352,22 @@ one, bump `version` in `agent-bridge/Cargo.toml` (and run `cargo build` so
 matching tag:
 
 ```bash
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.2.1 && git push origin v0.2.1
 ```
 
-It builds every platform, signs and notarizes the macOS builds, and publishes
-a GitHub release with `SHA256SUMS`. Running the workflow by hand only builds.
+It builds every platform, signs and notarizes the macOS builds, signs the
+Windows build with Azure Artifact Signing, and publishes a GitHub release with
+`SHA256SUMS`. Running the workflow by hand only builds and signs.
 
-The Apple secrets the workflow lists live in a GitHub environment named
-`release` (Settings → Environments), set to require your approval and to
-allow only `v*` tags and `main`, so each run that signs waits for you to
-approve it. Signing happens in its own job, which runs nothing but Apple's
-tools on the built executables. Actions are pinned to commits; update them
-by hand when a run warns about them.
+The Apple secrets and Azure variables the workflow lists live in a GitHub
+environment named `release` (Settings → Environments), set to require your
+approval and to allow only `v*` tags and `main`, so each run that signs waits
+for you to approve it. Signing happens in its own jobs, which run nothing but
+Apple's tools and Microsoft's signing actions on the built executables.
+Actions are pinned to commits; update them by hand when a run warns about
+them. The repository only allows listed third-party actions (Settings →
+Actions → General), and lists the Azure ones by commit, so update that list
+along with their pins.
 
 An extension release that needs the new Agent Bridge sets `BRIDGE_VERSION` to
 it. **Publish the Agent Bridge release before uploading that extension

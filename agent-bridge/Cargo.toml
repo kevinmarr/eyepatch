@@ -1,6 +1,6 @@
 [package]
 name = "eyepatch-agent-bridge"
-version = "0.2.0"
+version = "0.2.1"
 description = "Agent Bridge for the Eyepatch Chrome extension: runs coding agents over ACP"
 edition = "2021"
 license = "MIT"
