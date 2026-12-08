@@ -34,6 +34,8 @@
 #   runs. Update the pins by hand when a run warns about them (e.g. an old
 #   Node version being retired).
 name: Release
+# Otherwise a run is named after its commit's message (e.g. a merge commit's).
+run-name: ${{ github.event_name == 'push' && format('Release {0}', github.ref_name) || format('Test build ({0})', github.ref_name) }}
 
 on:
   push:
