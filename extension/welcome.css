@@ -153,7 +153,7 @@
 
 .d-panel { display: flex; flex-direction: column; gap: 12px; padding: 14px 12px 12px; border-left: 1px solid var(--line); min-height: 0; background: var(--bg); }
 .d-panel-head { height: 22px; display: flex; align-items: center; color: var(--text); }
-.d-thread { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; }
+.d-thread { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 12px; padding-top: 4px; }
 .d-msg {
   flex: none; align-self: flex-end; max-width: 88%; padding: 8px 12px; border-radius: 14px; background: var(--surface);
   font-size: 13px; line-height: 1.4; animation: rise .4s var(--ease) both;

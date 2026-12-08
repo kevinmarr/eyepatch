@@ -9,10 +9,15 @@ const thread = demo.querySelector(".d-thread");
 const typed = demo.querySelector(".d-typed");
 
 // Each request builds on the page the last one left.
-const REQUESTS = ["Hide the ads", "Make this easier to read", "Add a button to copy the recipe"];
+const REQUESTS = ["Hide all ads on this site", "Make recipes easier to read", "Add a button that copies the recipe"];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const add = (cls, html = "") => thread.appendChild(Object.assign(document.createElement("div"), { className: cls, innerHTML: html }));
+// The thread fills from the top and, like the side panel, follows the newest message once it's full.
+function add(cls, html = "") {
+  const el = thread.appendChild(Object.assign(document.createElement("div"), { className: cls, innerHTML: html }));
+  thread.scrollTop = thread.scrollHeight;
+  return el;
+}
 const reply = () => add("d-reply", "<span style='width:90%'></span><span style='width:60%'></span>");
 
 function reset() {
