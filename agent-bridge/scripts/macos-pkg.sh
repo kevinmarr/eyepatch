@@ -8,7 +8,8 @@
 # puts it and where Agent Bridge can update itself, then runs
 # `eyepatch-agent-bridge install` to register it with every Chromium-based
 # browser. With an identity ("Developer ID Installer: …") the package is
-# signed; notarize and staple it afterwards.
+# signed; notarize and staple it afterwards. The installer shows the logo
+# and conclusion text from macos-pkg/ beside this script.
 set -eu
 
 [ $# -ge 4 ] || { echo "usage: $0 <executable> <darwin-arm64|darwin-x64> <version> <out.pkg> [installer identity]" >&2; exit 1; }
@@ -25,6 +26,7 @@ esac
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/root" "$work/scripts"
+resources="$(cd "$(dirname "$0")/macos-pkg" && pwd)"
 cp "$exe" "$work/root/eyepatch-agent-bridge"
 chmod 755 "$work/root/eyepatch-agent-bridge"
 
@@ -47,6 +49,9 @@ cat > "$work/distribution.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
   <title>Eyepatch Agent Bridge</title>
+  <background file="logo-light.tiff" mime-type="image/tiff" alignment="bottomleft" scaling="none"/>
+  <background-darkAqua file="logo-dark.tiff" mime-type="image/tiff" alignment="bottomleft" scaling="none"/>
+  <conclusion file="conclusion.html" mime-type="text/html"/>
   <options customize="never" require-scripts="false" hostArchitectures="$arch"/>
   <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
   <choices-outline>
@@ -59,6 +64,6 @@ cat > "$work/distribution.xml" <<EOF
 </installer-gui-script>
 EOF
 
-set -- --quiet --distribution "$work/distribution.xml" --package-path "$work"
+set -- --quiet --distribution "$work/distribution.xml" --package-path "$work" --resources "$resources"
 [ -z "$identity" ] || set -- "$@" --sign "$identity" --timestamp
 productbuild "$@" "$out"
