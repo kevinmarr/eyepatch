@@ -31,7 +31,8 @@ design review; this skill is how to keep new UI consistent with it.
   content. Use space and type. Two exceptions: a hairline between groups in a
   menu (`.menu-group + .menu-group`), and a Markdown `---` the agent wrote.
 - **No accent stripe** on one edge of a box. **No eyebrows** (small uppercase
-  labels above headings). **Don't over-use cards**: group with spacing; boxes
+  labels above headings); the one exception is "Set up Eyepatch" over the
+  welcome page's progress bar, which says where you are across steps. **Don't over-use cards**: group with spacing; boxes
   are for floating things (message box, menus, dialogs) and for flows opened
   under a row (`.inset-box`).
 - **No explainer copy.** Never narrate how the UI works. Messages are short

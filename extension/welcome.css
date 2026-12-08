@@ -24,7 +24,7 @@
 
 .setup { justify-content: flex-start; padding-top: 14vh; gap: 28px; }
 .setup > * { width: min(480px, 100%); }
-.setup-top { display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; }
+.setup-top { display: flex; flex-direction: column; gap: 20px; margin-bottom: 12px; }
 .setup-label { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
 .progress-steps { margin: 0; padding: 0; list-style: none; display: flex; gap: 6px; }
 .progress-steps li { flex: 1; height: 4px; border-radius: 2px; background: var(--surface); transition: background-color .3s ease; }
