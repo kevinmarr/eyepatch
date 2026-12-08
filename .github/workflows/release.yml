@@ -60,7 +60,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin && rustup default "$RUST_VERSION"
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy --target aarch64-apple-darwin,x86_64-apple-darwin && rustup default "$RUST_VERSION"
+      # The same checks as every platform (formatting only on Linux, since it's the same everywhere).
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
       - name: Build
         run: |
           for t in darwin-arm64:aarch64-apple-darwin darwin-x64:x86_64-apple-darwin; do
@@ -227,7 +230,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install "$env:RUST_VERSION" --profile minimal && rustup default "$env:RUST_VERSION"
+      - run: rustup toolchain install "$env:RUST_VERSION" --profile minimal --component clippy && rustup default "$env:RUST_VERSION"
+      - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --release --locked
         env:
