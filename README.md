@@ -22,8 +22,11 @@ side panel ⇄ service worker ⇄ native messaging ⇄ Agent Bridge ⇄ ACP (std
 Chrome starts Eyepatch Agent Bridge itself when the extension needs it (native
 messaging), and stops it when Chrome quits. Nothing listens on a port.
 
-1. Install the extension. Until it's in the Chrome Web Store: download this
-   repo ([zip](https://github.com/kevinmarr/eyepatch/archive/refs/heads/main.zip)),
+1. Install the extension from the
+   [Chrome Web Store](https://chromewebstore.google.com/detail/eyepatch/ilbbppjdddgjalodmdcmgdigaakgblpe)
+   (unlisted for now, so it's only found through that link). To run it from
+   source instead: download this repo
+   ([zip](https://github.com/kevinmarr/eyepatch/archive/refs/heads/main.zip)),
    open `chrome://extensions`, turn on **Developer mode**, click **Load
    unpacked** and pick the `extension/` folder.
 2. Chrome opens Eyepatch's welcome page, which shows what Eyepatch does and
