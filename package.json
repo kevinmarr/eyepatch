@@ -1,0 +1,22 @@
+{
+  "name": "eyepatch-scripts",
+  "description": "Dev scripts for Eyepatch: the extension and Agent Bridge (the Rust crate in agent-bridge/)",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "dev": "cd agent-bridge && cargo run -- dev",
+    "register:dev": "cd agent-bridge && cargo run -- install --dev",
+    "unregister": "cd agent-bridge && cargo run -- uninstall",
+    "build": "cd agent-bridge && cargo build --release",
+    "test": "cd agent-bridge && cargo test",
+    "fake-extension": "node scripts/fake-extension.mjs",
+    "test:e2e": "node scripts/test-e2e.mjs",
+    "test:gm": "node scripts/gm/test-gm.mjs",
+    "test:update": "node scripts/test-update.mjs",
+    "package:extension": "node scripts/package-extension.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.0"
+  }
+}

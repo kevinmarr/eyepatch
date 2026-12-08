@@ -17,18 +17,17 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { buildBridge } from "../bridge.mjs";
+import { ROOT, buildBridge } from "../bridge.mjs";
 
 let chromium;
 try {
   ({ chromium } = createRequire(import.meta.url)("playwright"));
 } catch {
-  console.error("Playwright isn't installed: run `npm install` in agent-bridge/.");
+  console.error("Playwright isn't installed: run `npm install` at the repository's root.");
   process.exit(1);
 }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const BRIDGE_DIR = path.resolve(HERE, "../..");
 const refIdx = process.argv.indexOf("--reference");
 const referenceExt = refIdx > 0 ? path.resolve(process.argv[refIdx + 1]) : null;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "eyepatch-gm-"));
@@ -38,7 +37,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "eyepatch-gm-"));
  * headless Chromium can't answer.
  */
 function eyepatchWithOptionalPermissions() {
-  const src = path.resolve(BRIDGE_DIR, "../extension");
+  const src = path.join(ROOT, "extension");
   const dest = path.join(TMP, "extension");
   fs.cpSync(src, dest, { recursive: true });
   const manifest = JSON.parse(fs.readFileSync(path.join(dest, "manifest.json"), "utf8"));

@@ -10,17 +10,17 @@ import http from "node:http";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { BRIDGE_DIR, buildBridge } from "./bridge.mjs";
+import { ROOT, buildBridge } from "./bridge.mjs";
 
 let chromium;
 try {
   ({ chromium } = createRequire(import.meta.url)("playwright"));
 } catch {
-  console.error("Playwright isn't installed: run `npm install` in agent-bridge/.");
+  console.error("Playwright isn't installed: run `npm install` at the repository's root.");
   process.exit(1);
 }
 
-const EXT = path.resolve(BRIDGE_DIR, "../extension");
+const EXT = path.join(ROOT, "extension");
 const HERE = fs.mkdtempSync(path.join(os.tmpdir(), "eyepatch-e2e-"));
 const HOME = path.join(HERE, "home");
 const MODS = path.join(HOME, "mods");
