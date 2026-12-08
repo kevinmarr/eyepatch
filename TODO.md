@@ -16,9 +16,15 @@ when there are none). Still needed:
   that never had the dev setup, and the first real update: an unpacked copy
   with `BRIDGE_VERSION` ahead of the installed one should update Agent Bridge
   (`npm run test:update` does this with a fake release, on Linux only so far).
-- **Windows:** builds are unsigned (SmartScreen); `irm | iex` doesn't mark
-  them. An Install button there needs code signing (e.g. Azure Trusted
-  Signing) and a per-user installer that writes the HKCU keys.
+- **Windows Install button:** from 0.2.1, Settings downloads
+  `eyepatch-agent-bridge-windows-x64-setup.exe`, the Artifact Signing–signed
+  executable itself: run with no arguments, it copies itself to
+  `%LOCALAPPDATA%\Eyepatch` and registers (`register::setup`). Check the
+  signing with a manual Release run, then try the button on a Windows machine
+  without Agent Bridge, and with an older one installed (it renames the
+  running copy out of the way). Expect SmartScreen's "Windows protected your
+  PC" until the publisher builds a reputation. It's a console window for now;
+  a message box, an icon and file details would make it look less raw.
 - **Shorter install URL** (a domain): the raw.githubusercontent.com commands
   don't fit in the Setup step's box (Linux and Windows).
 
@@ -27,7 +33,8 @@ when there are none). Still needed:
 Only tested with the fake extension (`npm run fake-extension`), a mock-up of
 the side panel, or not at all:
 
-- Agent Bridge on Windows: registry keys, zip handling, the browser tools'
+- Agent Bridge on Windows: 0.2.0, installed with install.ps1, worked in a
+  first try (Dec 2026); still untested in detail: registry keys, zip handling, the browser tools'
   socket and the dev socket (named pipes on Windows), the dev shim's `.cmd`
   launcher, and the Node download (a .zip there). The Rust rewrite was only
   compiled for Windows (and checked with clippy), never run or tested there;

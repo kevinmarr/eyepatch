@@ -160,6 +160,56 @@ pub fn install(opts: InstallOptions) -> std::io::Result<Vec<String>> {
     Ok(written)
 }
 
+/// Windows, when someone double-clicks the executable (downloaded from
+/// Settings' Install button) rather than a browser starting it: copy it to
+/// %LOCALAPPDATA%\Eyepatch and register it from there, as install.ps1 does,
+/// then wait for Enter so the console window doesn't vanish unread.
+pub fn setup() -> i32 {
+    let code = match set_up_from_download() {
+        Ok(version) => {
+            println!("\nInstalled Eyepatch Agent Bridge {version}.");
+            println!("Go back to your browser to finish setting up Eyepatch.");
+            0
+        }
+        Err(e) => {
+            eprintln!("\nCouldn't install Eyepatch Agent Bridge: {e}");
+            1
+        }
+    };
+    println!("\nPress Enter to close this window.");
+    let _ = std::io::stdin().read_line(&mut String::new());
+    code
+}
+
+fn set_up_from_download() -> Result<String, String> {
+    let me = self_exe();
+    let dir = windows_dir();
+    let exe = dir.join("eyepatch-agent-bridge.exe");
+    let same = |a: &Path, b: &Path| matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b);
+    if !same(&me, &exe) {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        if exe.exists() {
+            // A running copy can't be overwritten, but it can be renamed out of the way.
+            let mut old = exe.clone().into_os_string();
+            old.push(".old");
+            let _ = std::fs::remove_file(&old);
+            let _ = std::fs::rename(&exe, &old);
+        }
+        std::fs::copy(&me, &exe).map_err(|e| format!("couldn't copy it to {}: {e}", dir.display()))?;
+        // The copy keeps the download's mark of the web; it's the same signed file, so drop it.
+        let mut mark = exe.clone().into_os_string();
+        mark.push(":Zone.Identifier");
+        let _ = std::fs::remove_file(&mark);
+    }
+    // Register from the installed copy, so the browsers run that one.
+    let status = std::process::Command::new(&exe).arg("install").status().map_err(|e| e.to_string())?;
+    if !status.success() {
+        return Err("registering with the browsers failed".into());
+    }
+    let out = std::process::Command::new(&exe).arg("version").output().map_err(|e| e.to_string())?;
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
 /// Remove every registration (Agent Bridge's own files in ~/.eyepatch are left alone).
 pub fn uninstall() {
     if cfg!(windows) {

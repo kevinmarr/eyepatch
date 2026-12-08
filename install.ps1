@@ -5,7 +5,6 @@
 # Downloads the latest release, checks it against the release's SHA256SUMS,
 # puts it in %LOCALAPPDATA%\Eyepatch and registers it with every
 # Chromium-based browser. Running it again updates Agent Bridge.
-# Not yet tested on a real Windows machine.
 $ErrorActionPreference = "Stop"
 
 $repo = "kevinmarr/eyepatch"

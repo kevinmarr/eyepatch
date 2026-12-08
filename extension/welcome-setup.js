@@ -6,12 +6,18 @@
 import { icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
 import {
-  AgentFlow, DEMO, EXAMPLES, agentChoices, agentOption, bridgeStep, copyFrom, installedAgents, openExtensionSettings, openWithPanel,
+  AgentFlow, DEMO, EXAMPLES, PLATFORM, agentChoices, agentOption, bridgeStep, copyFrom, installedAgents, openExtensionSettings, openWithPanel,
   readyAgent, spinner,
 } from "./setup-ui.js";
 
 const demo = DEMO ? await import("./demo-settings.js") : null;
 const $ = (id) => document.getElementById(id);
+
+// SmartScreen warns about a new publisher's download until it builds a reputation.
+const INSTALLER_HINT =
+  PLATFORM === "win"
+    ? "Open the downloaded installer to finish. If Windows warns you, choose More info, then Run anyway."
+    : "Open the downloaded installer to finish";
 
 let state = null;
 let port;
@@ -19,7 +25,7 @@ let started = false;
 let step = null;
 let bodyKey = "";
 let filter = "";
-let downloaded = false; // the macOS installer was downloaded
+let downloaded = false; // the installer (macOS .pkg, Windows .exe) was downloaded
 let pinned = false;
 
 const post = (msg) => port.postMessage(msg);
@@ -103,7 +109,7 @@ const SCREENS = {
     return {
       title: esc(todo),
       sub: fresh ? "Eyepatch is free because it uses your own AI subscription. To make this possible, you must install Eyepatch’s companion app that connects Chrome to your agent." : "",
-      body: `<div class="center">${body}</div>` + (downloaded && fresh ? `<p class="hint">Open the downloaded installer to finish</p>` : ""),
+      body: `<div class="center">${body}</div>` + (downloaded && fresh ? `<p class="hint">${INSTALLER_HINT}</p>` : ""),
     };
   },
 
@@ -167,7 +173,7 @@ const SCREENS = {
 
 $("step-body").addEventListener("click", (e) => {
   const t = e.target;
-  if (t.closest("a.btn[href$='.pkg']")) {
+  if (t.closest("a.btn[href$='.pkg'], a.btn[href$='.exe']")) {
     downloaded = true;
     setTimeout(render);
     // The demo stands in for the installer.
