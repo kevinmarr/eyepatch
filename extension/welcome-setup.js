@@ -129,7 +129,7 @@ const SCREENS = {
       };
     }
     const title = "Choose your agent";
-    const sub = "Eyepatch works through the agent and subscription you already have";
+    const sub = "Eyepatch will fetch and install your AI provider’s coding agent for you.";
     if (s.agents?.registryError) {
       return { title, sub, body: `<p class="error-text">${esc(s.agents.registryError)}</p><div class="center"><button type="button" class="btn" data-do="refresh">Try again</button></div>` };
     }
