@@ -1,12 +1,13 @@
+@font-face { font-family: "Geist"; src: url("../extension/ui/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
 html, body { margin: 0; background: #000; }
 .slide {
   position: relative; width: 1280px; height: 800px; overflow: hidden;
   background: #000; color: #fff;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-family: "Geist", sans-serif;
 }
 .slide > * { position: absolute; margin: 0; }
 h1 {
-  font: 600 56px/1.08 "Oxanium", sans-serif; letter-spacing: -0.02em;
+  font: 600 60px/1.08 "Geist", sans-serif; letter-spacing: -0.035em;
   text-wrap: balance;
 }
 .win {
@@ -14,5 +15,3 @@ h1 {
   box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 30px 80px rgba(0,0,0,.7);
 }
 .win img { display: block; width: 100%; height: auto; }
-.lockup { display: flex; align-items: center; gap: 10px; font: 700 30px/1 "Oxanium", sans-serif; letter-spacing: -0.02em; }
-.lockup svg { width: 30px; height: 30px; display: block; }
