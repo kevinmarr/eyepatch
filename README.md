@@ -304,8 +304,8 @@ and preprocessors (`@preprocessor stylus`/`less`) aren't supported.
 - **Tests:** `cargo test` checks match patterns, mod parsing, the native
   messaging format, and Agent Bridge end to end as Chrome runs it (with a fake
   agent, `tests/fake-agent.mjs`, using the browser tools; it needs `node`).
-  The scripts below are in `agent-bridge/package.json`: run `npm install` there
-  once. `npm run test:e2e` loads the extension
+  The scripts below are in the `package.json` at the repository's root: run
+  `npm install` there once. `npm run test:e2e` loads the extension
   in Playwright's Chromium, which starts a real Agent Bridge (registered as
   the test profile's native messaging host), and checks that mods run: styles,
   hot swap, userscripts and their GM functions, menu commands, install from a
@@ -318,7 +318,7 @@ and preprocessors (`@preprocessor stylus`/`less`) aren't supported.
   fake release (`EYEPATCH_RELEASES_URL`), and checks in Chromium that the
   older one updates itself and the newer one is refused. All three use
   Playwright (a dev dependency); run `npx playwright install chromium` once
-  in `agent-bridge/` for its Chromium.
+  at the root for its Chromium.
 
 ## Updates
 

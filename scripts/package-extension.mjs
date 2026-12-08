@@ -12,10 +12,9 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { BRIDGE_DIR } from "./bridge.mjs";
+import { ROOT as root } from "./bridge.mjs";
 
-const RELEASES = "https://github.com/kevinmarr/eyepatch/releases/download"; // as in src/update.rs
-const root = path.resolve(BRIDGE_DIR, "..");
+const RELEASES = "https://github.com/kevinmarr/eyepatch/releases/download"; // as in agent-bridge/src/update.rs
 const ext = path.join(root, "extension");
 const DEV_ONLY = ["design.html", "design.js", "demo-chat.js", "demo-settings.js"];
 

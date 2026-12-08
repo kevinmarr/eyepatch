@@ -4,7 +4,8 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const BRIDGE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+export const BRIDGE_DIR = path.join(ROOT, "agent-bridge");
 
 /** Build Agent Bridge (debug, unless `release`) and return the executable's path. */
 export function buildBridge({ release = false, env = {}, target } = {}) {
