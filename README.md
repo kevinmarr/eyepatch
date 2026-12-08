@@ -384,10 +384,10 @@ The listing is
 ID `ilbbppjdddgjalodmdcmgdigaakgblpe`. `PRIVACY.md` is the privacy policy it
 links to.
 
-- `npm run package:extension` zips `extension/` into `agent-bridge/dist/`
-  without the demo files and the manifest's `key` (the store rejects it). It
-  refuses if `BRIDGE_VERSION` has no GitHub release yet. Upload the zip as a
-  new version of the listing.
+- `npm run package:extension` zips `extension/` into `dist/` without the demo
+  files and the manifest's `key` (the store rejects it). It refuses if
+  `BRIDGE_VERSION` has no GitHub release yet. Upload the zip as a new version
+  of the listing.
 - The first upload was done, so `-- --key /path/to/key.pem` (which put the
   private key in the zip so the store kept the extension ID) isn't needed
   again.

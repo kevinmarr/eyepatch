@@ -1,4 +1,5 @@
-// Zip the extension for the Chrome Web Store, into dist/eyepatch-<version>.zip.
+// Zip the extension for the Chrome Web Store, into dist/eyepatch-<version>.zip
+// at the repository's root.
 //   npm run package:extension                     an update
 //   npm run package:extension -- --key key.pem    the first upload
 //
@@ -37,7 +38,7 @@ if (!args.includes("--skip-release-check")) {
   }
 }
 
-const dist = path.join(root, "agent-bridge", "dist");
+const dist = path.join(root, "dist");
 fs.mkdirSync(dist, { recursive: true }); // not there until something's been built
 const stage = fs.mkdtempSync(path.join(dist, ".package-"));
 try {
