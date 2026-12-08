@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Welcome to Eyepatch</title>
+    <link rel="stylesheet" href="ui/eyepatch.css" />
+    <link rel="stylesheet" href="options.css" />
+    <link rel="stylesheet" href="welcome.css" />
+  </head>
+  <body>
+    <main id="intro" class="welcome">
+      <div class="hero">
+        <span id="mark"></span>
+        <h1>Modify any website using AI</h1>
+        <p>Works with Claude Code, Codex, and other agents you already use</p>
+      </div>
+
+      <div id="demo" class="demo" role="img" aria-label="A cluttered recipe page beside the Eyepatch chat. Someone asks to hide all ads on the site, then to make recipes easier to read, then to add a button that copies the recipe, and the page changes after each request.">
+        <div class="demo-bar" aria-hidden="true">
+          <i></i><i></i><i></i>
+          <span class="d-url">themorningtable.com/lemon-ricotta-pancakes</span>
+        </div>
+        <div class="demo-body" aria-hidden="true">
+          <div class="d-site">
+            <header class="s-header">
+              <svg class="s-logo" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="13" cy="13" r="12"/>
+                <path d="M10 6.5v4.5a3 3 0 0 0 6 0V6.5M13 6.5v4.5M13 14v6"/>
+              </svg>
+              <nav><span>Recipes</span><span>Baking</span><span>Weeknights</span></nav>
+            </header>
+            <div class="s-banner"><span>MEGA SALE · 70% OFF COOKWARE · SHOP NOW ›</span></div>
+            <div class="s-main">
+              <article class="s-article">
+                <div class="s-title-row">
+                  <h2>Lemon ricotta pancakes</h2>
+                  <span class="d-new-btn"><svg data-icon="copy" data-size="12" data-stroke="2"></svg>Copy recipe</span>
+                </div>
+                <p class="s-meta">By Maya Ortiz · 25 min · Serves 4</p>
+                <div class="s-img"></div>
+                <p class="s-body">Fluffy, tender and bright with lemon zest, these pancakes come together in one bowl. Fold the whipped egg whites in gently and let the batter rest for five minutes before cooking.</p>
+                <h3>Ingredients</h3>
+                <ul>
+                  <li>1 cup whole-milk ricotta</li>
+                  <li>2 eggs, separated</li>
+                  <li>¾ cup flour, 1 tsp baking powder</li>
+                  <li>Zest and juice of 1 lemon</li>
+                  <li>2 tbsp sugar, pinch of salt</li>
+                </ul>
+                <h3>Method</h3>
+                <ol>
+                  <li>Whisk the ricotta, yolks, lemon and sugar until smooth.</li>
+                  <li>Stir in the flour, baking powder and salt.</li>
+                  <li>Beat the whites to soft peaks and fold them in.</li>
+                  <li>Cook in a buttered pan over medium heat, two minutes a side.</li>
+                </ol>
+              </article>
+              <aside class="s-aside">
+                <div class="s-ad a1"><small>Ad</small><b>WIN A FREE AIR FRYER!</b><span class="cta">CLICK HERE</span></div>
+                <div class="s-ad a2"><small>Ad</small><b>You won't BELIEVE these 12 kitchen hacks</b><span class="dots"></span></div>
+              </aside>
+            </div>
+          </div>
+          <div class="d-panel">
+            <div class="d-panel-head"><span id="panel-mark"></span></div>
+            <div class="d-thread"></div>
+            <div class="d-composer">
+              <span class="d-typed"></span><span class="d-caret"></span>
+              <span class="d-send-dot"><svg data-icon="arrow-up" data-size="13" data-stroke="2.25"></svg></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <button id="start" type="button" class="btn primary go">Get started</button>
+    </main>
+
+    <main id="setup" class="welcome setup" hidden>
+      <div class="setup-top">
+        <p class="setup-label">Set up Eyepatch</p>
+        <ol id="progress" class="progress-steps" aria-hidden="true"></ol>
+      </div>
+      <div class="setup-head">
+        <h1 id="step-title"></h1>
+        <p id="step-sub"></p>
+      </div>
+      <div id="step-body" class="step-body"></div>
+    </main>
+    <script src="welcome.js" type="module"></script>
+  </body>
+</html>

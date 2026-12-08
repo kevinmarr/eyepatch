@@ -131,7 +131,7 @@ function connect({ force = false } = {}) {
     const error = chrome.runtime.lastError?.message ?? "";
     if (bridge !== port) return;
     if (/not found/i.test(error)) bridgeProblem = "missing";
-    else if (bridgeProblem !== "dev_down") bridgeProblem = error || "Agent Bridge stopped";
+    else if (bridgeProblem !== "dev_down") bridgeProblem = error || "Eyepatch Agent Bridge stopped";
     if (connected) console.warn("[eyepatch] Agent Bridge disconnected:", error || "exited");
     bridgeGone();
     // Retry soon while someone's looking; otherwise the alarm retries.
@@ -150,7 +150,7 @@ function checkBridge(port, msg, accept) {
     bridgeVersion = msg.version;
     if (msg.source || msg.version === BRIDGE_VERSION) return start(accept);
     if (!olderThan(msg.version, BRIDGE_VERSION)) return updateExtension();
-    if (updatedTo === BRIDGE_VERSION) return refuse("update_failed", `Agent Bridge is still version ${msg.version} after updating`);
+    if (updatedTo === BRIDGE_VERSION) return refuse("update_failed", `Eyepatch Agent Bridge is still version ${msg.version} after updating`);
     console.log(`[eyepatch] updating Agent Bridge ${msg.version} to ${BRIDGE_VERSION}`);
     updatedTo = BRIDGE_VERSION;
     bridgeProblem = "updating";
@@ -222,7 +222,7 @@ function bridgeGone() {
   bridge = null;
   connected = false;
   bridgeVersion = null;
-  declineTabRequests("Agent Bridge disconnected");
+  declineTabRequests("Eyepatch Agent Bridge disconnected");
   agents = null;
   auths.clear();
   for (const c of chats.values()) Object.assign(c, { ready: false, busy: false });
@@ -277,8 +277,8 @@ chrome.alarms.onAlarm.addListener((a) => a.name === "reconnect" && connect());
 chrome.runtime.onStartup.addListener(connect);
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   connect();
-  // The Options page doubles as setup.
-  if (reason === "install") chrome.runtime.openOptionsPage();
+  // First run: the welcome page shows what Eyepatch does, then walks through setup.
+  if (reason === "install") chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") });
 });
 connect();
 

@@ -79,6 +79,7 @@ jobs:
           sparse-checkout: |
             agent-bridge/Cargo.toml
             agent-bridge/scripts/macos-pkg.sh
+            agent-bridge/scripts/macos-pkg/
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -121,17 +122,17 @@ jobs:
             echo "INSTALLER_IDENTITY=$installer" >> "$GITHUB_ENV"
           fi
 
-      # What Settings' Install button downloads on macOS: a .pkg per processor.
-      - name: Build installer packages
+      # What Settings' Install button downloads on macOS: one package with a
+      # universal executable. lipo keeps each half's signature.
+      - name: Build installer package
         if: env.PKG == 'true'
         run: |
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' agent-bridge/Cargo.toml | head -1)"
-          mkdir -p pkg
-          for d in build/darwin-*; do
-            target="$(basename "$d")"
-            sh agent-bridge/scripts/macos-pkg.sh "$d/eyepatch-agent-bridge" "$target" "$version" "pkg/eyepatch-agent-bridge-$target.pkg" "$INSTALLER_IDENTITY"
-            pkgutil --check-signature "pkg/eyepatch-agent-bridge-$target.pkg"
-          done
+          mkdir -p pkg universal
+          lipo -create build/darwin-arm64/eyepatch-agent-bridge build/darwin-x64/eyepatch-agent-bridge -output universal/eyepatch-agent-bridge
+          codesign --verify --strict --verbose=2 universal/eyepatch-agent-bridge
+          sh agent-bridge/scripts/macos-pkg.sh universal/eyepatch-agent-bridge "$version" pkg/eyepatch-agent-bridge-darwin.pkg "$INSTALLER_IDENTITY"
+          pkgutil --check-signature pkg/eyepatch-agent-bridge-darwin.pkg
 
       - name: Notarize
         if: env.SIGN == 'true'

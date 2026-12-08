@@ -31,7 +31,8 @@ design review; this skill is how to keep new UI consistent with it.
   content. Use space and type. Two exceptions: a hairline between groups in a
   menu (`.menu-group + .menu-group`), and a Markdown `---` the agent wrote.
 - **No accent stripe** on one edge of a box. **No eyebrows** (small uppercase
-  labels above headings). **Don't over-use cards**: group with spacing; boxes
+  labels above headings); the one exception is "Set up Eyepatch" over the
+  welcome page's progress bar, which says where you are across steps. **Don't over-use cards**: group with spacing; boxes
   are for floating things (message box, menus, dialogs) and for flows opened
   under a row (`.inset-box`).
 - **No explainer copy.** Never narrate how the UI works. Messages are short
@@ -101,8 +102,7 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
   with a quiet "Send now" (`.send-now`) that interrupts the agent. They go
   one per turn; Stop puts them back in the box.
 - **Empty chat** (`.empty`): the mark (48 px) and "What do you want to
-  modify?" centered above the message box; idea `.chip`s (with icons) sit just
-  above the box.
+  modify?" centered above the message box. No idea chips: they distract.
 - **More menu** (`.menu`): Settings first, then "Mods on this page" (with
   `.switch`es, an off mod greyed, and each mod's own menu commands as indented
   muted `.menu-item.command` rows under it) and "Recent chats" (title and time), ending
@@ -130,12 +130,12 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
 
 - `.page` column (720 px) with the mark beside the "Settings" title (title
   case). Sections `.section` > `h2`.
-- **Setup checklist:** while incomplete, numbered steps (`.step`, not
-  checkboxes) with the fix for each; done steps shrink to one muted line with
-  a check. When all are done, one line of checks. The last step, "Pin
-  Eyepatch (Optional)", shows how to pin it with Chrome's puzzle and pin
-  icons, and a gray "Dismiss" button; it's done once pinned (Chrome reports
-  it) or dismissed.
+- **Setup:** first-run setup lives on the welcome page (`welcome.html`).
+  Until it's finished once (`onboarded` in storage), Settings shows only
+  "Finish setting up Eyepatch" and a "Continue setup" button back to it.
+  After that, anything that breaks (Eyepatch Agent Bridge missing, outdated
+  or unreachable; user scripts off) is an `.alert` under the title with its
+  fix; when nothing is broken, nothing.
 - **Agents:** `.row.agent`: `.tile`, name, account line exactly as the agent
   reports it, and a ⋮ menu (`ellipsis-vertical`) with "Reauthenticate" and
   "Uninstall" (red). Never a trash icon for agents. Not authenticated: a red
@@ -165,7 +165,7 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
   delete (`trash-2`). No export: mods are already files. Broken mods are listed
   first under a red "Not running" group with their error. No import button:
   mods come from chats, and files can be dropped into `~/.eyepatch/mods`.
-  The section shows once Agent Bridge runs, agent or not. No mods yet: a
+  The section shows once Eyepatch Agent Bridge runs, agent or not. No mods yet: a
   dashed panel where the mods will go, centered: a line drawing of a page
   with part of it struck out and "No mods yet" (15 px, below the section
   heading). With an agent installed, it adds "Start with one of these" and
@@ -183,6 +183,9 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
 - "Mods on this page", "Recent chats", "All chats", "Add more agents",
   "Settings".
 - Sentence case everywhere except the "Settings" title.
+- "Eyepatch Agent Bridge", always in full, never "Agent Bridge" alone: it
+  must read as part of Eyepatch, not third-party software. Describe it as
+  Eyepatch's companion app.
 
 ## Toolbar badge and notifications
 

@@ -2,9 +2,13 @@
 
 Modify any website by chatting with a coding agent from Chrome's side panel.
 The agent (Claude, Codex, Gemini CLI or any other ACP agent) runs on your
-machine and talks to the extension through **Agent Bridge**, a small local
-program, using the
-[Agent Client Protocol](https://agentclientprotocol.com).
+machine and talks to the extension through **Eyepatch Agent Bridge**, Eyepatch's
+companion app, using the
+[Agent Client Protocol](https://agentclientprotocol.com). In anything
+people read (the extension, installers, this README's Install section),
+call it "Eyepatch Agent Bridge", never just "Agent Bridge", so it's clearly
+part of Eyepatch and not third-party software. Code and developer notes may
+shorten it.
 
 ```
 side panel ⇄ service worker ⇄ native messaging ⇄ Agent Bridge ⇄ ACP (stdio) ⇄ agent
@@ -15,15 +19,16 @@ side panel ⇄ service worker ⇄ native messaging ⇄ Agent Bridge ⇄ ACP (std
 
 ## Install
 
-Chrome starts Agent Bridge itself when the extension needs it (native
+Chrome starts Eyepatch Agent Bridge itself when the extension needs it (native
 messaging), and stops it when Chrome quits. Nothing listens on a port.
 
 1. Install the extension. Until it's in the Chrome Web Store: download this
    repo ([zip](https://github.com/kevinmarr/eyepatch/archive/refs/heads/main.zip)),
    open `chrome://extensions`, turn on **Developer mode**, click **Load
    unpacked** and pick the `extension/` folder.
-2. Chrome opens Eyepatch's Settings page, which doubles as setup. Its first
-   step is installing Agent Bridge. On macOS it's an **Install** button: it
+2. Chrome opens Eyepatch's welcome page, which shows what Eyepatch does and
+   then walks through setup. Its first step is installing Eyepatch Agent
+   Bridge. On macOS it's an **Install** button: it
    downloads a signed, notarized installer package from the
    [release](https://github.com/kevinmarr/eyepatch/releases); open it from
    Chrome's downloads. It installs for you only (no password). On Linux it's a
@@ -39,25 +44,26 @@ messaging), and stops it when Chrome quits. Nothing listens on a port.
    irm https://raw.githubusercontent.com/kevinmarr/eyepatch/main/install.ps1 | iex
    ```
 
-   Either way, Agent Bridge goes in `~/Library/Application Support/Eyepatch`
+   Either way, Eyepatch Agent Bridge goes in `~/Library/Application Support/Eyepatch`
    (macOS), `~/.local/share/eyepatch` (Linux) or `%LOCALAPPDATA%\Eyepatch`
    (Windows) and is registered with every Chromium-based browser. The
    commands check the download against the release's checksums. Settings
    installs the exact version that Eyepatch talks to (`EYEPATCH_VERSION=…`
    in the commands); without it you get the latest. After that, Eyepatch
-   updates Agent Bridge itself (see [Updates](#updates)).
-3. Settings then links to **Allow User Scripts** (mods need it) and installs
-   a coding agent.
+   updates Eyepatch Agent Bridge itself (see [Updates](#updates)).
+3. The welcome page then links to **Allow User Scripts** (mods need it) and
+   installs a coding agent.
 4. Click the toolbar icon to open the side panel and ask for a change.
+   Settings has the same steps, for anything left unfinished.
 
-Agent Bridge shows up as `eyepatch-agent-bridge` in Activity Monitor or Task
+Eyepatch Agent Bridge shows up as `eyepatch-agent-bridge` in Activity Monitor or Task
 Manager while Chrome runs it. Each Chrome profile (or browser) with Eyepatch
-runs its own Agent Bridge; they share `~/.eyepatch` (mods, chats and installed
+runs its own Eyepatch Agent Bridge; they share `~/.eyepatch` (mods, chats and installed
 agents).
 
 ### Uninstall
 
-Removing the extension leaves Agent Bridge behind. To remove it too, on macOS:
+Removing the extension leaves Eyepatch Agent Bridge behind. To remove it too, on macOS:
 
 ```bash
 ~/Library/Application\ Support/Eyepatch/eyepatch-agent-bridge uninstall && rm -rf ~/Library/Application\ Support/Eyepatch

@@ -1,30 +1,28 @@
 #!/bin/sh
-# Builds the macOS installer package for one Agent Bridge executable:
+# Builds the macOS installer package for an Agent Bridge executable:
 #
-#   macos-pkg.sh <executable> <darwin-arm64|darwin-x64> <version> <out.pkg> [installer identity]
+#   macos-pkg.sh <executable> <version> <out.pkg> [installer identity]
+#
+# Releases pass a universal executable (`lipo -create` of the arm64 and x64
+# builds), so one package serves every Mac and macOS runs the right half.
 #
 # The package installs for the current user only (no password): it puts
 # Agent Bridge in ~/Library/Application Support/Eyepatch, where install.sh
 # puts it and where Agent Bridge can update itself, then runs
 # `eyepatch-agent-bridge install` to register it with every Chromium-based
 # browser. With an identity ("Developer ID Installer: …") the package is
-# signed; notarize and staple it afterwards.
+# signed; notarize and staple it afterwards. The installer shows the logo
+# and conclusion text from macos-pkg/ beside this script.
 set -eu
 
-[ $# -ge 4 ] || { echo "usage: $0 <executable> <darwin-arm64|darwin-x64> <version> <out.pkg> [installer identity]" >&2; exit 1; }
-exe="$1" target="$2" version="$3" out="$4" identity="${5:-}"
+[ $# -ge 3 ] || { echo "usage: $0 <executable> <version> <out.pkg> [installer identity]" >&2; exit 1; }
+exe="$1" version="$2" out="$3" identity="${4:-}"
 id="eyepatch.agent-bridge"
-
-case "$target" in
-  # An x64 build also runs on Apple silicon (Rosetta), for x64 Chrome there.
-  darwin-x64) arch="x86_64,arm64" ;;
-  darwin-arm64) arch="arm64" ;;
-  *) echo "not a macOS target: $target" >&2; exit 1 ;;
-esac
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/root" "$work/scripts"
+resources="$(cd "$(dirname "$0")/macos-pkg" && pwd)"
 cp "$exe" "$work/root/eyepatch-agent-bridge"
 chmod 755 "$work/root/eyepatch-agent-bridge"
 
@@ -47,7 +45,10 @@ cat > "$work/distribution.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
   <title>Eyepatch Agent Bridge</title>
-  <options customize="never" require-scripts="false" hostArchitectures="$arch"/>
+  <background file="logo-light.tiff" mime-type="image/tiff" alignment="bottomleft" scaling="none"/>
+  <background-darkAqua file="logo-dark.tiff" mime-type="image/tiff" alignment="bottomleft" scaling="none"/>
+  <conclusion file="conclusion.html" mime-type="text/html"/>
+  <options customize="never" require-scripts="false" hostArchitectures="x86_64,arm64"/>
   <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
   <choices-outline>
     <line choice="$id"/>
@@ -59,6 +60,6 @@ cat > "$work/distribution.xml" <<EOF
 </installer-gui-script>
 EOF
 
-set -- --quiet --distribution "$work/distribution.xml" --package-path "$work"
+set -- --quiet --distribution "$work/distribution.xml" --package-path "$work" --resources "$resources"
 [ -z "$identity" ] || set -- "$@" --sign "$identity" --timestamp
 productbuild "$@" "$out"

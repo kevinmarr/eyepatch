@@ -5,8 +5,10 @@
 import { fillIcons, icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
 import { varGrid, wireVars } from "./mod-vars.js";
-
-const DEMO = new URLSearchParams(location.search).has("demo");
+import {
+  AgentFlow, DEMO, EXAMPLES, accountLine, agentChoices, agentOption, bridgeStep, copyFrom, installProgress, installedAgents,
+  openExtensionSettings, openWithPanel, tile,
+} from "./setup-ui.js";
 const demo = DEMO ? await import("./demo-settings.js") : null;
 
 fillIcons();
@@ -64,13 +66,6 @@ function connectPort() {
 connectPort();
 
 const post = (msg) => port.postMessage(msg);
-const openTab = (url) => (DEMO ? console.log("open", url) : chrome.tabs.create({ url }));
-/** Opens `url` in a new tab right after this one, so it's easy to come back to Settings (closing it returns here). */
-async function openTabBeside(url) {
-  if (DEMO) return openTab(url);
-  const me = await chrome.tabs.getCurrent().catch(() => null);
-  return chrome.tabs.create({ url, ...(me ? { index: me.index + 1, openerTabId: me.id, windowId: me.windowId } : {}) });
-}
 const rerender = () => render(state);
 
 function render(s) {
@@ -84,129 +79,55 @@ function render(s) {
 
 // ---------- setup ----------
 
-// macOS: a signed .pkg from the release, opened from Chrome's downloads.
-// Linux and Windows: install.sh / install.ps1 download a release and register
-// it. Either way it's the exact version this extension talks to; after that,
-// Eyepatch updates Agent Bridge itself.
-const PLATFORM_INFO = DEMO
-  ? { os: new URLSearchParams(location.search).get("os") ?? "mac", arch: "arm64" }
-  : await chrome.runtime.getPlatformInfo();
-const PLATFORM = PLATFORM_INFO.os;
-const SCRIPTS = "https://raw.githubusercontent.com/kevinmarr/eyepatch/main";
-const RELEASES = "https://github.com/kevinmarr/eyepatch/releases/download";
-// x64 Chrome on Apple silicon gets the x64 build, which runs under Rosetta.
-const installerUrl = (v) =>
-  PLATFORM === "mac" ? `${RELEASES}/v${v}/eyepatch-agent-bridge-darwin-${PLATFORM_INFO.arch === "x86-64" ? "x64" : "arm64"}.pkg` : null;
-const installCommand = (v) =>
-  ({
-    linux: `curl -fsSL ${SCRIPTS}/install.sh | EYEPATCH_VERSION=${v} sh`,
-    win: `$env:EYEPATCH_VERSION="${v}"; irm ${SCRIPTS}/install.ps1 | iex`,
-  })[PLATFORM];
-// Chrome reached the dev shim, but `cargo run -- dev` isn't running (see the README's Dev loop).
-const START_COMMAND = "cd agent-bridge && cargo run -- dev";
+// Finished setup once (on the welcome page or here). Until then, Settings
+// sends you back to the welcome page; after, anything that breaks is an alert.
+// ?demo=…&first shows the page before onboarding.
+let onboarded = DEMO && !new URLSearchParams(location.search).has("first");
+if (!DEMO) {
+  ({ onboarded = false } = await chrome.storage.local.get("onboarded"));
+  if (state) rerender(); // the port may have answered first
+}
 
-const commandBox = (command) =>
-  `<div class="command"><code>${esc(command)}</code><button type="button" class="icon-btn" data-copy="${esc(command)}" aria-label="Copy command" title="Copy">${icon("copy", { size: 15 })}</button></div>`;
+const alertBox = (text, action = "") =>
+  `<div class="alert" role="alert">${icon("circle-alert")}<div class="body"><span>${text}</span>${action}</div></div>`;
 
-/** How to install, update or start Agent Bridge, for the first setup step. */
-function bridgeStep(s) {
-  const pkg = installerUrl(s.bridgeWanted);
-  const command = installCommand(s.bridgeWanted);
-  const install = (label) =>
-    pkg
-      ? `<div><a class="btn primary" href="${esc(pkg)}">${label}</a></div>`
-      : command
-        ? commandBox(command)
-        : `<span class="muted">Agent Bridge runs on macOS, Windows and Linux.</span>`;
-  switch (s.bridgeProblem) {
-    case "dev_down":
-      return { todo: "Start Agent Bridge", body: commandBox(START_COMMAND) };
-    case "updating":
-      return { todo: "Update Agent Bridge", body: spinner(`Updating to ${esc(s.bridgeWanted)}…`) };
-    case "updating_extension":
-      return { todo: "Update Eyepatch", body: spinner("Updating…") };
-    case "extension_outdated":
-      return {
-        todo: "Update Eyepatch",
-        body: `<span class="error-text">Agent Bridge ${esc(s.bridgeVersion)} needs a newer Eyepatch, and no update is available yet. Mods keep running.</span>`,
-      };
-    case "too_old":
-      return { todo: "Update Agent Bridge", body: install("Update") };
-    case "update_failed":
-      return { todo: "Update Agent Bridge", body: `<span class="error-text">Couldn’t update to ${esc(s.bridgeWanted)}: ${esc(s.bridgeDetail)}</span>` + install("Update") };
+/** What's broken after setup, each with its fix. An agent isn't one: Agents is right below. */
+function setupAlerts(s) {
+  const alerts = [];
+  if (!s.connected) {
+    const text =
+      {
+        missing: "Eyepatch Agent Bridge isn’t installed.",
+        dev_down: "Eyepatch Agent Bridge isn’t running.",
+        updating: "Updating Eyepatch Agent Bridge…",
+        updating_extension: "Updating Eyepatch…",
+        too_old: "Eyepatch Agent Bridge needs updating.",
+        update_failed: "Eyepatch Agent Bridge needs updating.",
+        extension_outdated: "Eyepatch needs updating.",
+      }[s.bridgeProblem ?? "missing"] ?? "Can’t reach Eyepatch Agent Bridge.";
+    const { body } = bridgeStep(s);
+    // The spinner already says "Updating…".
+    alerts.push(alertBox(text, /^(updating|updating_extension)$/.test(s.bridgeProblem) ? "" : body));
   }
-  // Anything else Chrome reported (e.g. it crashed on start) is worth showing.
-  const problem = s.bridgeProblem && s.bridgeProblem !== "missing" ? `<span class="error-text">${esc(s.bridgeProblem)}</span>` : "";
-  return { todo: "Install Eyepatch Agent Bridge", tip: BRIDGE_TIP, body: install("Install") + problem };
+  if (!s.userScripts) {
+    alerts.push(alertBox("User scripts are off, so mods aren’t running.", `<button type="button" class="btn outline" data-action="user-scripts">Open extension settings ${icon("square-arrow-out-up-right", { size: 15 })}</button>`));
+  }
+  return alerts;
 }
-
-const BRIDGE_TIP = "Eyepatch Agent Bridge is the companion application needed to get the browser to talk to a local coding agent.";
-
-/** An info icon that shows `text` on hover or focus. */
-const infoIcon = (text) =>
-  `<span class="info-icon" tabindex="0" role="img" aria-label="${esc(text)}">${icon("info", { size: 14 })}<span class="tip" aria-hidden="true">${esc(text)}</span></span>`;
-
-// Pinned to the toolbar, or the step was dismissed. Chrome can't pin an
-// extension for you, but says when you do.
-let pinned = false;
-let pinDismissed = false;
-async function readPin() {
-  if (DEMO) return;
-  pinned = (await chrome.action.getUserSettings()).isOnToolbar;
-  pinDismissed = Boolean((await chrome.storage.local.get("pinDismissed")).pinDismissed);
-  if (state) rerender();
-}
-readPin();
-if (!DEMO) chrome.action.onUserSettingsChanged?.addListener((s) => {
-  pinned = s.isOnToolbar;
-  if (state) rerender();
-});
 
 function renderSetup(s) {
   const hasAgent = Boolean(s.agents?.custom || s.agents?.list.some((a) => a.installedVersion));
-  const steps = [
-    { done: s.connected, name: "Agent Bridge running", ...bridgeStep(s) },
-    { done: s.userScripts, name: "User scripts allowed", todo: "Allow user scripts" },
-    { done: hasAgent, name: "Agent installed", todo: "Install an agent" },
-    // Dismissed without pinning: done, but not listed as something that happened.
-    { done: pinned || pinDismissed, name: pinned ? "Eyepatch pinned" : null, todo: `Pin Eyepatch <span class="optional">(Optional)</span>` },
-  ];
-  const done = steps.filter((x) => x.done).length;
-  const complete = done === steps.length;
-  $("setup").hidden = complete;
-  $("setup-done").hidden = !complete;
-  if (complete) {
-    $("setup-done").innerHTML = steps.filter((x) => x.name).map((x) => `<li>${icon("circle-check", { size: 16 })}<span>${x.name}</span></li>`).join("");
-    return;
+  if (!onboarded && s.connected && s.userScripts && hasAgent && !DEMO) {
+    onboarded = true;
+    chrome.storage.local.set({ onboarded: true });
   }
-  $("setup-count").textContent = `${done} of ${steps.length}`;
-  const bodies = [
-    steps[0].body,
-    `<div><button type="button" class="btn primary" data-action="user-scripts">Open extension settings</button></div>`,
-    s.connected ? `<div><button type="button" class="btn primary" data-action="add-agent">Choose an agent</button></div>` : "",
-    `<div class="pin-how">Click ${icon("puzzle", { size: 15, label: "the puzzle piece" })} in Chrome’s toolbar, then ${icon("pin", { size: 15, label: "the pin" })} next to Eyepatch</div>` +
-      `<div><button type="button" class="btn" data-action="dismiss-pin">Dismiss</button></div>`,
-  ];
-  const html = steps
-    .map((x, i) =>
-      x.done
-        ? `<li class="done"><span class="step-done">${icon("circle-check", { size: 18 })}</span><div class="main"><span class="name">${x.name ?? "Pinning skipped"}</span></div></li>`
-        : `<li><span class="step">${i + 1}</span><div class="main"><span class="name">${x.todo}${x.tip ? infoIcon(x.tip) : ""}</span>${bodies[i]}</div></li>`,
-    )
-    .join("");
-  if ($("steps").dataset.html !== html) $("steps").innerHTML = $("steps").dataset.html = html;
+  $("setup").hidden = onboarded;
+  const alerts = onboarded ? setupAlerts(s) : [];
+  $("alerts").hidden = !alerts.length;
+  if ($("alerts").dataset.html !== alerts.join("")) $("alerts").innerHTML = $("alerts").dataset.html = alerts.join("");
 }
 
 // ---------- first mod ----------
-
-// The empty Mods section's examples: each opens its site with the side panel
-// beside it and the request typed in, ready to send.
-const EXAMPLES = [
-  { icon: "eye-off", label: "Hide Shorts on YouTube", url: "https://www.youtube.com/", draft: "Hide Shorts everywhere on YouTube" },
-  { icon: "eye-off", label: "Hide promoted posts on Reddit", url: "https://www.reddit.com/", draft: "Hide promoted posts and ads in feeds and comments" },
-  // An article with most of what Wikipedia styles: infobox, images, tables, charts, a gallery, quotes, notes, references, navboxes.
-  { icon: "sparkles", label: "Restyle Wikipedia to look modern and beautiful", url: "https://en.wikipedia.org/wiki/Coffee", draft: "Restyle Wikipedia to look modern and beautiful" },
-];
 
 // A page with part of it struck out.
 const EMPTY_ART = `<svg class="art" width="176" height="124" viewBox="0 0 176 124" fill="none" aria-hidden="true">
@@ -221,51 +142,18 @@ const EMPTY_ART = `<svg class="art" width="176" height="124" viewBox="0 0 176 12
   <path d="M80 95.5l16 11M96 95.5l-16 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
 </svg>`;
 
-/**
- * Open a site in a new tab with the side panel open, `draft` typed in.
- * sidePanel.open needs the click's user gesture; Chrome carries it into
- * tabs.create's callback, so nothing else may be awaited first. If it's
- * refused, the site still opens.
- */
-async function tryExample({ url, draft }) {
-  if (DEMO) return openTab(url);
-  const tab = await chrome.tabs.create({ url });
-  chrome.sidePanel.setOptions({ tabId: tab.id, path: `sidepanel.html?tab=${tab.id}&draft=${encodeURIComponent(draft)}`, enabled: true });
-  chrome.sidePanel.open({ tabId: tab.id }).catch((e) => console.warn("[eyepatch] open panel:", e));
-}
-
 document.addEventListener("click", async (e) => {
   const action = e.target.closest("[data-action]")?.dataset.action;
-  if (action === "user-scripts") openTabBeside(`chrome://extensions/?id=${DEMO ? "" : chrome.runtime.id}`);
-  if (action === "add-agent") openAddDialog();
-  if (action === "dismiss-pin") {
-    pinDismissed = true;
-    if (!DEMO) chrome.storage.local.set({ pinDismissed: true });
-    rerender();
-  }
+  if (action === "user-scripts") openExtensionSettings();
   const example = e.target.closest("[data-example]")?.dataset.example;
-  if (example) tryExample(EXAMPLES[example]);
+  if (example) openWithPanel(EXAMPLES[example]);
   const copy = e.target.closest("[data-copy]");
-  if (copy) {
-    await navigator.clipboard.writeText(copy.dataset.copy).catch(() => {});
-    copy.innerHTML = icon("check", { size: 15 });
-    setTimeout(() => (copy.innerHTML = icon("copy", { size: 15 })), 1200);
-  }
+  if (copy) copyFrom(copy);
 });
 
 // ---------- installed agents ----------
 
 const rowKeys = new Map(); // agent id -> what its row was last built from
-
-const tile = (a, cls = "tile") => `<span class="${cls}">${a.icon ? `<img src="${esc(a.icon)}" alt="" />` : esc(a.name?.[0] ?? "?")}</span>`;
-// A spinner only while Eyepatch is busy, never while it's waiting for you to do something.
-const spinner = (text) => `<span class="working">${icon("loader-circle", { size: 15, stroke: 2.25, cls: "spin" })}${text}</span>`;
-
-function installedAgents(s) {
-  const agents = s.agents;
-  if (!agents) return [];
-  return agents.custom ? [{ id: "custom", name: s.auths.custom?.agent ?? "Custom agent", icon: null, custom: true }] : agents.list.filter((a) => a.installedVersion);
-}
 
 function renderAgents(s) {
   const el = $("agents");
@@ -294,12 +182,6 @@ function renderAgents(s) {
     box.innerHTML = agentRow(a, auth, agents);
   }
 }
-
-/** Whatever the agent reports about the account, as it reports it. */
-const accountLine = (auth) =>
-  (auth?.accounts ?? [])
-    .map((x) => [x.label, x.email && x.email !== x.label ? x.email : null, x.organization].filter(Boolean).join(" · "))
-    .join(", ");
 
 function agentRow(a, auth, agents) {
   if (confirming === `agent:${a.id}`) {
@@ -376,29 +258,6 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-/** Whether a sign-in command's output asks for a code to paste (URLs aside, which may say "code"). */
-const asksForCode = (output) => /\b(code|paste)\b/i.test(output.replace(/https?:\/\/\S+/g, ""));
-
-// ---------- installing ----------
-
-const fmtSize = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
-const ofTotal = (ins) => (ins.received ? ` (${fmtSize(ins.received)}${ins.total ? ` of ${fmtSize(ins.total)}` : ""})` : "");
-
-/** What an install is doing, and its progress bar. */
-function installProgress(ins) {
-  const what = {
-    downloading: `Downloading ${esc(ins.name)}${ofTotal(ins)}…`,
-    verifying: `Checking the download…`,
-    extracting: `Unpacking ${esc(ins.name)}…`,
-    node: `Downloading Node.js${ofTotal(ins)}…`,
-    npm: `Installing ${esc(ins.name)}…`,
-    waiting: `Waiting for another install to finish…`,
-    checking: `Installing ${esc(ins.name)}…`,
-  }[ins.phase] ?? `Installing ${esc(ins.name)}…`;
-  const pct = ins.total && (ins.phase === "downloading" || ins.phase === "node") ? ((100 * ins.received) / ins.total).toFixed(1) : 100;
-  return { what, bar: `<div class="progress"><span style="width: ${pct}%"></span></div>` };
-}
-
 // Under the list, for an install the Add an agent dialog was closed on.
 function renderAddStatus(s) {
   const agents = s.agents;
@@ -435,29 +294,22 @@ $("add-status").addEventListener("click", (e) => {
 // included), then its Authenticate screen if it isn't authenticated.
 // Reauthenticate and the side panel's link open the Authenticate screen.
 
-// null: the list. { screen: "install" | "auth", id }, plus for "auth":
-// started (a sign-in was asked for here), seen (it got going) and, after an
-// install, since (when the agent was first asked whether it's authenticated).
-let flow = null;
+const agentFlow = new AgentFlow({ post, getState: () => state, rerender });
 let flowKey = "";
-const CHECK_TIMEOUT = 20000; // agents that never say whether they're authenticated
 
 $("add-btn").addEventListener("click", openAddDialog);
 $("add-close").addEventListener("click", () => $("add-dialog").close());
 $("add-filter").addEventListener("input", renderAddDialog);
 $("add-dialog").addEventListener("click", (e) => e.target === $("add-dialog") && $("add-dialog").close());
 // Closing stops a sign-in in progress; an install carries on (under the list).
-$("add-dialog").addEventListener("close", () => {
-  if (flow?.screen === "auth" && state?.auths[flow.id]?.signIn) post({ type: "auth_cancel", agentId: flow.id });
-  flow = null;
-});
+$("add-dialog").addEventListener("close", () => agentFlow.cancel());
 
 // ?demo=dialog&screen=<name>: open the dialog at that screen.
 if (demo?.dialogFlow !== undefined && new URLSearchParams(location.search).get("demo") === "dialog") {
   document.body.classList.add("pointer");
   setTimeout(() => {
     openAddDialog();
-    flow = demo.dialogFlow && { ...demo.dialogFlow };
+    agentFlow.flow = demo.dialogFlow && { ...demo.dialogFlow };
     renderAddDialog();
     if (demo.dialogFocus) document.querySelector(`[data-add="${demo.dialogFocus}"]`).focus();
   }, 50);
@@ -465,158 +317,42 @@ if (demo?.dialogFlow !== undefined && new URLSearchParams(location.search).get("
 
 function openAddDialog() {
   const ins = state?.agents?.installing;
-  flow = ins && !ins.update ? { screen: "install", id: ins.id } : null;
+  agentFlow.flow = ins && !ins.update ? { screen: "install", id: ins.id } : null;
   $("add-filter").value = "";
   $("add-dialog").showModal();
   renderAddDialog();
-  if (!flow) $("add-filter").focus();
+  if (!agentFlow.flow) $("add-filter").focus();
 }
 
 function openAuth(id) {
-  const st = state.auths[id]?.state;
-  flow = { screen: "auth", id, started: false, wasAuthenticated: st === "authenticated" || st === "not_required" };
+  agentFlow.openAuth(id);
   if (!$("add-dialog").open) $("add-dialog").showModal();
   renderAddDialog();
 }
 
-function startMethod(id, methodId) {
-  flow.started = true;
-  flow.seen = false;
-  flow.startedAt = Date.now();
-  post({ type: "auth_start", agentId: id, methodId });
-}
-
 function renderAddDialog() {
   if (!$("add-dialog").open || !state?.agents) return;
-  if (flow) return renderFlow();
+  if (agentFlow.flow) return renderFlow();
   flowKey = "";
   $("add-h").textContent = "Add an agent";
   $("add-pick").hidden = false;
   $("add-flow").hidden = true;
-  const q = $("add-filter").value.trim().toLowerCase();
-  // Agents that can't be installed on this computer aren't worth listing.
-  const list = state.agents.list
-    .filter((a) => !a.unavailable && (!q || a.name.toLowerCase().includes(q)))
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
-  const html =
-    list
-      .map((a) =>
-        a.installedVersion
-          ? `<button type="button" class="option" role="listitem" disabled>${tile(a)}<span class="main"><span class="name">${esc(a.name)}</span></span><span class="installed">${icon("check", { size: 14 })}Installed</span></button>`
-          : `<div class="option" role="listitem">${tile(a)}<span class="main"><span class="name">${esc(a.name)}</span></span><button type="button" class="btn primary" data-add="${esc(a.id)}" aria-label="Install ${esc(a.name)}">Install</button></div>`,
-      )
-      .join("") || `<p class="muted" style="padding: 8px 14px">No agents match.</p>`;
+  const html = agentChoices(state, $("add-filter").value.trim().toLowerCase()).map(agentOption).join("") || `<p class="muted" style="padding: 8px 14px">No agents match.</p>`;
   if ($("add-list").dataset.html !== html) $("add-list").innerHTML = $("add-list").dataset.html = html;
 }
 $("add-list").addEventListener("click", (e) => {
   const id = e.target.closest("[data-add]")?.dataset.add;
   if (!id) return;
-  flow = { screen: "install", id };
-  // A failed attempt's error goes once the new one starts; don't show it meanwhile.
-  if (state.agents.installError?.id === id) state.agents.installError = null;
-  post({ type: "agent_install", id });
+  agentFlow.install(id);
   renderAddDialog();
 });
 
-/** The Install or Authenticate screen: { title, body, actions, back }, or null to close the dialog. */
-function flowScreen() {
-  const a = state.agents.list.find((x) => x.id === flow.id) ?? installedAgents(state).find((x) => x.id === flow.id);
-  if (!a) return null;
-  const auth = state.auths[a.id];
-  const ins = state.agents.installing;
-
-  if (flow.screen === "install") {
-    const title = `Installing ${esc(a.name)}`;
-    const failed = state.agents.installError?.id === a.id ? state.agents.installError : null;
-    if (!a.installedVersion && !failed) {
-      // Until Agent Bridge reports the install, it's starting.
-      const { what, bar } = installProgress(ins?.id === a.id && !ins.update ? ins : { name: a.name, phase: "starting" });
-      return { title, body: `<div class="install-progress"><span class="muted">${what}</span>${bar}</div>` };
-    }
-    if (failed) {
-      return {
-        title,
-        body: `<span class="error-text">Couldn’t install: ${esc(failed.message)}</span>`,
-        actions: `<button type="button" class="btn primary" data-flow="install">Try again</button>`,
-      };
-    }
-    // Installed: authenticate next, if it needs it.
-    flow = { screen: "auth", id: a.id, started: false, since: Date.now() };
-    setTimeout(rerender, CHECK_TIMEOUT);
-    return flowScreen();
-  }
-
-  const title = `Authenticate ${esc(a.name)}`;
-  if (auth?.signIn || auth?.restartPending) flow.seen = true;
-  const done = !auth?.signIn && !auth?.error && !auth?.restartPending && !auth?.checking;
-  // Just installed: wait for the agent to say whether it's authenticated.
-  if (flow.since && !flow.started) {
-    const unknown = !auth || auth.state === "unknown";
-    if (unknown && Date.now() - flow.since < CHECK_TIMEOUT) return { title: `Installing ${esc(a.name)}`, body: spinner("Checking authentication…") };
-    if (auth?.state !== "unauthenticated" || !auth.methods.length) return null;
-  }
-  if (!auth) return null;
-  if (flow.seen && done && auth.state !== "unauthenticated" && auth.state !== "unknown") {
-    // Reauthenticating finished at once: the agent just accepted the credentials
-    // it already had. Say so, rather than flash the dialog and close it.
-    if (flow.wasAuthenticated && Date.now() - flow.startedAt < 3000) flow.already = true;
-    if (!flow.already) return null;
-    const account = accountLine(auth);
-    return {
-      title,
-      body: `<p>${esc(a.name)} is already authenticated${account ? ` as ${esc(account)}` : ""}.</p>`,
-      actions: `<button type="button" class="btn primary" data-flow="close">Done</button>`,
-    };
-  }
-  if (auth.signIn) {
-    const back = auth.methods.length > 1;
-    // Terminal methods run the agent's login command, which opens the browser
-    // too; its output stays hidden, but a code it asks for can be pasted.
-    const terminal = auth.methods.find((m) => m.id === auth.signIn.methodId)?.kind === "terminal";
-    return {
-      title,
-      back: auth.methods.length > 1,
-      body:
-        `<div class="browser">${icon("square-arrow-out-up-right", { size: 15 })}<span>Finish authenticating in your browser</span></div>` +
-        (terminal && asksForCode(auth.signIn.output)
-          ? `<form class="code-form"><input class="field" name="text" autocomplete="off" placeholder="Paste the code" aria-label="Paste the code" />` +
-            `<button type="submit" class="send" aria-label="Submit code">${icon("arrow-up", { stroke: 2.25 })}</button></form>`
-          : ""),
-    };
-  }
-  if (auth.restartPending) return { title, body: spinner("Restarting after the current reply…") };
-  if (flow.seen && (auth.checking || auth.state === "unknown")) return { title, body: spinner("Checking authentication…") };
-  // An error from before this dialog opened is on the row; starting again clears it.
-  if (auth.error && flow.started) {
-    return {
-      title,
-      body: `<span class="error-text">Authentication failed: ${esc(auth.error)}</span>`,
-      actions: `<button type="button" class="btn primary" data-flow="retry">Try again</button>`,
-    };
-  }
-  // Only one way to authenticate: start it.
-  if (auth.methods.length === 1 && !flow.started) startMethod(a.id, auth.methods[0].id);
-  if (flow.started) return { title, body: spinner("Starting…") };
-  return {
-    title,
-    list: true,
-    body: auth.methods
-      .map(
-        (m) =>
-          `<button type="button" class="option" data-method="${esc(m.id)}"><span class="main"><span class="name">${esc(m.name)}</span>${m.description ? `<span class="sub">${esc(m.description)}</span>` : ""}</span>${icon("chevron-right", { size: 15 })}</button>`,
-      )
-      .join(""),
-  };
-}
-
 function renderFlow() {
-  const screen = flowScreen();
+  const screen = agentFlow.screen();
   if (!screen) return $("add-dialog").close();
-  const a = state.agents.list.find((x) => x.id === flow.id) ?? installedAgents(state).find((x) => x.id === flow.id);
   $("add-pick").hidden = true;
   $("add-flow").hidden = false;
-  const actions = (screen.back ? `<button type="button" class="btn quiet" data-flow="back">Back</button>` : "") + (screen.actions ?? "");
-  const html = (screen.body ? `<div class="flow-body${screen.list ? " list" : ""}">${screen.body}</div>` : "") + (actions ? `<div class="flow-actions">${actions}</div>` : "");
+  const html = AgentFlow.html(screen);
   const key = screen.title + html;
   if (flowKey !== key) {
     flowKey = key;
@@ -627,36 +363,10 @@ function renderFlow() {
 }
 
 $("add-flow").addEventListener("click", (e) => {
-  const method = e.target.closest("[data-method]")?.dataset.method;
-  if (method) startMethod(flow.id, method);
-  const what = e.target.closest("[data-flow]")?.dataset.flow;
-  if (what === "install") {
-    state.agents.installError = null;
-    post({ type: "agent_install", id: flow.id });
-  }
-  if (what === "close") return $("add-dialog").close();
-  if (what === "back") {
-    if (flow.screen === "auth" && state.auths[flow.id]?.signIn) {
-      // Back from a method to the list of methods.
-      post({ type: "auth_cancel", agentId: flow.id });
-      flow.started = flow.seen = false;
-    } else flow = null;
-  }
-  if (what === "retry") {
-    const methods = state.auths[flow.id].methods;
-    if (methods.length === 1) startMethod(flow.id, methods[0].id);
-    else flow.started = flow.seen = false;
-  }
+  if (agentFlow.click(e) === "close") return $("add-dialog").close();
   rerender();
 });
-$("add-flow").addEventListener("submit", (e) => {
-  if (!e.target.matches(".code-form")) return;
-  e.preventDefault();
-  const input = e.target.elements.text;
-  if (!input.value.trim()) return;
-  post({ type: "auth_input", agentId: flow.id, text: input.value.trim() });
-  input.value = "";
-});
+$("add-flow").addEventListener("submit", (e) => agentFlow.submit(e));
 
 // ---------- mods ----------
 
@@ -971,7 +681,7 @@ async function offerInstall(url) {
     const what = e.target.closest("[data-do]")?.dataset.do;
     if (what === "cancel") $("install-dialog").close();
     if (what !== "install") return;
-    if (!state?.connected) return show("Agent Bridge isn’t running.");
+    if (!state?.connected) return show("Eyepatch Agent Bridge isn’t running.");
     e.target.disabled = true;
     importMod(fileName, text, (r) => {
       if (r.error) return show(r.error);
