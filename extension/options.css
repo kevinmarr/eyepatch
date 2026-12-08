@@ -4,20 +4,9 @@
 .title-block { display: flex; flex-direction: column; gap: 20px; }
 .setup-done { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: var(--fs-ui); color: var(--text-muted); }
 .setup-done li { display: flex; align-items: center; gap: 8px; }
-.section-head { display: flex; align-items: baseline; gap: 12px; }
-.section-head h2 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600; letter-spacing: -0.015em; }
+.title-block .alerts { padding: 0; }
+.alert .command { align-self: stretch; }
 
-/* Setup steps */
-.steps { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 18px; }
-.steps li { display: flex; align-items: flex-start; gap: 12px; }
-.steps li > :first-child { margin-top: 2px; } /* centre the 18 px marker on the first line */
-.steps .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-.steps .name { font-size: 15px; font-weight: 500; line-height: 1.5; }
-.steps li.done .name { color: var(--text-muted); }
-.steps .optional { color: var(--text-faint); font-weight: 400; }
-.pin-how { font-size: var(--fs-ui); color: var(--text-muted); }
-.pin-how .icon { display: inline-block; vertical-align: -3px; margin: 0 1px; color: var(--text); }
-.step-done { flex: none; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; color: var(--text-muted); }
 .command { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: var(--r-lg); background: var(--code); font-family: var(--mono); font-size: 13px; }
 .command code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
 .working { display: flex; align-items: center; gap: 8px; font-size: var(--fs-ui); color: var(--text-muted); }
@@ -47,21 +36,17 @@
 .mod-group { display: flex; flex-direction: column; gap: 4px; }
 .row .sub.danger { white-space: normal; }
 .row .main .sub { overflow: hidden; text-overflow: ellipsis; }
-/* An icon with a tip on hover or focus: where a mod in "Other mods" runs, or why a setup step is needed. */
-.sites-icon, .info-icon { position: relative; display: inline-flex; vertical-align: -2px; margin-left: 6px; color: var(--text-faint); cursor: default; border-radius: var(--r-xs); }
-.sites-icon:hover, .sites-icon:focus-visible, .info-icon:hover, .info-icon:focus-visible { color: var(--text); }
-.sites-icon .tip, .info-icon .tip {
+/* An icon with a tip on hover or focus: where a mod in "Other mods" runs. */
+.sites-icon { position: relative; display: inline-flex; vertical-align: -2px; margin-left: 6px; color: var(--text-faint); cursor: default; border-radius: var(--r-xs); }
+.sites-icon:hover, .sites-icon:focus-visible { color: var(--text); }
+.sites-icon .tip {
   display: none; position: absolute; z-index: 10; top: calc(100% + 6px); left: -10px;
   flex-direction: column; gap: 2px; padding: 8px 12px; max-width: 320px;
   background: var(--popover); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-pop);
   font-size: var(--fs-meta); font-weight: 400; line-height: 1.45; color: var(--text); white-space: nowrap;
 }
-/* A step's tip hangs from the step's title, so it fits in a narrow window. */
-.steps .name { position: relative; }
-.steps .info-icon { position: static; }
-.info-icon .tip { left: 0; width: max-content; max-width: min(300px, calc(100vw - 96px)); white-space: normal; }
 .sites-icon .tip-label { color: var(--text-muted); }
-.sites-icon:hover .tip, .sites-icon:focus-visible .tip, .info-icon:hover .tip, .info-icon:focus-visible .tip { display: flex; }
+.sites-icon:hover .tip, .sites-icon:focus-visible .tip { display: flex; }
 .confirm .actions { display: flex; gap: 8px; flex: none; }
 /* No mods yet: a dashed panel where the mods will go, unlike a row of content. */
 .mods-empty { margin-top: 6px; padding: 32px 24px 28px; border: 1px dashed var(--line); border-radius: var(--r-xl); display: flex; flex-direction: column; align-items: center; text-align: center; }
