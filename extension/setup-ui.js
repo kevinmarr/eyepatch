@@ -26,15 +26,13 @@ export const tile = (a, cls = "tile") => `<span class="${cls}">${a.icon ? `<img 
 // Linux and Windows: install.sh / install.ps1 download a release and register
 // it. Either way it's the exact version this extension talks to; after that,
 // Eyepatch updates Agent Bridge itself.
-const PLATFORM_INFO = DEMO
-  ? { os: new URLSearchParams(location.search).get("os") ?? "mac", arch: "arm64" }
-  : await chrome.runtime.getPlatformInfo();
-const PLATFORM = PLATFORM_INFO.os;
+const PLATFORM = DEMO
+  ? (new URLSearchParams(location.search).get("os") ?? "mac")
+  : (await chrome.runtime.getPlatformInfo()).os;
 const SCRIPTS = "https://raw.githubusercontent.com/kevinmarr/eyepatch/main";
 const RELEASES = "https://github.com/kevinmarr/eyepatch/releases/download";
-// x64 Chrome on Apple silicon gets the x64 build, which runs under Rosetta.
-const installerUrl = (v) =>
-  PLATFORM === "mac" ? `${RELEASES}/v${v}/eyepatch-agent-bridge-darwin-${PLATFORM_INFO.arch === "x86-64" ? "x64" : "arm64"}.pkg` : null;
+// One universal package for every Mac.
+const installerUrl = (v) => (PLATFORM === "mac" ? `${RELEASES}/v${v}/eyepatch-agent-bridge-darwin.pkg` : null);
 const installCommand = (v) =>
   ({
     linux: `curl -fsSL ${SCRIPTS}/install.sh | EYEPATCH_VERSION=${v} sh`,
