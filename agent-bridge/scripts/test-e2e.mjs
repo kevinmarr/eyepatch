@@ -112,6 +112,9 @@ await page0.waitForTimeout(500);
 const worker = () => ctx.serviceWorkers().find((w) => w.url().includes(id));
 const userScripts = await worker().evaluate(() => { try { chrome.userScripts.getScripts(); return true; } catch { return false; } });
 check("user scripts allowed", userScripts);
+// Settings shows Agent Bridge's state as alerts once onboarding is done
+// (before, it only links to the welcome page's setup).
+await worker().evaluate(() => chrome.storage.local.set({ onboarded: true }));
 // Chrome has no event for the toggle; Settings (where users turn it on) notices it.
 const settings = await ctx.newPage();
 await settings.goto(`chrome-extension://${id}/options.html`);
@@ -126,10 +129,13 @@ const registered = async (n) => {
   return [];
 };
 const ids = await registered(10);
-// Agent Bridge reports its version, and it's new enough.
-const bridgeStep = settings.locator("#steps li.done, #setup-done li").filter({ hasText: "Agent Bridge running" });
-await bridgeStep.first().waitFor({ timeout: 5000 }).catch(() => {});
-check("Settings sees a current Agent Bridge", (await bridgeStep.count()) > 0, await settings.locator("#setup").innerText().catch(() => ""));
+// Agent Bridge reports its version, and it's new enough: Settings connects
+// (Agents shows only then) and has no alert about it.
+await settings.locator("#agents-section").waitFor({ timeout: 5000 }).catch(() => {});
+// What Settings says about setup: the alerts, or the link back to it.
+const setupShown = await settings.evaluate(() => ["alerts", "setup"].map((x) => document.getElementById(x)).filter((e) => !e.hidden).map((e) => e.innerText).join("\n"));
+// (Alerts about Agent Bridge all name Eyepatch.)
+check("Settings sees a current Agent Bridge", (await settings.locator("#agents-section").isVisible()) && !/Eyepatch/.test(setupShown), setupShown || "not connected");
 await settings.close();
 check("mods registered", ids.length === 10, JSON.stringify(ids));
 
