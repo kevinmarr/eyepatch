@@ -79,23 +79,14 @@ function render(s) {
 
 // ---------- setup ----------
 
-// Chrome can't pin an extension for you, but says when you do.
-let pinned = false;
 // Finished setup once (on the welcome page or here). Until then, Settings
 // sends you back to the welcome page; after, anything that breaks is an alert.
 // ?demo=…&first shows the page before onboarding.
 let onboarded = DEMO && !new URLSearchParams(location.search).has("first");
-async function readState() {
-  if (DEMO) return;
-  pinned = (await chrome.action.getUserSettings()).isOnToolbar;
+if (!DEMO) {
   ({ onboarded = false } = await chrome.storage.local.get("onboarded"));
-  if (state) rerender();
+  if (state) rerender(); // the port may have answered first
 }
-readState();
-if (!DEMO) chrome.action.onUserSettingsChanged?.addListener((s) => {
-  pinned = s.isOnToolbar;
-  if (state) rerender();
-});
 
 const alertBox = (text, action = "") =>
   `<div class="alert" role="alert">${icon("circle-alert")}<div class="body"><span>${text}</span>${action}</div></div>`;
@@ -126,13 +117,7 @@ function setupAlerts(s) {
 
 function renderSetup(s) {
   const hasAgent = Boolean(s.agents?.custom || s.agents?.list.some((a) => a.installedVersion));
-  const checks = [
-    [s.connected, "Eyepatch Agent Bridge running"],
-    [s.userScripts, "User scripts allowed"],
-    [hasAgent, "Agent installed"],
-    [pinned, "Eyepatch pinned"],
-  ];
-  if (!onboarded && checks.slice(0, 3).every(([done]) => done) && !DEMO) {
+  if (!onboarded && s.connected && s.userScripts && hasAgent && !DEMO) {
     onboarded = true;
     chrome.storage.local.set({ onboarded: true });
   }
@@ -140,8 +125,6 @@ function renderSetup(s) {
   const alerts = onboarded ? setupAlerts(s) : [];
   $("alerts").hidden = !alerts.length;
   if ($("alerts").dataset.html !== alerts.join("")) $("alerts").innerHTML = $("alerts").dataset.html = alerts.join("");
-  $("setup-done").hidden = !onboarded || alerts.length > 0;
-  $("setup-done").innerHTML = checks.filter(([done]) => done).map(([, name]) => `<li>${icon("circle-check", { size: 16 })}<span>${name}</span></li>`).join("");
 }
 
 // ---------- first mod ----------

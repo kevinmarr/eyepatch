@@ -136,7 +136,7 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
   "Finish setting up Eyepatch" and a "Continue setup" button back to it.
   After that, anything that breaks (Eyepatch Agent Bridge missing, outdated
   or unreachable; user scripts off) is an `.alert` under the title with its
-  fix; when nothing is broken, one muted line of checks.
+  fix; when nothing is broken, nothing.
 - **Agents:** `.row.agent`: `.tile`, name, account line exactly as the agent
   reports it, and a ⋮ menu (`ellipsis-vertical`) with "Reauthenticate" and
   "Uninstall" (red). Never a trash icon for agents. Not authenticated: a red
