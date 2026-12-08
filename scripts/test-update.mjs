@@ -14,11 +14,11 @@ import http from "node:http";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { BRIDGE_DIR, buildBridge } from "./bridge.mjs";
+import { BRIDGE_DIR, ROOT, buildBridge } from "./bridge.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 
-const EXT = path.resolve(BRIDGE_DIR, "../extension");
+const EXT = path.join(ROOT, "extension");
 const WANTED = /const BRIDGE_VERSION = "([^"]+)"/.exec(fs.readFileSync(path.join(EXT, "background.js"), "utf8"))[1];
 const HERE = fs.mkdtempSync(path.join(os.tmpdir(), "eyepatch-update-"));
 const HOME = path.join(HERE, "home");
