@@ -167,7 +167,7 @@ svg.icon { flex: none; display: block; }
 }
 .pill > span { overflow: hidden; text-overflow: ellipsis; }
 
-/* Idea chips above the message box (empty chat). */
+/* Example chips (welcome page, empty Mods). */
 .chip {
   display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px 0 11px;
   border: 1px solid var(--line); border-radius: 17px; background: transparent; color: var(--text);

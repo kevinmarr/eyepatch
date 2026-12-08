@@ -152,12 +152,12 @@ function renderAlerts() {
     `<div class="alert" role="alert">${icon("circle-alert")}<div class="body"><span>${text}</span>${action}</div></div>`;
   if (!c.connected) {
     const help = (label) => `<button type="button" class="btn outline" data-action="bridge-help">${label} ${icon("square-arrow-out-up-right", { size: 15 })}</button>`;
-    if (c.problem === "updating") alerts.push(alert(`Updating Agent Bridge…`));
+    if (c.problem === "updating") alerts.push(alert(`Updating Eyepatch Agent Bridge…`));
     else if (c.problem === "updating_extension") alerts.push(alert(`Updating Eyepatch…`));
-    else if (c.problem === "extension_outdated") alerts.push(alert(`Agent Bridge ${esc(c.version)} needs a newer Eyepatch, and no update is available yet. Mods keep running.`));
-    else if (c.problem === "too_old" || c.problem === "update_failed") alerts.push(alert(`Agent Bridge needs updating.`, help("How to update it")));
-    else if (c.problem === "missing") alerts.push(alert(`Agent Bridge isn’t installed.`, help("How to install it")));
-    else alerts.push(alert(`Can’t reach Agent Bridge.`, help("How to start it")));
+    else if (c.problem === "extension_outdated") alerts.push(alert(`Eyepatch Agent Bridge ${esc(c.version)} needs a newer Eyepatch, and no update is available yet. Mods keep running.`));
+    else if (c.problem === "too_old" || c.problem === "update_failed") alerts.push(alert(`Eyepatch Agent Bridge needs updating.`, help("How to update it")));
+    else if (c.problem === "missing") alerts.push(alert(`Eyepatch Agent Bridge isn’t installed.`, help("How to install it")));
+    else alerts.push(alert(`Can’t reach Eyepatch Agent Bridge.`, help("How to start it")));
   }
   if (c.connected && !c.needsAgent && needsAuth(s)) {
     alerts.push(alert(`${esc(s.auth.agent)} needs to authenticate.`, `<button type="button" class="btn primary" data-action="authenticate">Authenticate</button>`));
@@ -727,22 +727,10 @@ $("mode-menu").addEventListener("click", (e) => {
 
 // ---------- empty chat ----------
 
-const IDEAS = [
-  ["eye-off", "Hide distractions on this page"],
-  ["file-text", "Make the text easier to read"],
-  ["moon", "Add a dark mode"],
-];
-$("chips").innerHTML = IDEAS.map(([i, text]) => `<button type="button" class="chip" role="listitem">${icon(i, { size: 15 })}<span>${esc(text)}</span></button>`).join("");
-$("chips").addEventListener("click", (e) => {
-  const t = e.target.closest(".chip");
-  if (t) submit(t.textContent.trim());
-});
-
 function renderEmpty() {
   const noAgent = state?.bridge.connected && state.bridge.needsAgent;
   const empty = !hasMessages;
   let el = thread.querySelector(".empty");
-  $("chips").hidden = !empty || noAgent || !state?.bridge.ready;
   if (!empty) return el?.remove();
   const html = noAgent
     ? `${mark({ size: 48 })}<h1>Install an agent to start</h1><button type="button" class="btn primary" data-action="settings">Open Settings</button>`
