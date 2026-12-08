@@ -83,9 +83,15 @@ function render(s) {
 // sends you back to the welcome page; after, anything that breaks is an alert.
 // ?demo=…&first shows the page before onboarding.
 let onboarded = DEMO && !new URLSearchParams(location.search).has("first");
+// Not awaited at the top level: the port's first state could then arrive
+// mid-module and render before the rest of this file's variables exist.
+let onboardedKnown = DEMO;
 if (!DEMO) {
-  ({ onboarded = false } = await chrome.storage.local.get("onboarded"));
-  if (state) rerender(); // the port may have answered first
+  chrome.storage.local.get("onboarded").then(({ onboarded: stored = false }) => {
+    onboarded ||= stored;
+    onboardedKnown = true;
+    if (state) rerender(); // the port may have answered first
+  });
 }
 
 const alertBox = (text, action = "") =>
@@ -116,6 +122,7 @@ function setupAlerts(s) {
 }
 
 function renderSetup(s) {
+  if (!onboardedKnown) return; // #setup and #alerts start hidden
   const hasAgent = Boolean(s.agents?.custom || s.agents?.list.some((a) => a.installedVersion));
   if (!onboarded && s.connected && s.userScripts && hasAgent && !DEMO) {
     onboarded = true;

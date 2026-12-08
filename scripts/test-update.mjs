@@ -78,8 +78,12 @@ function install(exe) {
   sh(EXE, ["install", "--dir", HOSTS], { env });
 }
 
-/** Open Settings in a fresh browser and wait until its first setup step says `text`. */
-async function settingsShows(text) {
+/**
+ * Open Settings in a fresh browser (on a profile done with onboarding, so
+ * Settings reports Agent Bridge as alerts) and wait until `done(page)`.
+ * Returns whether it got there, and what Settings says about setup.
+ */
+async function settingsShows(done) {
   const ctx = await chromium.launchPersistentContext(path.join(HERE, "profile"), {
     channel: "chromium",
     headless: true,
@@ -89,24 +93,32 @@ async function settingsShows(text) {
   try {
     let [sw] = ctx.serviceWorkers();
     if (!sw) sw = await ctx.waitForEvent("serviceworker");
+    await sw.evaluate(() => chrome.storage.local.set({ onboarded: true }));
     const page = await ctx.newPage();
     await page.goto(`chrome-extension://${sw.url().split("/")[2]}/options.html`);
-    const step = page.locator("#steps li:first-child, #setup-done li:first-child").filter({ hasText: text });
-    await step.first().waitFor({ timeout: 60_000 }).catch(() => {});
-    return { found: (await step.count()) > 0, shown: await page.locator("#setup, #setup-done").first().innerText().catch(() => "") };
+    const shown = () => page.evaluate(() => ["alerts", "setup"].map((x) => document.getElementById(x)).filter((e) => !e.hidden).map((e) => e.innerText).join("\n"));
+    let found = false;
+    for (const end = Date.now() + 60_000; !found && Date.now() < end; await page.waitForTimeout(250)) found = await done(page, await shown());
+    return { found, shown: (await shown()) || "no alert" };
   } finally {
     await ctx.close();
   }
 }
 
+// Connected: Agents shows only once Agent Bridge is accepted, and no alert is
+// about it (they all name Eyepatch; user scripts being off is another matter).
+const connected = async (page, shown) => !/Eyepatch/.test(shown) && (await page.locator("#agents-section").isVisible());
+// Refused: the alert says so, and Settings never connects.
+const refused = async (page, shown) => /needs a newer Eyepatch/.test(shown) && !(await page.locator("#agents-section").isVisible());
+
 try {
   install(older);
-  let r = await settingsShows("Agent Bridge running");
+  let r = await settingsShows(connected);
   check(`an older Agent Bridge updates itself to ${WANTED} and connects`, r.found, r.shown);
   check("the installed executable is the new version", version() === WANTED, version());
 
   install(newer);
-  r = await settingsShows("needs a newer Eyepatch");
+  r = await settingsShows(refused);
   check("a newer Agent Bridge is refused", r.found, r.shown);
   check("…and left alone", version() === "99.0.0", version());
 
