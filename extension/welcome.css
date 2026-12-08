@@ -20,6 +20,33 @@
 .hero p { margin: 0; font-size: 16px; color: var(--text-muted); }
 .go { height: 42px; padding: 0 22px; font-size: 15px; }
 
+/* ---------- Setup: one step at a time ---------- */
+
+.setup { justify-content: flex-start; padding-top: 14vh; gap: 28px; }
+.setup > * { width: min(480px, 100%); }
+.progress-steps { margin: 0 0 12px; padding: 0; list-style: none; display: flex; gap: 6px; }
+.progress-steps li { flex: 1; height: 4px; border-radius: 2px; background: var(--surface); transition: background-color .3s ease; }
+.progress-steps li:is(.done, .now) { background: var(--inverse); }
+.setup-head { display: flex; flex-direction: column; gap: 10px; }
+.setup-head h1 { margin: 0; font-size: 28px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; }
+.setup-head p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text-muted); }
+.setup-head b { font-weight: 500; color: var(--text); }
+.step-body { display: flex; flex-direction: column; gap: 16px; text-align: left; }
+.step-body .center { display: flex; justify-content: center; }
+.step-body .center > div { display: flex; justify-content: center; }
+.step-body .command { width: 100%; }
+.step-body .hint { margin: 0; text-align: center; font-size: var(--fs-ui); color: var(--text-muted); }
+.step-body .hint .icon, .step-body .hint .mark { display: inline-block; vertical-align: -3px; margin: 0 1px; color: var(--text); }
+.step-body .error-text { margin: 0; text-align: center; }
+.step-body .add-list { max-height: 360px; padding: 0; margin: 0 -14px; }
+.step-body .none { padding: 8px 14px; margin: 0; }
+.step-body .agent-flow { padding: 0; }
+.step-body .agent-flow .flow-actions { justify-content: center; }
+.site-form { display: flex; gap: 8px; align-items: center; }
+.site-form .field { flex: 1; min-width: 0; height: 44px; font-size: 15px; }
+.site-form .send { width: 40px; height: 40px; border-radius: 20px; }
+.step-body .chips { justify-content: center; }
+
 /* ---------- The demo: a browser window, page on the left, Eyepatch on the right ---------- */
 
 /* Always light, whatever the theme around it. */

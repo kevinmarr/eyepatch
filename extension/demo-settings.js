@@ -1,7 +1,9 @@
 // Canned Settings states for checking the page without Chrome or Agent Bridge.
 // options.html?demo shows every agent state; ?demo=setup shows first run,
-// ?demo=partial a checklist with one step left; ?demo=updating, update_failed,
+// ?demo=partial a checklist with one step left, ?demo=scripts with user
+// scripts off; ?demo=updating, update_failed,
 // too_old or extension_outdated for Agent Bridge versions that don't match.
+// ?demo=walk plays out first run on the welcome page, step by step.
 // Add &os=win (or linux, cros) for other install commands.
 // ?demo=dialog&screen=<name> opens the Add an agent dialog at one of its
 // screens (see SCREENS below); ?demo=dialog lists them.
@@ -76,6 +78,7 @@ fresh.agents.installing = fresh.agents.installError = null;
 fresh.agents.list = list.map((a) => ({ ...a, installedVersion: a.id === "claude-acp" ? a.installedVersion : null }));
 fresh.auths = { "claude-acp": full.auths["claude-acp"] };
 const partial = { connected: true, userScripts: true, agents: { list: list.map((a) => ({ ...a, installedVersion: null })) }, auths: {}, mods: [] };
+const scripts = { ...partial, userScripts: false };
 
 // The Add an agent dialog's screens: state changes, and where the dialog is.
 const more = {
@@ -127,9 +130,41 @@ function dialogState() {
   return s;
 }
 
+// ?demo=walk: first run, where each step finishes a moment after you act on it.
+const walk = { ...setup };
+
+/** Plays out what Agent Bridge and Chrome would do, for ?demo=walk. */
+function simulate(state, msg, emit) {
+  const later = (ms, fn) => setTimeout(() => (fn(), emit()), ms);
+  if (msg.type === "demo_bridge") {
+    later(2000, () => Object.assign(state, { connected: true, agents: { list: list.map((a) => ({ ...a, installedVersion: null })) } }));
+  }
+  if (msg.type === "demo_scripts") later(1500, () => (state.userScripts = true));
+  if (msg.type === "agent_install") {
+    const a = state.agents.list.find((x) => x.id === msg.id);
+    const total = 120e6;
+    for (let i = 0; i <= 10; i++) later(300 + i * 250, () => (state.agents.installing = { id: a.id, name: a.name, phase: "downloading", received: (total * i) / 10, total }));
+    later(3200, () => (state.agents.installing = { id: a.id, name: a.name, phase: "extracting" }));
+    later(4000, () => {
+      state.agents.installing = null;
+      a.installedVersion = "1.0.0";
+      state.auths[a.id] = { agent: a.name, state: "unknown", accounts: [], methods };
+    });
+    later(5000, () => (state.auths[a.id].state = "unauthenticated"));
+  }
+  if (msg.type === "auth_start") {
+    const auth = state.auths[msg.agentId];
+    later(400, () => (auth.signIn = { methodId: msg.methodId, name: msg.methodId, output: "" }));
+    later(3500, () => {
+      delete auth.signIn;
+      Object.assign(auth, { state: "authenticated", accounts: [{ label: "Claude Max", email: "person@example.com" }] });
+    });
+  }
+}
+
 export function connect() {
   const listeners = [];
-  const state = structuredClone(screen ? dialogState() : ({ setup, partial, fresh, updating, update_failed, too_old, extension_outdated }[variant] ?? full));
+  const state = structuredClone(screen ? dialogState() : ({ setup, walk, partial, scripts, fresh, updating, update_failed, too_old, extension_outdated }[variant] ?? full));
   const emit = () => setTimeout(() => listeners.forEach((l) => l({ type: "state", state: structuredClone(state) })), 0);
   return {
     onMessage: {
@@ -144,6 +179,7 @@ export function connect() {
       if (msg.type === "mod_delete") state.mods = state.mods.filter((m) => m.id !== msg.id);
       if (msg.type === "auth_cancel") delete state.auths[msg.agentId].signIn;
       if (screen) return; // the dialog's screens stay put
+      if (variant === "walk") return simulate(state, msg, emit);
       if (msg.type === "agent_remove") state.agents.list.find((a) => a.id === msg.id).installedVersion = null;
       emit();
     },

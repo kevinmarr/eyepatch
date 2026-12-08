@@ -4,6 +4,10 @@ fillIcons();
 document.getElementById("mark").outerHTML = mark({ size: 40 });
 document.getElementById("panel-mark").outerHTML = mark({ size: 18 });
 
+// Setup loads on its own, so the demo plays even if setup can't (outside Chrome, say).
+const setup = import("./welcome-setup.js");
+document.getElementById("start").addEventListener("click", async () => (await setup).start());
+
 const demo = document.getElementById("demo");
 const thread = demo.querySelector(".d-thread");
 const typed = demo.querySelector(".d-typed");
@@ -28,7 +32,7 @@ function reset() {
 
 async function request(text, n) {
   demo.classList.add("typing");
-  await sleep(500);
+  await sleep(300);
   demo.classList.add("has-text");
   for (const ch of text) {
     typed.textContent += ch;
@@ -47,7 +51,7 @@ async function request(text, n) {
   demo.classList.remove("target-1");
   demo.classList.add(`mod-${n}`);
   reply();
-  await sleep(2600);
+  await sleep(1300);
 }
 
 // ?step=2 holds the page as two requests leave it (for checking a step).
@@ -61,12 +65,13 @@ if (held || matchMedia("(prefers-reduced-motion: reduce)").matches) {
   });
 } else {
   (async () => {
-    for (;;) {
+    // The demo stops once setup starts.
+    while (!document.getElementById("intro").hidden) {
       reset();
       demo.classList.remove("fading");
       await sleep(900);
       for (const [i, text] of REQUESTS.entries()) await request(text, i + 1);
-      await sleep(1200);
+      await sleep(2000); // the finished page holds a little longer
       demo.classList.add("fading");
       await sleep(500);
     }

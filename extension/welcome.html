@@ -5,10 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Welcome to Eyepatch</title>
     <link rel="stylesheet" href="ui/eyepatch.css" />
+    <link rel="stylesheet" href="options.css" />
     <link rel="stylesheet" href="welcome.css" />
   </head>
   <body>
-    <main class="welcome">
+    <main id="intro" class="welcome">
       <div class="hero">
         <span id="mark"></span>
         <h1>Modify any website using AI</h1>
@@ -72,7 +73,16 @@
         </div>
       </div>
 
-      <a class="btn primary go" href="options.html">Get started</a>
+      <button id="start" type="button" class="btn primary go">Get started</button>
+    </main>
+
+    <main id="setup" class="welcome setup" hidden>
+      <ol id="progress" class="progress-steps" aria-label="Setup"></ol>
+      <div class="setup-head">
+        <h1 id="step-title"></h1>
+        <p id="step-sub"></p>
+      </div>
+      <div id="step-body" class="step-body"></div>
     </main>
     <script src="welcome.js" type="module"></script>
   </body>

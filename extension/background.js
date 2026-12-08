@@ -277,8 +277,8 @@ chrome.alarms.onAlarm.addListener((a) => a.name === "reconnect" && connect());
 chrome.runtime.onStartup.addListener(connect);
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   connect();
-  // The Options page doubles as setup.
-  if (reason === "install") chrome.runtime.openOptionsPage();
+  // First run: the welcome page shows what Eyepatch does, then walks through setup.
+  if (reason === "install") chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") });
 });
 connect();
 
