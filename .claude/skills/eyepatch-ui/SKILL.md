@@ -102,8 +102,7 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
   with a quiet "Send now" (`.send-now`) that interrupts the agent. They go
   one per turn; Stop puts them back in the box.
 - **Empty chat** (`.empty`): the mark (48 px) and "What do you want to
-  modify?" centered above the message box; idea `.chip`s (with icons) sit just
-  above the box.
+  modify?" centered above the message box. No idea chips: they distract.
 - **More menu** (`.menu`): Settings first, then "Mods on this page" (with
   `.switch`es, an off mod greyed, and each mod's own menu commands as indented
   muted `.menu-item.command` rows under it) and "Recent chats" (title and time), ending
