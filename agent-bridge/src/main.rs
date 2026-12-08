@@ -130,6 +130,8 @@ fn main() {
             register::uninstall();
             0
         }
+        // Double-clicked on Windows (browsers always pass the extension's origin).
+        "" if cfg!(windows) => register::setup(),
         "version" | "--version" => {
             println!("{VERSION}");
             0

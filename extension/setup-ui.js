@@ -23,16 +23,28 @@ export const tile = (a, cls = "tile") => `<span class="${cls}">${a.icon ? `<img 
 // ---------- Agent Bridge ----------
 
 // macOS: a signed .pkg from the release, opened from Chrome's downloads.
-// Linux and Windows: install.sh / install.ps1 download a release and register
-// it. Either way it's the exact version this extension talks to; after that,
+// Windows: the signed executable itself, which installs itself when opened
+// (releases before 0.2.1 don't have it, so those get install.ps1).
+// Linux: install.sh downloads a release and registers it.
+// Either way it's the exact version this extension talks to; after that,
 // Eyepatch updates Agent Bridge itself.
-const PLATFORM = DEMO
+export const PLATFORM = DEMO
   ? (new URLSearchParams(location.search).get("os") ?? "mac")
   : (await chrome.runtime.getPlatformInfo()).os;
 const SCRIPTS = "https://raw.githubusercontent.com/kevinmarr/eyepatch/main";
 const RELEASES = "https://github.com/kevinmarr/eyepatch/releases/download";
-// One universal package for every Mac.
-const installerUrl = (v) => (PLATFORM === "mac" ? `${RELEASES}/v${v}/eyepatch-agent-bridge-darwin.pkg` : null);
+/** Whether version `v` is `min` or later. */
+const atLeast = (v, min) => {
+  const [a, b] = [v, min].map((x) => x.split(".").map(Number));
+  const i = a.findIndex((n, j) => n !== b[j]);
+  return i < 0 || a[i] > b[i];
+};
+const installerUrl = (v) =>
+  PLATFORM === "mac"
+    ? `${RELEASES}/v${v}/eyepatch-agent-bridge-darwin.pkg` // one universal package for every Mac
+    : PLATFORM === "win" && atLeast(v, "0.2.1")
+      ? `${RELEASES}/v${v}/eyepatch-agent-bridge-windows-x64-setup.exe` // x64 runs on Windows on Arm too
+      : null;
 const installCommand = (v) =>
   ({
     linux: `curl -fsSL ${SCRIPTS}/install.sh | EYEPATCH_VERSION=${v} sh`,

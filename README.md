@@ -28,17 +28,18 @@ messaging), and stops it when Chrome quits. Nothing listens on a port.
    unpacked** and pick the `extension/` folder.
 2. Chrome opens Eyepatch's welcome page, which shows what Eyepatch does and
    then walks through setup. Its first step is installing Eyepatch Agent
-   Bridge. On macOS it's an **Install** button: it
-   downloads a signed, notarized installer package from the
-   [release](https://github.com/kevinmarr/eyepatch/releases); open it from
-   Chrome's downloads. It installs for you only (no password). On Linux it's a
+   Bridge. On macOS and Windows it's an **Install** button: it downloads a
+   signed installer from the
+   [release](https://github.com/kevinmarr/eyepatch/releases) (a notarized
+   package on macOS, a setup `.exe` on Windows); open it from Chrome's
+   downloads. It installs for you only (no password). On Linux it's a
    command:
 
    ```bash
    curl -fsSL https://raw.githubusercontent.com/kevinmarr/eyepatch/main/install.sh | sh
    ```
 
-   (which works on macOS too). On Windows, in PowerShell (not yet tested):
+   (which works on macOS too). On Windows, in PowerShell (not Command Prompt):
 
    ```powershell
    irm https://raw.githubusercontent.com/kevinmarr/eyepatch/main/install.ps1 | iex
