@@ -31,29 +31,18 @@ messaging), and stops it when Chrome quits. Nothing listens on a port.
    unpacked** and pick the `extension/` folder.
 2. Chrome opens Eyepatch's welcome page, which shows what Eyepatch does and
    then walks through setup. Its first step is installing Eyepatch Agent
-   Bridge. On macOS and Windows it's an **Install** button: it downloads a
-   signed installer from the
-   [release](https://github.com/kevinmarr/eyepatch/releases) (a notarized
-   package on macOS, a setup `.exe` on Windows); open it from Chrome's
-   downloads. It installs for you only (no password). On Linux it's a
-   command:
+   Bridge, and you don't need to download anything yourself. On macOS and
+   Windows it's an **Install** button: it downloads a signed installer from
+   the [release](https://github.com/kevinmarr/eyepatch/releases) (a
+   notarized package on macOS, a setup `.exe` on Windows); open it from
+   Chrome's downloads. It installs for you only (no password). On Linux the
+   page shows a command to copy into a terminal.
 
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/kevinmarr/eyepatch/main/install.sh | sh
-   ```
-
-   (which works on macOS too). On Windows, in PowerShell (not Command Prompt):
-
-   ```powershell
-   irm https://raw.githubusercontent.com/kevinmarr/eyepatch/main/install.ps1 | iex
-   ```
-
-   Either way, Eyepatch Agent Bridge goes in `~/Library/Application Support/Eyepatch`
-   (macOS), `~/.local/share/eyepatch` (Linux) or `%LOCALAPPDATA%\Eyepatch`
-   (Windows) and is registered with every Chromium-based browser. The
-   commands check the download against the release's checksums. Settings
-   installs the exact version that Eyepatch talks to (`EYEPATCH_VERSION=…`
-   in the commands); without it you get the latest. After that, Eyepatch
+   Either way, the page installs the exact version of Eyepatch Agent Bridge
+   that the extension talks to. It goes in
+   `~/Library/Application Support/Eyepatch` (macOS),
+   `~/.local/share/eyepatch` (Linux) or `%LOCALAPPDATA%\Eyepatch` (Windows)
+   and is registered with every Chromium-based browser. After that, Eyepatch
    updates Eyepatch Agent Bridge itself (see [Updates](#updates)).
 3. The welcome page then links to **Allow User Scripts** (mods need it) and
    installs a coding agent.
@@ -64,6 +53,26 @@ Eyepatch Agent Bridge shows up as `eyepatch-agent-bridge` in Activity Monitor or
 Manager while Chrome runs it. Each Chrome profile (or browser) with Eyepatch
 runs its own Eyepatch Agent Bridge; they share `~/.eyepatch` (mods, chats and installed
 agents).
+
+### Installing Eyepatch Agent Bridge by hand
+
+You normally don't need this: the welcome page and Settings install it for
+you. If you want to install or repair it from a terminal anyway, these
+scripts download a release, check it against the release's checksums and
+register it. On macOS or Linux:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kevinmarr/eyepatch/main/install.sh | sh
+```
+
+On Windows, in PowerShell (not Command Prompt):
+
+```powershell
+irm https://raw.githubusercontent.com/kevinmarr/eyepatch/main/install.ps1 | iex
+```
+
+They install the latest release; set `EYEPATCH_VERSION` (for example
+`EYEPATCH_VERSION=0.2.0`) to pick a version.
 
 ### Uninstall
 
