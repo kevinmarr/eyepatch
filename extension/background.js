@@ -1457,13 +1457,13 @@ async function afterTurn(tabId, stopReason) {
   const before = turnOutcomes.get(tabId) ?? [];
   turnOutcomes.set(tabId, [...before, outcome].slice(-3));
   if (outcome !== "good") return;
-  const now = Date.now();
-  let r = rating.countGoodMod(await rating.load(), now);
   // Not after a rough patch (a failed turn just before), or when queued messages keep the agent going.
-  const ask = rating.shouldAsk(r, now) && !before.slice(-2).includes("failed") && !queues.get(tabId)?.length && !chats.get(tabId)?.busy;
-  if (ask) r = rating.asked(r, now);
-  await rating.save(r);
-  if (ask) record(tabId, { type: "rate_prompt", id: crypto.randomUUID() });
+  if (before.slice(-2).includes("failed") || queues.get(tabId)?.length || chats.get(tabId)?.busy) return;
+  const now = Date.now();
+  const r = await rating.load();
+  if (!rating.shouldAsk(r, now, rating.workingMods(modList, modErrors))) return;
+  await rating.save(rating.asked(r, now));
+  record(tabId, { type: "rate_prompt", id: crypto.randomUUID() });
 }
 
 async function rateEyepatch(tabId) {

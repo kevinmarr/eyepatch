@@ -1,5 +1,5 @@
-// When to ask for a Chrome Web Store rating. After a few good mods on more
-// than one day, a card under a turn that went well asks once; "Not now" asks
+// When to ask for a Chrome Web Store rating. Once there are a few mods turned
+// on and working, a card under a turn that went well asks; "Not now" asks
 // again at a good turn 30+ days later, and that's the last time. Rating (from
 // the card or the toolbar button's menu) ends it.
 
@@ -7,31 +7,27 @@ export const RATE_URL = "https://chromewebstore.google.com/detail/eyepatch/ilbbp
 export const FEEDBACK_URL = "https://eyepatch.dev/feedback";
 
 const KEY = "rating";
-const FIRST_ASK_MODS = 3; // good mods before the first ask, besides the first (usually the welcome page's example)
+const MIN_MODS = 3; // turned on and working; more than the welcome page's example alone
 const SNOOZE_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_ASKS = 2;
 
-/** { mods, days: up to 2 distinct days with a good mod, asks, lastAskAt, done } */
-export const fresh = () => ({ mods: 0, days: [], asks: 0, lastAskAt: 0, done: false });
+/** { asks, lastAskAt, done } */
+export const fresh = () => ({ asks: 0, lastAskAt: 0, done: false });
 
 export async function load() {
   const { [KEY]: r } = await chrome.storage.sync.get(KEY).catch(() => ({}));
-  return { ...fresh(), ...r };
+  const { asks, lastAskAt, done } = { ...fresh(), ...r };
+  return { asks, lastAskAt, done };
 }
 export const save = (r) => chrome.storage.sync.set({ [KEY]: r }).catch(() => {});
 
-const dayOf = (now) => new Date(now).toDateString();
+/** Mods that are turned on and run without an error. */
+export const workingMods = (mods, modErrors) => mods.filter((m) => m.enabled && !m.error && !modErrors[m.id]).length;
 
-/** A turn ended with a mod the agent made or changed applying cleanly. */
-export function countGoodMod(r, now) {
-  const day = dayOf(now);
-  return { ...r, mods: r.mods + 1, days: r.days.includes(day) ? r.days : [...r.days, day].slice(-2) };
-}
-
-export function shouldAsk(r, now) {
-  if (r.done || r.asks >= MAX_ASKS) return false;
-  if (r.asks === 0) return r.mods > FIRST_ASK_MODS && r.days.length >= 2;
-  return now - r.lastAskAt >= SNOOZE_MS;
+/** Called after a good turn, with the number of working mods. */
+export function shouldAsk(r, now, working) {
+  if (r.done || r.asks >= MAX_ASKS || working < MIN_MODS) return false;
+  return r.asks === 0 || now - r.lastAskAt >= SNOOZE_MS;
 }
 
 export const asked = (r, now) => ({ ...r, asks: r.asks + 1, lastAskAt: now });
