@@ -14,6 +14,7 @@
     "test:e2e": "node scripts/test-e2e.mjs",
     "test:gm": "node scripts/gm/test-gm.mjs",
     "test:update": "node scripts/test-update.mjs",
+    "test:rating": "node scripts/test-rating.mjs",
     "package:extension": "node scripts/package-extension.mjs"
   },
   "devDependencies": {

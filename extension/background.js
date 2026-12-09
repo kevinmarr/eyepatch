@@ -1,5 +1,6 @@
 import { createGmHost } from "./gm.js";
 import { modApplies } from "./match.js";
+import * as rating from "./rating.js";
 import { toolTitle } from "./tool-names.js";
 import { cssCode, removeCssCode, reportCode, scriptsFor, usesStorage, worldIdOf } from "./userscripts.js";
 
@@ -40,6 +41,9 @@ let tabRequestSeq = 0;
 let modErrors = {}; // mod id -> registration error
 let lastMods = new Map(); // mod id -> mod, to tell CSS-only changes apart
 let modList = []; // every mod, without its code (for the side panel and Options page)
+let modsSynced = Promise.resolve(); // the latest apply_mods, done once its changes show in open tabs
+const turnMods = new Map(); // tab id -> ids of mods its agent changed in the current turn
+const turnOutcomes = new Map(); // tab id -> how its chat's last turns went, newest last ("good" | "failed")
 // The CSP of the worlds userscripts run in. Chrome's default (the extension's
 // own) blocks eval and new Function there, and inline <script> elements a
 // script adds to the page, which many userscripts rely on; it only governs
@@ -76,6 +80,8 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   chats.delete(tabId);
   queues.delete(tabId);
   sendingQueued.delete(tabId);
+  turnMods.delete(tabId);
+  turnOutcomes.delete(tabId);
   transcripts.delete(tabId);
   urlAtMessage.delete(tabId);
   attention.delete(tabId);
@@ -279,6 +285,15 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
   connect();
   // First run: the welcome page shows what Eyepatch does, then walks through setup.
   if (reason === "install") chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") });
+  // The toolbar button's right-click menu.
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({ id: "rate", title: "Rate Eyepatch", contexts: ["action"] });
+    chrome.contextMenus.create({ id: "feedback", title: "Send feedback", contexts: ["action"] });
+  });
+});
+chrome.contextMenus.onClicked.addListener(({ menuItemId }) => {
+  if (menuItemId === "rate") rateEyepatch();
+  else if (menuItemId === "feedback") chrome.tabs.create({ url: feedbackUrl() });
 });
 connect();
 
@@ -339,6 +354,8 @@ function record(tabId, event) {
   if (t.length > MAX_TRANSCRIPT) transcripts.set(tabId, t.slice(-MAX_TRANSCRIPT));
   for (const p of panels.get(tabId) ?? []) p.postMessage({ type: "event", event });
   attend(tabId, event).catch((e) => console.error("[eyepatch] attention:", e));
+  if (event.type === "user_message") turnMods.set(tabId, new Set());
+  if (event.type === "turn_end") afterTurn(tabId, event.stopReason).catch((e) => console.error("[eyepatch] rating:", e));
 }
 
 async function sendPrompt(tabId, { text, images, elements }) {
@@ -493,6 +510,7 @@ chrome.runtime.onConnect.addListener((port) => {
       }
       case "new_session":
         queues.delete(tabId);
+        turnOutcomes.delete(tabId);
         declineTabRequests("the user started a new chat", tabId);
         send({ type: "new_session", tabId });
         break;
@@ -531,6 +549,9 @@ chrome.runtime.onConnect.addListener((port) => {
         break;
       case "permission_response":
         send({ type: "permission_response", id: msg.id, optionId: msg.optionId });
+        break;
+      case "rate_response":
+        answerRatePrompt(tabId, msg);
         break;
       case "color_scheme":
         setToolbarIcon(msg.dark);
@@ -944,7 +965,9 @@ const tools = {
   },
 
   async apply_mods({ mods, changed, reloadTabs }) {
-    await syncMods(mods, changed ?? [], reloadTabs ?? null);
+    // The tabs whose agent made these changes; a hand edit has none.
+    for (const tabId of reloadTabs ?? []) for (const id of changed ?? []) turnMods.get(tabId)?.add(id);
+    await (modsSynced = syncMods(mods, changed ?? [], reloadTabs ?? null));
     return { errors: modErrors };
   },
 
@@ -1419,3 +1442,43 @@ async function interceptInstalls() {
   });
 }
 interceptInstalls().catch((e) => console.warn("[eyepatch] install links:", e));
+
+// ---------- asking for a rating (see rating.js) ----------
+
+const feedbackUrl = () => `${rating.FEEDBACK_URL}?v=${chrome.runtime.getManifest().version}`;
+
+async function afterTurn(tabId, stopReason) {
+  // Kept in turnMods until the next message: the agent's last edit can reach us just after the turn ends.
+  const changed = turnMods.get(tabId) ?? new Set();
+  await new Promise((r) => setTimeout(r, 1000));
+  await modsSynced.catch(() => {});
+  const outcome = rating.judgeTurn({ stopReason, changed, mods: modList, modErrors });
+  if (outcome === "neutral") return;
+  const before = turnOutcomes.get(tabId) ?? [];
+  turnOutcomes.set(tabId, [...before, outcome].slice(-3));
+  if (outcome !== "good") return;
+  const now = Date.now();
+  let r = rating.countGoodMod(await rating.load(), now);
+  // Not after a rough patch (a failed turn just before), or when queued messages keep the agent going.
+  const ask = rating.shouldAsk(r, now) && !before.slice(-2).includes("failed") && !queues.get(tabId)?.length && !chats.get(tabId)?.busy;
+  if (ask) r = rating.asked(r, now);
+  await rating.save(r);
+  if (ask) record(tabId, { type: "rate_prompt", id: crypto.randomUUID() });
+}
+
+async function rateEyepatch(tabId) {
+  await rating.save(rating.rated(await rating.load()));
+  openBeside(tabId, rating.RATE_URL);
+}
+
+/** The card's buttons: "rate", "feedback" or "later". Each one closes the card. */
+function answerRatePrompt(tabId, { id, choice }) {
+  record(tabId, { type: "rate_prompt_resolved", id });
+  if (choice === "rate") rateEyepatch(tabId);
+  else if (choice === "feedback") openBeside(tabId, feedbackUrl());
+}
+
+async function openBeside(tabId, url) {
+  const tab = tabId == null ? null : await chrome.tabs.get(tabId).catch(() => null);
+  chrome.tabs.create({ url, ...(tab ? { index: tab.index + 1, openerTabId: tab.id, windowId: tab.windowId } : {}) });
+}
