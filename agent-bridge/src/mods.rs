@@ -410,15 +410,38 @@ pub fn watch_dir(dir: PathBuf, on_change: impl Fn() + 'static) {
 
 // ---------- the agent's guide ----------
 
-const AGENT_GUIDE: &str = include_str!("agent-guide.md");
+/// Given to the agent as its system prompt (see `Chats::create_session`), so
+/// CLAUDE.md and AGENTS.md in the mods folder are the user's own.
+pub const AGENT_GUIDE: &str = include_str!("agent-guide.md");
+
+/// SHA-256 of every guide earlier versions wrote to CLAUDE.md and AGENTS.md.
+/// A copy that still matches one wasn't edited, so it's removed. Frozen: the
+/// guide isn't written to disk anymore.
+const WRITTEN_GUIDES: &[&str] = &[
+    "cb6cbe6ec8c351af0fd19ca135c87551aa768090540eba15c7596edfd0605344",
+    "51fada364d7deab7119ff67624836dd1e6944a197e391784500f515d100ee3b6",
+    "580b340cb73a89959b39ec0001d5bb6ffdd8c0a8eb81d6a13fbd2762e3b00925",
+    "d2d2b6e9fb1f5fde4645ded08c1db9db6b244174eadb6fd6d6ebf05f7c306538",
+    "2d5b3a8ffc7b6832cde60670b56c7d4b21532d020d07d9042eb464cbf6976042",
+    "819703b122469737ff147ff263c8edefabcdf042f9a17dab97867db43d022d34",
+    "19d78dfd49d04b64c6091a5cabd46afe6d178d339ef1ba49b526dd51254ceaa7",
+    "ccc3d6f47f51d489971c6f65091137078b625b22ca80cc4b392863e36925b413",
+    "f7f01c09861da634f7c7b9908e4ff8af837e68902cb5daffc648d47ed08af868",
+    "91c4d7b3fa2cf9d8309df09cb789beeddc0f024101662234ca0660e5c02debaa",
+    "0b1f7712f24c94c0a07da6194e604bbf04f8eb8e4af26fa40ec32410a1ebf038",
+    "6aca93baa8190da457494af950798fc923a0a37773b6171bbc5d94006832447d",
+    "e01d88c2cfd7356d08866a288e564bd67318f4e339f9fc3e1cb679878159a0ae",
+];
 
 pub fn ensure_mods_dir() -> std::io::Result<()> {
     let dir = mods_dir();
     std::fs::create_dir_all(&dir)?;
-    // Ours to own: rewrite so guide updates reach existing installs. Both names
-    // so any ACP agent (Claude Code, Codex, Gemini...) picks it up.
-    std::fs::write(dir.join("CLAUDE.md"), AGENT_GUIDE)?;
-    std::fs::write(dir.join("AGENTS.md"), AGENT_GUIDE)?;
+    for name in ["CLAUDE.md", "AGENTS.md"] {
+        let path = dir.join(name);
+        if std::fs::read(&path).is_ok_and(|body| WRITTEN_GUIDES.contains(&sha256_hex(&body).as_str())) {
+            std::fs::remove_file(&path)?;
+        }
+    }
     Ok(())
 }
 
@@ -437,10 +460,23 @@ mod tests {
         assert!(check_integrity("https://x/a.js", body).is_ok());
     }
 
+    #[test]
+    fn removes_only_unedited_guides() {
+        let dir = mods_dir();
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("CLAUDE.md"), "# My own notes\n").unwrap();
+        std::fs::write(dir.join("AGENTS.md"), AGENT_GUIDE).unwrap();
+        let shipped = WRITTEN_GUIDES.contains(&sha256_hex(AGENT_GUIDE.as_bytes()).as_str());
+        ensure_mods_dir().unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("CLAUDE.md")).unwrap(), "# My own notes\n");
+        assert_eq!(dir.join("AGENTS.md").exists(), !shipped);
+        let _ = std::fs::remove_file(dir.join("CLAUDE.md"));
+        let _ = std::fs::remove_file(dir.join("AGENTS.md"));
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn load_toggle_vars_import_delete() {
         ensure_mods_dir().unwrap();
-        assert!(mods_dir().join("CLAUDE.md").exists());
         let src = "/* ==UserStyle==\n@name Loader\n@var color accent \"Accent\" #ff0000\n==/UserStyle== */\na { color: var(--accent) }\n";
         let id = import_mod("Loader Test.user.css", src).unwrap();
         assert_eq!(id, "loader-test.user.css");

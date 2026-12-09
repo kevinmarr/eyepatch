@@ -33,6 +33,8 @@ pub struct AgentProcess {
     reopen: Cell<Option<Reopen>>,
     /// Whether prompts can include images.
     images: Cell<bool>,
+    /// Whether sessions take a system prompt (ACP `sessionCapabilities.systemPrompt`).
+    system_prompt: Cell<bool>,
     pub auth: Rc<Auth>,
     child: RefCell<Option<Running>>,
     /// Bumped for each process started, so a stale one's exit is ignored.
@@ -75,6 +77,7 @@ impl AgentProcess {
                 conn: RefCell::new(None),
                 reopen: Cell::new(None),
                 images: Cell::new(false),
+                system_prompt: Cell::new(false),
                 auth,
                 child: RefCell::new(None),
                 generation: Cell::new(0),
@@ -105,6 +108,10 @@ impl AgentProcess {
 
     pub fn images(&self) -> bool {
         self.images.get()
+    }
+
+    pub fn system_prompt(&self) -> bool {
+        self.system_prompt.get()
     }
 
     pub fn add_session(&self, session_id: &str, tab_id: i64) {
@@ -252,6 +259,7 @@ impl AgentProcess {
             None
         });
         self.images.set(caps["promptCapabilities"]["image"] == true);
+        self.system_prompt.set(truthy(&caps["sessionCapabilities"]["systemPrompt"]));
         self.ready.set(true);
         crate::info!("[{}] ready: {} (protocol v{})", self.id, self.name(), init["protocolVersion"]);
         if let Some(chats) = self.chats.upgrade() {

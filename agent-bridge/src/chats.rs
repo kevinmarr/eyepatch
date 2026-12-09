@@ -22,7 +22,7 @@ use crate::config::{home, mods_dir};
 use crate::extension::Extension;
 use crate::matching::mod_applies;
 use crate::modfile::is_mod_file;
-use crate::mods::load_mods;
+use crate::mods::{load_mods, AGENT_GUIDE};
 use crate::rpc::{RpcConn, RpcError};
 use crate::tools::{BrowserCall, ToolRoute, ToolServer};
 
@@ -102,6 +102,9 @@ struct Chat {
     reopen: Option<(String, Option<String>)>,
     /// The saved chat this one was restored from; replaced if it continues under a new session.
     restored_from: Option<String>,
+    /// The session is new and its agent takes no system prompt, so the guide goes
+    /// at the start of the first message instead.
+    guide_pending: bool,
 }
 
 type ChatRef = Rc<RefCell<Chat>>;
@@ -119,6 +122,14 @@ fn attr(s: &str) -> String {
 /// Context prepended to each user message: the tab, and the mods that apply
 /// to it (matched the same way Chrome does), so the agent knows what's already
 /// running without searching.
+/// Session params plus the agent guide as the system prompt, for agents that take one.
+fn with_guide(agent: &AgentProcess, mut params: Value) -> Value {
+    if agent.system_prompt() {
+        params["systemPrompt"] = json!({ "mode": "append", "content": [{ "type": "text", "text": AGENT_GUIDE }] });
+    }
+    params
+}
+
 async fn page_context(page: &Value) -> String {
     let Some(url) = page["url"].as_str() else { return String::new() };
     let mut lines = vec![format!(r#"<active-tab url="{}" title="{}" />"#, attr(url), attr(page["title"].as_str().unwrap_or("")))];
@@ -494,6 +505,7 @@ impl Chats {
             saved: 0,
             reopen: None,
             restored_from: None,
+            guide_pending: false,
         }));
         self.chats.borrow_mut().insert(tab_id, chat.clone());
         chat
@@ -786,12 +798,15 @@ impl Chats {
 
         let reopen = chat.borrow_mut().reopen.take();
         let mut res = None;
+        let mut reopened = false;
         let attempt = async {
             if let Some(saved) = &reopen {
                 res = self.reopen_session(&chat, &agent, saved, &server).await?;
+                reopened = res.is_some();
             }
             if res.is_none() {
-                res = Some(conn.request("session/new", json!({ "cwd": mods_dir(), "mcpServers": [server] })).await?);
+                let params = with_guide(&agent, json!({ "cwd": mods_dir(), "mcpServers": [server] }));
+                res = Some(conn.request("session/new", params).await?);
             }
             Ok::<(), RpcError>(())
         }
@@ -818,6 +833,8 @@ impl Chats {
             c.browser_tools = Some(route);
             c.config_options = res["configOptions"].as_array().cloned().unwrap_or_default();
             c.modes = res.get("modes").cloned().filter(|m| m.is_object());
+            // A reopened session already has the guide, one way or the other.
+            c.guide_pending = !reopened && !agent.system_prompt();
         }
         agent.add_session(&session_id, tab_id);
 
@@ -865,7 +882,7 @@ impl Chats {
             return Ok(None);
         };
         let Some(conn) = agent.conn() else { return Ok(None) };
-        let params = json!({ "sessionId": session_id, "cwd": mods_dir(), "mcpServers": [server] });
+        let params = with_guide(agent, json!({ "sessionId": session_id, "cwd": mods_dir(), "mcpServers": [server] }));
         // session/load replays the conversation as updates; the session isn't
         // registered yet, so they're dropped (the chat already shows it).
         let method = if how == Reopen::Resume { "session/resume" } else { "session/load" };
@@ -959,6 +976,7 @@ impl Chats {
         self.emit(&chat, message);
         self.send_chat(&chat);
 
+        let mut sent_guide = false;
         let result: Result<Value, Failure> = async {
             let session_id = self.ensure_session(&chat).await?;
             let context = match &page {
@@ -966,11 +984,18 @@ impl Chats {
                 None => String::new(),
             };
             let mut prompt = vec![json!({ "type": "text", "text": format!("{context}{}{text}", picked_context(&elements)) })];
+            sent_guide = std::mem::take(&mut chat.borrow_mut().guide_pending);
+            if sent_guide {
+                prompt.insert(0, json!({ "type": "text", "text": format!("<instructions>\n{AGENT_GUIDE}</instructions>\n") }));
+            }
             prompt.extend(images.iter().map(|i| json!({ "type": "image", "mimeType": i["mimeType"], "data": i["data"] })));
             let conn: Rc<RpcConn> = agent.conn().ok_or(Failure::from("The agent restarted"))?;
             Ok(conn.request("session/prompt", json!({ "sessionId": session_id, "prompt": prompt })).await?)
         }
         .await;
+        if sent_guide && result.is_err() && !replaced() {
+            chat.borrow_mut().guide_pending = true; // try again with the next message
+        }
         match result {
             Ok(res) => {
                 agent.auth.mark_working();
