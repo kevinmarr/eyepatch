@@ -43,7 +43,8 @@ async function handle({ id, method, params }) {
   }
   if (method === "session/prompt") {
     const mcp = sessions.get(params.sessionId);
-    const prompt = params.prompt.map((b) => b.text ?? "").join("");
+    // The user's text is the last text block (the guide can come first).
+    const prompt = params.prompt.filter((b) => b.type === "text").at(-1)?.text ?? "";
     const tool = /call (\w+)/.exec(prompt)?.[1] ?? "get_tab";
     const res = mcp ? await mcp.request("tools/call", { name: tool, arguments: {} }) : { error: "no tools" };
     const text = res.result?.content?.map((c) => c.text ?? `[${c.type}]`).join("\n") ?? JSON.stringify(res.error);
