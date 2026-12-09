@@ -3,16 +3,76 @@
 <title>Screenshot 1</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@600;700&display=block">
 <link rel="stylesheet" href="slide.css">
+<style>
+.win { display: flex; }
+
+/* Before: the old site, peeking out behind */
+.before { left: 700px; top: 56px; width: 560px; height: 420px; background: #fff; color: #000;
+  font: 13px/1.35 Verdana, sans-serif; }
+.before nav { padding: 14px 0 0 12px; display: flex; flex-direction: column; gap: 3px; }
+.before nav span { width: 82px; padding: 2px 5px; background: #6b6fa8; color: #fff; font: bold 12px Verdana;
+  box-shadow: inset -2px -2px 0 #3b3d6b, inset 2px 2px 0 #9fa2d4; }
+.before .body { padding: 16px 0 0 26px; }
+.before h2 { margin: 30px 0 12px; color: #a03020; font: 18px Verdana; font-variant: small-caps; letter-spacing: .02em; }
+.before p { margin: 0 0 12px; width: 380px; }
+
+/* After: restyled page with the side panel */
+.after { left: 64px; top: 264px; width: 1152px; height: 560px; background: #fff; color: #19191b; }
+.page { flex: 1; background: #fcfbf9; }
+.page nav { display: flex; gap: 22px; align-items: center; height: 58px; padding: 0 32px;
+  font: 500 16px "Geist"; color: #6a6a6e; box-shadow: 0 1px 0 #ece9e4; }
+.page nav b { color: #19191b; font-weight: 600; margin-right: 10px; }
+.page article { padding: 40px 0 0 96px; font-family: Charter, "Iowan Old Style", Georgia, serif; }
+.page h2 { margin: 0 0 8px; font: bold 44px/1.1 Charter, Georgia, serif; }
+.page .date { margin: 0 0 22px; font-size: 19px; color: #555; }
+.page p { margin: 0 0 18px; width: 500px; font-size: 21px; line-height: 1.7; }
+
+.panel { width: 470px; display: flex; flex-direction: column; padding: 22px 26px; gap: 22px;
+  box-shadow: -1px 0 0 #ececea; font: 400 19px/1.55 "Geist"; }
+.panel header { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 19px; }
+.panel header svg { width: 22px; height: 22px; }
+.bubble { align-self: flex-end; max-width: 88%; padding: 14px 20px; border-radius: 20px;
+  background: #f4f4f2; font-size: 22px; line-height: 1.45; }
+.reply { margin: 0; color: #19191b; }
+.composer { margin-top: auto; margin-bottom: 24px; padding: 16px 18px; border-radius: 18px;
+  box-shadow: 0 0 0 1px #e4e4e2, 0 4px 16px rgba(0,0,0,.06); display: flex; align-items: center; justify-content: space-between;
+  color: #737378; font-size: 18px; }
+.composer i { width: 36px; height: 36px; border-radius: 50%; background: #19191b; display: grid; place-items: center; }
+.composer i svg { width: 18px; height: 18px; }
+.meta { margin: -8px 0 0; font-size: 15px; color: #737378; }
+</style>
 <div class="slide">
-  <figure class="win before" style="left: 48px; top: 64px; width: 600px;">
-    <img src="source/pg-before.webp" alt="">
-  </figure>
-  <figure class="win after" style="left: 432px; top: 300px; width: 800px;">
-    <img src="source/pg-after.webp" alt="">
-  </figure>
-  <h1 style="left: 700px; top: 92px; width: 520px;">Change any website by&nbsp;asking</h1>
-  <div class="lockup" style="left: 48px; bottom: 48px;">
-    <svg viewBox="0 0 100 100"><mask id="m"><rect width="100" height="100" fill="white"/><rect x="-82" y="39" width="240" height="6" fill="black" transform="rotate(-24 38 42)"/><rect x="23" y="28.5" width="30" height="27" rx="10" fill="black" transform="rotate(-24 38 42)"/></mask><rect x="4" y="4" width="92" height="92" rx="24" fill="currentColor" mask="url(#m)"/></svg>
-    <span>eyepatch</span>
+  <h1 style="left: 64px; top: 72px; width: 600px;">Change any website with&nbsp;AI</h1>
+
+  <div class="win before">
+    <nav><span>Home</span><span>Essays</span><span>H&amp;P</span><span>Books</span><span>YC</span><span>Arc</span><span>Bel</span><span>Lisp</span><span>Spam</span><span>Responses</span><span>FAQs</span></nav>
+    <div class="body">
+      <h2>The Brand Age</h2>
+      <p>March 2026</p>
+      <p>In the early 1970s, disaster struck the Swiss watch industry. Now people call it the quartz crisis, but in fact it was a compound of three separate disasters.</p>
+    </div>
   </div>
+
+  <div class="win after">
+    <div class="page">
+      <nav><b>Paul Graham</b><span>Essays</span><span>H&amp;P</span><span>Books</span><span>YC</span><span>Arc</span></nav>
+      <article>
+        <h2>The Brand Age</h2>
+        <p class="date">March 2026</p>
+        <p>In the early 1970s, disaster struck the Swiss watch industry. Now people call it the quartz crisis, but in fact it was a compound of three separate disasters.</p>
+        <p>The first was competition from Japan.</p>
+      </article>
+    </div>
+    <aside class="panel">
+      <header>
+        <svg viewBox="0 0 100 100"><mask id="m2"><rect width="100" height="100" fill="white"/><rect x="-82" y="39" width="240" height="6" fill="black" transform="rotate(-24 38 42)"/><rect x="23" y="28.5" width="30" height="27" rx="10" fill="black" transform="rotate(-24 38 42)"/></mask><rect x="4" y="4" width="92" height="92" rx="24" fill="currentColor" mask="url(#m2)"/></svg>
+        Eyepatch
+      </header>
+      <div class="bubble">Make this site look more&nbsp;modern</div>
+      <p class="reply">Done. Every page now has a serif font, a centered column and a modern nav&nbsp;bar.</p>
+      <p class="meta">Worked for 2m 40s</p>
+      <div class="composer">Ask for a change to this page<i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></i></div>
+    </aside>
+  </div>
+
 </div>
