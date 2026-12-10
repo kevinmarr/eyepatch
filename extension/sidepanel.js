@@ -1303,15 +1303,12 @@ function settlePermission(id, option) {
 
 /** After a turn that went well, now and then (see rating.js). Any answer removes it. */
 function renderRatePrompt(e) {
-  const sec = append(el("section", "request rate-prompt"));
+  const sec = append(el("section", "rate-prompt"));
   sec.setAttribute("aria-label", "Rate Eyepatch");
   requests.set(e.id, sec);
   sec.innerHTML =
-    `<h2 class="request-title">${icon("star", { size: 17 })}<span>Enjoying Eyepatch?</span></h2>` +
-    `<div class="answers">` +
-    `<button type="button" class="btn primary" data-choice="rate">Rate</button>` +
-    `<button type="button" class="btn" data-choice="later">Not now</button>` +
-    `</div>`;
+    `${icon("star", { size: 15 })}<span class="grow">Enjoying Eyepatch? <button type="button" class="link" data-choice="rate">Leave a review</button></span>` +
+    `<button type="button" class="icon-btn" data-choice="later" aria-label="Not now" title="Not now">${icon("x", { size: 15 })}</button>`;
   sec.addEventListener("click", (ev) => {
     const choice = ev.target.closest("[data-choice]")?.dataset.choice;
     if (!choice) return;

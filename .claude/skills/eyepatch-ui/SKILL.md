@@ -88,6 +88,11 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
   the row says "Waited 12s for you to come back to this tab".
 - **Notes** (`.note`): "Stopped.", "Codex couldn't continue this chat. Your
   next message starts a new conversation with Codex."
+- **Asking for a review** (`.rate-prompt`): Eyepatch's own voice, so not a
+  `.request` (that look means the agent is waiting on you). A gray block
+  tucked under "Worked for…": star, "Enjoying Eyepatch? Leave a review" (the
+  link opens the Chrome Web Store) and an × for "Not now". Only after a turn
+  that went well; when, in `extension/rating.js`.
 - **Errors** (`.turn-error`): red text plus an action when there is one.
 - **Alerts** (`.alerts` > `.alert`) above the thread: gray block, red icon,
   text, action below. Actions that leave the panel are `.btn.outline` with
