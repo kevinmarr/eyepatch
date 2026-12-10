@@ -49,7 +49,7 @@ const full = {
     opencode: { agent: "OpenCode", state: "authenticated", accounts: [{ label: "OpenRouter API key" }], methods: [], restartPending: true },
   },
   modsFolder: { path: "/Users/person/.eyepatch/profiles/3f2a9c1e/mods", display: "~/.eyepatch/profiles/3f2a9c1e/mods", custom: false, missing: false },
-  modUpdates: { checking: false, lastCheck: Date.now() - 3 * 3600e3, mods: { "kl-wine-searcher.user.js": { version: "2.1.0" }, "dark-mode.user.css": { edited: true }, "search-hide-ai.user.js": { error: "HTTP 404" } } },
+  modUpdates: { mods: { "kl-wine-searcher.user.js": { version: "2.1.0" }, "dark-mode.user.css": { edited: true }, "search-hide-ai.user.js": { error: "HTTP 404" } } },
   mods: [
     { id: "substack-readable-toc.user.css", sites: ["substack.com"], name: "Substack: legible table of contents", description: "Moves the contents into the margin and highlights the current section", enabled: true, vars: [
       { name: "accent", type: "color", label: "Highlight color", default: "#1a73e8", value: "#d93025" },
@@ -68,8 +68,8 @@ const full = {
   ],
 };
 
-const setup = { connected: false, bridgeWanted: "0.2.1", userScripts: false, agents: null, auths: {}, mods: [] };
-const mismatch = (bridgeProblem, more = {}) => ({ connected: false, bridgeProblem, bridgeWanted: "0.2.1", userScripts: true, agents: null, auths: {}, mods: [], ...more });
+const setup = { connected: false, bridgeWanted: "0.2.2", userScripts: false, agents: null, auths: {}, mods: [] };
+const mismatch = (bridgeProblem, more = {}) => ({ connected: false, bridgeProblem, bridgeWanted: "0.2.2", userScripts: true, agents: null, auths: {}, mods: [], ...more });
 const updating = mismatch("updating", { bridgeVersion: "0.1.0" });
 const update_failed = mismatch("update_failed", { bridgeVersion: "0.1.0", bridgeDetail: "Couldn’t download eyepatch-agent-bridge-darwin-arm64.tar.gz (HTTP 404)" });
 const too_old = mismatch("too_old");

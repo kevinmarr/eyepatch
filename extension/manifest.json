@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Eyepatch",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Customize any website with Claude Code, ChatGPT Codex, and other coding agents. Hide distractions, restyle pages, add features.",
   "minimum_chrome_version": "135",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAs4hSGJz5li7fXzlaZUqAdxXsjUryOD3OUtRrSv7PoD27muyH5KEr5lGbPbKeBIdkhZGE/KbpYsLCFTUez+lCx3l0dO1zXq989lEEczntop7iuHL7e3Xm/qExq/+OOdRxv67WhvMR+Bp9xhY9dp6RxWRSnfNIK5R3ww3sZtU9/QhPeiJ2eJpxbEzEVZgPIg2liCDpP0eqnUX5I6CQGq86uOM19Y9jRsGSXpEGrkXOly79LJ4ReR8vHWc4PPZXuQGZkP60jCWFazX2D82Jvfd5jr20cAFIayiOLu2meBq2f92hJulB4VljaaqCB1bcCWFGFdJ2x4AB+Y1g4jCRiMkZxwIDAQAB",
