@@ -18,6 +18,7 @@
     "scripting",
     "storage",
     "alarms",
+    "contextMenus",
     "notifications",
     "nativeMessaging",
     "declarativeNetRequestWithHostAccess"

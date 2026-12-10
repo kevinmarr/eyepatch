@@ -894,6 +894,14 @@ function render(e, { replay = false } = {}) {
       if (e.stopReason === "cancelled") append(el("div", "note", `${icon("info", { size: 14 })}<span>Stopped.</span>`));
       endTurn(e.at, e.stopReason);
       break;
+    case "rate_prompt":
+      breakRun();
+      renderRatePrompt(e);
+      break;
+    case "rate_prompt_resolved":
+      requests.get(e.id)?.remove();
+      requests.delete(e.id);
+      break;
     case "note":
       breakRun();
       hasMessages = true;
@@ -1289,6 +1297,25 @@ function settlePermission(id, option) {
   const allowed = option?.kind?.startsWith("allow");
   const outcome = option ? `${icon(allowed ? "check" : "x", { size: 14 })}${esc(allowed ? (option.kind === "allow_always" ? "Always allowed" : "Allowed") : "Denied")}` : "Cancelled";
   sec.innerHTML = `<div class="tools"><div class="tool">${icon(sec._kind, { size: 15 })}<span class="label">${inline(sec._title)}</span><span class="meta">${outcome}</span></div></div>`;
+}
+
+// ---------- asking for a rating ----------
+
+/** After a turn that went well, now and then (see rating.js). Any answer removes it. */
+function renderRatePrompt(e) {
+  const sec = append(el("section", "rate-prompt"));
+  sec.setAttribute("aria-label", "Rate Eyepatch");
+  requests.set(e.id, sec);
+  sec.innerHTML =
+    `${icon("star", { size: 15 })}<span class="grow">Enjoying Eyepatch? <button type="button" class="link" data-choice="rate">Leave a review</button></span>` +
+    `<button type="button" class="icon-btn" data-choice="later" aria-label="Not now" title="Not now">${icon("x", { size: 15 })}</button>`;
+  sec.addEventListener("click", (ev) => {
+    const choice = ev.target.closest("[data-choice]")?.dataset.choice;
+    if (!choice) return;
+    port.postMessage({ type: "rate_response", id: e.id, choice });
+    sec.remove();
+    requests.delete(e.id);
+  });
 }
 
 // ---------- screenshots of a tab the user left ----------

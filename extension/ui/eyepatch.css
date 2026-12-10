@@ -353,6 +353,12 @@ button.tool:hover { background: var(--surface); }
 .request .answers { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Small informational line ("Stopped.") and errors in the thread. */
+/* Eyepatch asking for a review, tucked under the turn it follows. */
+.rate-prompt { display: flex; align-items: center; gap: 10px; margin-top: -8px; padding: 8px 8px 8px 14px; border-radius: var(--r-lg); background: var(--surface); font-size: 14.5px; line-height: 1.5; color: var(--text-muted); }
+.rate-prompt .grow { flex: 1; min-width: 0; }
+.rate-prompt .link { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--text); white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.rate-prompt .icon-btn { width: 28px; height: 28px; color: var(--text-muted); }
+.rate-prompt .icon-btn:hover { background: var(--bg); color: var(--text); }
 .note { display: flex; align-items: flex-start; gap: 8px; font-size: var(--fs-meta); line-height: 1.5; color: var(--text-faint); }
 .note .icon { margin-top: 2px; }
 .turn-error { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; color: var(--danger); font-size: var(--fs-ui); }

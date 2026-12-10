@@ -114,6 +114,8 @@ const TRANSCRIPT = [
   { type: "session_update", at: at(40), update: { sessionUpdate: "plan", entries: [{ content: "Find the headings", status: "completed" }, { content: "Write the mod", status: "completed" }, { content: "Check it on a long post", status: "completed" }] } },
   chunk(REPLY, 44),
   { type: "turn_end", at: at(72), stopReason: "end_turn" },
+  // ?demo&rate adds the card that asks for a rating.
+  ...(new URLSearchParams(location.search).has("rate") ? [{ type: "rate_prompt", at: at(73), id: "r1" }] : []),
 ];
 
 const HISTORY = [
