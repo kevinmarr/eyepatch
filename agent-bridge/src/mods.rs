@@ -1,4 +1,4 @@
-//! The mods directory: loading mods (with their @require and @resource files),
+//! The profile's mods directory (see profile.rs): loading mods (with their @require and @resource files),
 //! their on/off state and @var values, importing, deleting, watching for
 //! changes, and the guide that tells agents how to write mods.
 
@@ -15,13 +15,13 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256, Sha384, Sha512};
 use tokio::sync::mpsc;
 
-use crate::config::{home, mods_dir};
+use crate::config::{home, mods_dir, profile_dir};
 use crate::http::{hex, sha256_hex};
 pub use crate::modfile::Mod;
 use crate::modfile::{parse_mod_file, parse_user_css_meta, parse_user_script_meta, CSS_EXT, JS_EXT};
 
 fn state_file() -> PathBuf {
-    home().join("mods-state.json")
+    profile_dir().join("mods-state.json")
 }
 
 fn cache_dir() -> PathBuf {
@@ -110,6 +110,25 @@ pub fn set_mod_vars(id: &str, values: Option<HashMap<String, String>>) -> Result
     write_state(&state)
 }
 
+/// A mod's file was renamed (moving it into a folder that had one by its name):
+/// its on/off state and @var values go with it.
+pub fn rename_mod_state(from: &str, to: &str) -> Result<(), String> {
+    let mut state = read_state();
+    let disabled = state.disabled.iter().any(|d| d == from);
+    let vars = state.vars.remove(from);
+    if !disabled && vars.is_none() {
+        return Ok(());
+    }
+    if disabled {
+        state.disabled.retain(|d| d != from);
+        state.disabled.push(to.to_string());
+    }
+    if let Some(v) = vars {
+        state.vars.insert(to.to_string(), v);
+    }
+    write_state(&state)
+}
+
 pub fn set_mod_enabled(id: &str, enabled: bool) -> Result<(), String> {
     mod_path(id)?;
     let mut state = read_state();
@@ -129,17 +148,26 @@ fn mod_path(id: &str) -> Result<PathBuf, String> {
     Ok(mods_dir().join(id))
 }
 
-/// Every mod in the mods dir. With `assets`, also downloads (or reads from the
-/// cache) each script's @require and @resource files, which registering needs.
-pub async fn load_mods(assets: bool) -> Result<Vec<Mod>, String> {
-    let entries = std::fs::read_dir(mods_dir()).map_err(|e| e.to_string())?;
-    let mut ids: Vec<String> = entries
+/// The ids of the mods in `dir`, sorted.
+pub fn mod_ids_in(dir: &Path) -> std::io::Result<Vec<String>> {
+    let mut ids: Vec<String> = std::fs::read_dir(dir)?
         .flatten()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
         .filter_map(|e| e.file_name().into_string().ok())
         .filter(|n| is_mod_id(n))
         .collect();
     ids.sort();
+    Ok(ids)
+}
+
+/// Every mod in the mods dir. With `assets`, also downloads (or reads from the
+/// cache) each script's @require and @resource files, which registering needs.
+pub async fn load_mods(assets: bool) -> Result<Vec<Mod>, String> {
+    // A chosen folder that isn't there (a disk that isn't plugged in): no mods until it's back.
+    if !mods_dir().exists() {
+        return Ok(vec![]);
+    }
+    let ids = mod_ids_in(&mods_dir()).map_err(|e| e.to_string())?;
     let state = read_state();
     let mut mods = Vec::new();
     for id in ids {
@@ -244,47 +272,181 @@ async fn try_resolve_assets(m: &mut Mod) -> Result<(), String> {
 
 // ---------- managing mods ----------
 
-/// Show a mod's file in Finder (or the system's file manager).
-pub fn reveal_mod(id: &str) -> Result<(), String> {
+/// Open a mod's file to change it: in the app the system opens its file
+/// type with, unless that's a browser (which only shows it), nothing, or
+/// on Windows a script host (which would run it). Then in the system's text
+/// editor: the app set for plain text.
+pub fn open_mod(id: &str) -> Result<(), String> {
     let file = mod_path(id)?;
     if !file.exists() {
         return Err(format!("{} doesn't exist", file.display()));
     }
-    let mut cmd = if cfg!(target_os = "macos") {
-        let mut c = std::process::Command::new("open");
-        c.arg("-R").arg(&file);
-        c
-    } else if cfg!(windows) {
-        let mut c = std::process::Command::new("explorer");
-        c.arg(format!("/select,{}", file.display()));
-        c
+    // Asking the system about apps can take a moment: not on the bridge's thread.
+    std::thread::spawn(move || launch(open_command(&file), &file));
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn open_command(file: &Path) -> std::process::Command {
+    let mut c = std::process::Command::new("open");
+    if !mac_has_editor_for(file) {
+        c.arg("-t"); // the text editor: TextEdit unless another app is set for plain text
+    }
+    c.arg(file);
+    c
+}
+
+/// Which app macOS opens a file with, as "none", "browser" or "app". A
+/// browser is any app that opens web links.
+#[cfg(target_os = "macos")]
+const MAC_APP_FOR_FILE: &str = r#"
+ObjC.import("AppKit");
+function run(argv) {
+  const ws = $.NSWorkspace.sharedWorkspace;
+  const app = ws.URLForApplicationToOpenURL($.NSURL.fileURLWithPath(argv[0]));
+  if (app.isNil()) return "none";
+  const web = $.NSURL.URLWithString("https://example.com");
+  const browsers = [];
+  try { ObjC.unwrap(ws.URLsForApplicationsToOpenURL(web)).forEach((u) => browsers.push(u.path.js)); } catch (e) {} // macOS 12+
+  const browser = ws.URLForApplicationToOpenURL(web);
+  if (!browser.isNil()) browsers.push(browser.path.js);
+  return browsers.includes(app.path.js) ? "browser" : "app";
+}
+"#;
+
+/// Whether the app macOS opens a file with is one to change it in. If we can't tell: no.
+#[cfg(target_os = "macos")]
+fn mac_has_editor_for(file: &Path) -> bool {
+    let out = std::process::Command::new("osascript").args(["-l", "JavaScript", "-e", MAC_APP_FOR_FILE]).arg(file).output();
+    matches!(out, Ok(o) if o.status.success() && String::from_utf8_lossy(&o.stdout).trim() == "app")
+}
+
+#[cfg(windows)]
+fn open_command(file: &Path) -> std::process::Command {
+    use windows_sys::Win32::UI::Shell::ASSOCF_IS_PROTOCOL;
+    let ext = file.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let app = windows_program_for(&ext, 0);
+    let name = app.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let browser = windows_program_for("https", ASSOCF_IS_PROTOCOL);
+    let editor = app.is_some() && app != browser && !["wscript", "cscript"].contains(&name.as_str());
+    let program = if editor {
+        app.unwrap()
     } else {
-        let mut c = std::process::Command::new("xdg-open");
-        c.arg(mods_dir());
-        c
+        // Notepad if nothing else is set (or it's the packaged Notepad, which has no plain path).
+        windows_program_for(".txt", 0).filter(|p| p.is_file()).unwrap_or_else(|| PathBuf::from("notepad"))
     };
+    let mut c = std::process::Command::new(program);
+    c.arg(file);
+    c
+}
+
+/// The program that opens a file type (".css") or protocol ("https"), as
+/// the user chose it (Settings' default apps included); None if there's none.
+#[cfg(windows)]
+fn windows_program_for(what: &str, flags: u32) -> Option<PathBuf> {
+    use windows_sys::Win32::UI::Shell::{AssocQueryStringW, ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_EXECUTABLE};
+    let what: Vec<u16> = what.encode_utf16().chain(Some(0)).collect();
+    let mut buf = vec![0u16; 1024];
+    let mut len = buf.len() as u32;
+    // IGNOREUNKNOWN: no app is an error, not the "Open with" dialog.
+    let hr = unsafe {
+        AssocQueryStringW(flags | ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_EXECUTABLE, what.as_ptr(), std::ptr::null(), buf.as_mut_ptr(), &mut len)
+    };
+    if hr != 0 || len == 0 {
+        return None;
+    }
+    // len counts the terminating NUL.
+    Some(PathBuf::from(String::from_utf16_lossy(&buf[..len as usize - 1])))
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn open_command(file: &Path) -> std::process::Command {
+    let query = |args: &[&str]| -> String {
+        std::process::Command::new(args[0])
+            .args(&args[1..])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default()
+    };
+    // Linux can't say which apps open web links: the default browser, and the usual names.
+    let looks_like_browser = |app: &str| {
+        let app = app.to_ascii_lowercase();
+        ["firefox", "chrom", "brave", "vivaldi", "opera", "edge", "epiphany", "librewolf", "zen"].iter().any(|b| app.contains(b))
+    };
+    let mime = query(&["xdg-mime", "query", "filetype", &file.to_string_lossy()]);
+    let app = if mime.is_empty() { String::new() } else { query(&["xdg-mime", "query", "default", &mime]) };
+    let browser = query(&["xdg-settings", "get", "default-web-browser"]);
+    if app.is_empty() || app == browser || looks_like_browser(&app) {
+        let editor = query(&["xdg-mime", "query", "default", "text/plain"]);
+        if !editor.is_empty() && !looks_like_browser(&editor) && !query(&["sh", "-c", "command -v gtk-launch"]).is_empty() {
+            let mut c = std::process::Command::new("gtk-launch");
+            c.arg(editor.trim_end_matches(".desktop")).arg(file);
+            return c;
+        }
+    }
+    let mut c = std::process::Command::new("xdg-open");
+    c.arg(file);
+    c
+}
+
+/// Open the mods folder in Finder (or the system's file manager).
+pub fn open_mods_folder() -> Result<(), String> {
+    let dir = mods_dir();
+    if !dir.is_dir() {
+        return Err(format!("{} doesn't exist", dir.display()));
+    }
+    let program = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    let mut cmd = std::process::Command::new(program);
+    cmd.arg(&dir);
+    launch(cmd, &dir);
+    Ok(())
+}
+
+/// Start a program that opens something, without waiting for it.
+fn launch(mut cmd: std::process::Command, what: &Path) {
     // Explorer exits with 1 even when it worked, so only a failure to start counts.
     cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     match cmd.spawn() {
         Ok(mut child) => {
             std::thread::spawn(move || child.wait());
         }
-        Err(e) => crate::error!("[mods] couldn't show {}: {e}", file.display()),
+        Err(e) => crate::error!("[mods] couldn't open {}: {e}", what.display()),
     }
-    Ok(())
 }
 
 fn now_ms() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
 }
 
+/// Move a file, also to another disk (where renaming fails): copy, then remove.
+pub fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    if std::fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    std::fs::copy(from, to)?;
+    std::fs::remove_file(from)
+}
+
+/// A mod id's name and extension: ("foo", ".user.js").
+pub fn split_id(id: &str) -> (&str, &str) {
+    let ext = if id.ends_with(CSS_EXT) { CSS_EXT } else { JS_EXT };
+    (&id[..id.len() - ext.len()], ext)
+}
+
 /// Delete a mod. Its file moves to ~/.eyepatch/trash, in case it's wanted back.
 pub fn delete_mod(id: &str) -> Result<(), String> {
     let file = mod_path(id)?;
     std::fs::create_dir_all(trash_dir()).map_err(|e| e.to_string())?;
-    let ext = if id.ends_with(CSS_EXT) { CSS_EXT } else { JS_EXT };
-    let base = &id[..id.len() - ext.len()];
-    std::fs::rename(&file, trash_dir().join(format!("{base}-{}{ext}", now_ms()))).map_err(|e| e.to_string())?;
+    let (base, ext) = split_id(id);
+    move_file(&file, &trash_dir().join(format!("{base}-{}{ext}", now_ms()))).map_err(|e| e.to_string())?;
     let mut state = read_state();
     if state.disabled.iter().any(|d| d == id) || state.vars.contains_key(id) {
         state.vars.remove(id);
@@ -304,12 +466,12 @@ fn slug(s: &str) -> String {
     s.chars().take(80).collect()
 }
 
-/// A free file name in the mods dir for `base` + `ext`.
-fn free_name(base: &str, ext: &str) -> String {
+/// A free file name in `dir` for `base` + `ext`.
+pub fn free_name_in(dir: &Path, base: &str, ext: &str) -> String {
     let mut n = 1;
     loop {
         let name = if n > 1 { format!("{base}-{n}{ext}") } else { format!("{base}{ext}") };
-        if !mods_dir().join(&name).exists() {
+        if !dir.join(&name).exists() {
             return name;
         }
         n += 1;
@@ -334,14 +496,14 @@ pub fn import_mod(file_name: &str, content: &str) -> Result<String, String> {
     let from_file = slug(&base);
     let from_name = slug(meta.first("name").unwrap_or(""));
     let stem = [from_file, from_name].into_iter().find(|s| !s.is_empty()).unwrap_or_else(|| "imported".into());
-    let id = free_name(&stem, ext);
+    let id = free_name_in(&mods_dir(), &stem, ext);
     std::fs::write(mods_dir().join(&id), content).map_err(|e| e.to_string())?;
     Ok(id)
 }
 
-/// Forward file system events for `dir` to a channel of changed file names. The
-/// watcher lives as long as the process.
-fn watch(dir: &Path, recursive: bool) -> Option<mpsc::UnboundedReceiver<String>> {
+/// Forward file system events for `dir` to a channel of changed file names,
+/// until the returned watcher is dropped.
+fn watch(dir: &Path, recursive: bool) -> Option<(notify::RecommendedWatcher, mpsc::UnboundedReceiver<String>)> {
     let (tx, rx) = mpsc::unbounded_channel();
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         if let Ok(event) = res {
@@ -362,8 +524,7 @@ fn watch(dir: &Path, recursive: bool) -> Option<mpsc::UnboundedReceiver<String>>
         crate::warn!("[mods] can't watch {}: {e}", dir.display());
         return None;
     }
-    Box::leak(Box::new(watcher));
-    Some(rx)
+    Some((watcher, rx))
 }
 
 /// Collect names from `rx` until it's quiet for `quiet`, then call back.
@@ -391,11 +552,15 @@ fn debounce(mut rx: mpsc::UnboundedReceiver<String>, quiet: Duration, keep: fn(&
     });
 }
 
-/// Calls back with the ids of mods whose files changed (debounced).
-pub fn watch_mods(on_change: impl Fn(Vec<String>) + 'static) {
-    if let Some(rx) = watch(&mods_dir(), false) {
-        debounce(rx, Duration::from_millis(150), is_mod_id, on_change);
-    }
+/// Watches a mods folder until dropped.
+pub struct ModsWatcher(#[allow(dead_code)] notify::RecommendedWatcher);
+
+/// Calls back with the ids of mods whose files in `dir` changed (debounced),
+/// until the returned watcher is dropped.
+pub fn watch_mods(dir: &Path, on_change: impl Fn(Vec<String>) + 'static) -> Option<ModsWatcher> {
+    let (watcher, rx) = watch(dir, false)?;
+    debounce(rx, Duration::from_millis(150), is_mod_id, on_change);
+    Some(ModsWatcher(watcher))
 }
 
 /// Calls back (debounced) when any file in `dir` changes.
@@ -403,7 +568,8 @@ pub fn watch_dir(dir: PathBuf, on_change: impl Fn() + 'static) {
     if !dir.exists() {
         return;
     }
-    if let Some(rx) = watch(&dir, true) {
+    if let Some((watcher, rx)) = watch(&dir, true) {
+        Box::leak(Box::new(watcher)); // for as long as the process runs
         debounce(rx, Duration::from_millis(200), |_| true, move |_| on_change());
     }
 }
@@ -433,9 +599,16 @@ const WRITTEN_GUIDES: &[&str] = &[
     "e01d88c2cfd7356d08866a288e564bd67318f4e339f9fc3e1cb679878159a0ae",
 ];
 
+/// Create the mods folder if it's missing (and tidy it, as `tidy_mods_dir`).
+#[cfg(test)]
 pub fn ensure_mods_dir() -> std::io::Result<()> {
     let dir = mods_dir();
     std::fs::create_dir_all(&dir)?;
+    tidy_mods_dir(&dir)
+}
+
+/// Remove the agent guides earlier versions wrote into the mods folder.
+pub fn tidy_mods_dir(dir: &Path) -> std::io::Result<()> {
     for name in ["CLAUDE.md", "AGENTS.md"] {
         let path = dir.join(name);
         if std::fs::read(&path).is_ok_and(|body| WRITTEN_GUIDES.contains(&sha256_hex(&body).as_str())) {
@@ -505,7 +678,7 @@ mod tests {
         local
             .run_until(async {
                 let (tx, mut rx) = mpsc::unbounded_channel();
-                watch_mods(move |ids| {
+                let _watcher = watch_mods(&mods_dir(), move |ids| {
                     let _ = tx.send(ids);
                 });
                 tokio::time::sleep(Duration::from_millis(100)).await;

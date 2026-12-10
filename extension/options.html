@@ -19,6 +19,11 @@
         <div><a class="btn primary" href="welcome.html?setup">Continue setup</a></div>
       </section>
 
+      <section id="general-section" class="section" aria-labelledby="general-h" hidden>
+        <h2 id="general-h">General</h2>
+        <div id="mods-folder" class="setting"></div>
+      </section>
+
       <section id="agents-section" class="section" aria-labelledby="agents-h" hidden>
         <h2 id="agents-h">Agents</h2>
         <div id="agents"></div>
@@ -28,10 +33,10 @@
 
       <section id="mods-section" class="section" aria-labelledby="mods-h" hidden>
         <h2 id="mods-h">Mods</h2>
+        <p id="mods-missing" class="muted mods-missing" hidden>Mods folder not found</p>
         <div id="mods-empty" class="mods-empty" hidden></div>
         <div id="mods" class="mod-groups"></div>
         <div id="mods-status" class="mods-status"></div>
-        <div id="mods-updates" class="mods-updates" hidden></div>
       </section>
     </main>
 

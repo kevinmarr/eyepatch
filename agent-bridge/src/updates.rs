@@ -1,7 +1,8 @@
 //! Updates for mods that came from the web. Userscripts and UserCSS styles
 //! name where newer versions are (`@updateURL`, `@downloadURL`); a mod
 //! installed from a URL also remembers that URL. Agent Bridge checks them
-//! once a day (and when asked), and Settings offers each newer version.
+//! once a day and when Settings opens (see `check_is_due`), and Settings
+//! offers each newer version.
 //!
 //! A mod someone changed (the agent or the user) stops getting offers: we
 //! keep a hash of the file as it was installed or last updated, and an
@@ -17,19 +18,21 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 use tokio::sync::Mutex;
 
-use crate::config::{home, mods_dir};
+use crate::config::{mods_dir, profile, profile_dir};
 use crate::http::sha256_hex;
 use crate::modfile::{parse_user_css_meta, parse_user_script_meta, Meta, CSS_EXT};
 
 const DAY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 
 fn state_file() -> PathBuf {
-    home().join("mod-updates.json")
+    profile_dir().join("mod-updates.json")
 }
 
-/// mod-updates.json: { installed: {id: {sha256, source?}}, available: {id: {version, url}}, errors: {id: message}, lastCheck }.
+/// mod-updates.json: { installed: {id: {sha256, source?}}, available: {id: {version, url}}, errors: {id: message}, checked: [id], lastCheck }.
 struct State {
     installed: Map<String, Value>,
+    /// The mods the last check looked at.
+    checked: Vec<Value>,
     available: Map<String, Value>,
     errors: Map<String, Value>,
     last_check: f64,
@@ -48,11 +51,17 @@ impl State {
 fn read_state() -> State {
     let s: Value = std::fs::read_to_string(state_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
     let obj = |k: &str| s[k].as_object().cloned().unwrap_or_default();
-    State { installed: obj("installed"), available: obj("available"), errors: obj("errors"), last_check: s["lastCheck"].as_f64().unwrap_or(0.0) }
+    State {
+        installed: obj("installed"),
+        checked: s["checked"].as_array().cloned().unwrap_or_default(),
+        available: obj("available"),
+        errors: obj("errors"),
+        last_check: s["lastCheck"].as_f64().unwrap_or(0.0),
+    }
 }
 
 fn write_state(s: &State) -> Result<(), String> {
-    let out = json!({ "installed": s.installed, "available": s.available, "errors": s.errors, "lastCheck": s.last_check });
+    let out = json!({ "installed": s.installed, "checked": s.checked, "available": s.available, "errors": s.errors, "lastCheck": s.last_check });
     std::fs::write(state_file(), serde_json::to_string_pretty(&out).unwrap() + "\n").map_err(|e| e.to_string())
 }
 
@@ -65,6 +74,23 @@ async fn update_state<T>(f: impl FnOnce(&mut State) -> T) -> Result<T, String> {
     let out = f(&mut s);
     write_state(&s)?;
     Ok(out)
+}
+
+/// A mod's file was renamed: what's known about where it came from goes with it.
+pub async fn rename_installed(from: &str, to: &str) -> Result<(), String> {
+    update_state(|s| {
+        for map in [&mut s.installed, &mut s.available, &mut s.errors] {
+            if let Some(v) = map.remove(from) {
+                map.insert(to.to_string(), v);
+            }
+        }
+        for id in &mut s.checked {
+            if id == from {
+                *id = json!(to);
+            }
+        }
+    })
+    .await
 }
 
 fn meta_of(id: &str, src: &str) -> Option<Meta> {
@@ -231,10 +257,12 @@ pub async fn check_for_updates(on_change: Rc<dyn Fn()>) {
     let state = read_state();
     let mut found = Map::new();
     let mut errors = Map::new();
+    let mut checked = Vec::new();
     for (id, content) in &files {
         let meta = meta_of(id, content);
         let (check, download) = sources(meta.as_ref(), state.source_of(id).as_deref());
         let (Some(check), Some(download)) = (check, download) else { continue };
+        checked.push(json!(id));
         if state.sha_of(id).is_some_and(|sha| sha != sha256_hex(content.as_bytes())) {
             continue;
         }
@@ -255,6 +283,7 @@ pub async fn check_for_updates(on_change: Rc<dyn Fn()>) {
     let saved = update_state(|s| {
         s.available = found;
         s.errors = errors;
+        s.checked = checked;
         s.last_check = now_ms();
     })
     .await;
@@ -297,11 +326,24 @@ pub async fn apply_update(id: &str) -> Result<(), String> {
 }
 
 /// Check once a day, from when Agent Bridge starts.
+/// Whether the last check is older than `max_age_ms` (Settings opening checks again then).
+/// Whether to check when Settings opens: the last check is older than
+/// `max_age_ms`, or a mod that can be updated has come since.
+pub fn check_is_due(max_age_ms: f64) -> bool {
+    let state = read_state();
+    now_ms() - state.last_check > max_age_ms
+        || mod_files().iter().any(|(id, content)| {
+            let (check, download) = sources(meta_of(id, content).as_ref(), state.source_of(id).as_deref());
+            check.is_some() && download.is_some() && !state.checked.iter().any(|c| c == id)
+        })
+}
+
 pub fn schedule_update_checks(on_change: Rc<dyn Fn()>) {
     tokio::task::spawn_local(async move {
         tokio::time::sleep(Duration::from_secs(60)).await;
         loop {
-            if now_ms() - read_state().last_check > DAY_MS {
+            // No profile yet (the extension never said hello): no mods to check.
+            if profile().is_some() && now_ms() - read_state().last_check > DAY_MS {
                 check_for_updates(on_change.clone()).await;
             }
             tokio::time::sleep(Duration::from_secs(60 * 60)).await;

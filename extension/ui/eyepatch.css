@@ -27,9 +27,9 @@
   /* Color. Black and white; red only for errors and destructive actions. */
   --bg: #FFFFFF;
   --surface: #F4F4F2;      /* bubbles, code, pills, chips, hover, alerts */
-  --line: #E5E5E2;         /* hairlines on floating things only (message box, menus, outlined boxes) */
+  --line: #E5E5E2;         /* hairlines: floating things, outlined boxes, and between settings (see the skill) */
   --text: #19191B;
-  --text-muted: #5C5C61;   /* secondary text, quiet buttons */
+  --text-muted: #66666B;   /* secondary text, quiet buttons */
   --text-faint: #737378;   /* icons, meta, placeholders (on --bg only; use --text-muted on --surface) */
   --inverse: #19191B;      /* primary button, send, stop, switch on */
   --on-inverse: #FFFFFF;
@@ -54,6 +54,11 @@
   --fs-small: 13.5px;  /* tool rows */
   --fs-meta: 13px;     /* pills, model picker, timestamps */
   --fs-code: 12px;
+  /* The Settings page and its dialogs: four levels, then the UI sizes above. */
+  --fs-title: 34px;    /* the page's title (Settings, the welcome page) */
+  --fs-section: 22px;  /* a section, a dialog's title, a setup step */
+  --fs-group: 16px;    /* a group in a section (a site), an empty state's heading, a mod in the install dialog */
+  --fs-item: 15px;     /* one thing: an agent, a mod, a setting, an option (500) */
   --lh-body: 1.6;
   --lh-ui: 1.4;
   --lh-code: 1.7;
@@ -80,7 +85,7 @@
     --surface: #242426;
     --line: #333336;
     --text: #EDEDEB;
-    --text-muted: #ABABAF;
+    --text-muted: #A2A2A6;
     --text-faint: #8E8E93;
     --inverse: #EDEDEB;
     --on-inverse: #161617;
@@ -171,7 +176,7 @@ svg.icon { flex: none; display: block; }
 .chip {
   display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px 0 11px;
   border: 1px solid var(--line); border-radius: 17px; background: transparent; color: var(--text);
-  font-size: 14px; white-space: nowrap;
+  font-size: var(--fs-ui); white-space: nowrap;
 }
 .chip:hover { background: var(--surface); }
 .chip .icon { color: var(--text-faint); }
@@ -412,7 +417,7 @@ button.tool:hover { background: var(--surface); }
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z'/%3E%3Cpath d='M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .md blockquote > * { margin: 0; }
-.md hr { width: 100%; height: 1px; border: 0; background: var(--line); margin: 6px 0; } /* the one allowed rule: the agent wrote it */
+.md hr { width: 100%; height: 1px; border: 0; background: var(--line); margin: 6px 0; } /* the agent wrote it */
 .md .table-wrap { overflow-x: auto; }
 .md table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; line-height: 1.45; }
 .md th { padding: 6px 10px; text-align: left; font-weight: 500; color: var(--text-muted); background: var(--surface); }
@@ -425,10 +430,10 @@ button.tool:hover { background: var(--surface); }
 
 .page { width: min(720px, 100% - 48px); margin: 0 auto; padding: 88px 0 80px; display: flex; flex-direction: column; gap: 56px; font-size: 15px; line-height: 1.5; }
 .page-title { display: flex; align-items: center; gap: 14px; }
-.page-title h1 { margin: 0; font-size: 34px; line-height: 1.2; font-weight: 600; letter-spacing: -0.025em; }
+.page-title h1 { margin: 0; font-size: var(--fs-title); line-height: 1.2; font-weight: 600; letter-spacing: -0.025em; }
 .section { display: flex; flex-direction: column; gap: 8px; }
-.section > h2 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600; letter-spacing: -0.015em; }
-.group-title { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 1.4; font-weight: 600; }
+.section > h2 { margin: 0; font-size: var(--fs-section); line-height: 1.3; font-weight: 600; letter-spacing: -0.015em; }
+.group-title { margin: 0; display: flex; align-items: center; gap: 8px; font-size: var(--fs-group); line-height: 1.4; font-weight: 600; }
 .group-title .icon { color: var(--text-muted); }
 .group-title.danger { color: var(--danger); }
 .group-items { display: flex; flex-direction: column; padding-left: 24px; }
@@ -440,10 +445,21 @@ button.tool:hover { background: var(--surface); }
 .row { display: flex; align-items: center; gap: 16px; min-height: 64px; }
 .row.agent { min-height: 72px; }
 .row .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.row .name { font-size: 15px; font-weight: 500; line-height: 1.4; }
-.row.agent .name { font-size: 16px; }
+.row .name { font-size: var(--fs-item); font-weight: 500; line-height: 1.4; }
 .row .sub { font-size: var(--fs-ui); line-height: 1.45; color: var(--text-muted); }
 .row .sub.danger { color: var(--danger); }
+/* A setting: its name and current value on the left, what changes it on the
+   right (a button, a switch, a dropdown). Settings in a run are separated by
+   hairlines. */
+.setting { display: flex; align-items: center; gap: 16px; padding: 14px 0; }
+.setting + .setting { border-top: 1px solid var(--line); }
+.setting .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.setting .name { font-size: var(--fs-item); font-weight: 500; line-height: 1.4; } /* one setting, not a heading */
+.setting .sub { font-size: var(--fs-ui); line-height: 1.45; color: var(--text-muted); overflow-wrap: anywhere; }
+.setting .sub.danger { color: var(--danger); }
+.setting .path { font-family: var(--mono); font-size: var(--fs-meta); }
+.setting .actions { display: flex; align-items: center; gap: 8px; flex: none; }
+
 /* A flow opened under a row (authentication, installing): an outlined box aligned with the name. */
 .inset-box { margin: 0 0 16px 60px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-xl); display: flex; flex-direction: column; gap: 12px; }
 .inset-box.list { padding: 6px; gap: 2px; }
@@ -453,12 +469,12 @@ button.tool:hover { background: var(--surface); }
 .var-grid { display: grid; grid-template-columns: minmax(120px, max-content) minmax(0, 1fr); grid-auto-rows: minmax(40px, auto); align-items: center; gap: 8px 20px; }
 .var-label { font-size: var(--fs-ui); color: var(--text-muted); }
 .var-grid .field { width: 100%; max-width: 320px; }
-.field.mono { font-family: var(--mono); font-size: 13px; }
+.field.mono { font-family: var(--mono); font-size: var(--fs-meta); }
 .var-grid .menu-anchor { position: relative; display: flex; max-width: 320px; }
 .var-grid .range, .var-grid .number, .var-grid .color, .var-grid .switch-cell { display: flex; align-items: center; gap: 10px; }
 .var-grid .number .field { max-width: 120px; }
 .var-grid input[type="range"] { flex: 1; min-width: 0; max-width: 260px; margin: 0; accent-color: var(--text); }
-.var-grid output, .var-grid .color code { font-family: var(--mono); font-size: 12px; color: var(--text-muted); }
+.var-grid output, .var-grid .color code { font-family: var(--mono); font-size: var(--fs-meta); color: var(--text-muted); }
 .var-grid output { min-width: 44px; text-align: right; }
 .var-grid input[type="color"] { width: 36px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-xs); background: none; cursor: pointer; }
 @media (max-width: 480px) { .var-grid:not(.compact) { grid-template-columns: 1fr; grid-auto-rows: auto; gap: 6px; } }
@@ -470,16 +486,16 @@ button.tool:hover { background: var(--surface); }
 .option { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 8px 8px 14px; border: 0; border-radius: var(--r-md); background: transparent; text-align: left; }
 .option:hover { background: var(--surface); }
 .option .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.option .name { font-size: 15px; line-height: 1.4; }
+.option .name { font-size: var(--fs-item); font-weight: 500; line-height: 1.4; }
 .option .sub { font-size: var(--fs-ui); line-height: 1.45; color: var(--text-muted); }
 .option > .icon { color: var(--text-faint); }
 /* Inline confirmation: the row turns into a gray band. */
 .confirm { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--r-xl); background: var(--surface); }
 .confirm .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.confirm .name { font-size: 15px; font-weight: 500; line-height: 1.4; }
+.confirm .name { font-size: var(--fs-item); font-weight: 500; line-height: 1.4; }
 .confirm .sub { font-size: var(--fs-ui); line-height: 1.45; color: var(--text-muted); }
 .terminal { margin: 0; padding: 12px 14px; border-radius: var(--r-lg); background: var(--code); font-family: var(--mono); font-size: var(--fs-code); line-height: var(--lh-code); color: var(--text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
-.field { height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg); outline: none; }
+.field { height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg); outline: none; font-size: var(--fs-ui); }
 .field:focus { border-color: var(--text-faint); }
 /* A dropdown: a .field-looking button that opens a .menu of options below it. Never a native <select>. */
 .select { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0 10px 0 12px; text-align: left; }

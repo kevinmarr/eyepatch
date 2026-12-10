@@ -52,6 +52,7 @@ function connectPort() {
   port.onMessage.addListener((msg) => {
     if (msg.type === "state") render(msg.state);
     else if (msg.type === "mod_imported") imported(msg);
+    else if (msg.type === "mods_folder_done") folderEvent(msg);
     else if (msg.type === "mod_update_failed") {
       updatingMod = null;
       showModsStatus([`Couldn’t update ${msg.id}: ${msg.error}`]);
@@ -74,6 +75,7 @@ function render(s) {
   renderAgents(s);
   renderAddStatus(s);
   renderMods(s);
+  renderModsFolder(s);
   renderAddDialog();
 }
 
@@ -429,7 +431,11 @@ const missingPermissions = (mod) => (mod.error ? [] : OPTIONAL.filter((o) => mod
 function renderMods(s) {
   const mods = s.mods ?? [];
   $("mods-section").hidden = !s.connected && !mods.length;
-  $("mods-empty").hidden = Boolean(mods.length);
+  // A chosen folder that's missing has no mods to list, not "No mods yet".
+  const missing = Boolean(s.modsFolder?.missing);
+  $("mods-missing").hidden = !missing;
+  $("mods").hidden = missing;
+  $("mods-empty").hidden = missing || Boolean(mods.length);
   // No mods yet: examples to start from, once there's an agent to make them.
   const examples = installedAgents(s).length > 0;
   if (!mods.length && $("mods-empty").dataset.examples !== String(examples)) {
@@ -452,7 +458,6 @@ function renderMods(s) {
   // the list (the controls already show them, and a slider keeps its drag).
   const keyed = mods.map((m) => (m.id === editingVars ? { ...m, vars: m.vars?.map(({ value, ...v }) => v) } : m));
   const updates = s.modUpdates?.mods ?? {};
-  renderUpdatesLine(s);
   const key = JSON.stringify([keyed, confirming, currentMod, [...permitted], editingVars, updates, updatingMod]);
   if (key === modsKey) return arrived && showCurrentMod();
   modsKey = key;
@@ -478,6 +483,7 @@ function renderMods(s) {
               `<div class="actions"><button type="button" class="btn quiet" data-do="confirm-cancel">Cancel</button><button type="button" class="btn danger" data-do="delete">Delete</button></div></div>`
             : `<div class="row" data-mod="${esc(m.id)}"${m.id === currentMod ? ` aria-current="true" tabindex="-1"` : ""}><div class="main"><span class="name">${esc(m.name)}${site === OTHER_MODS ? sitesIcon(sitesOf(m)) : ""}</span>` +
               `<span class="sub${m.error ? " danger" : ""}" title="${esc([m.error ?? m.description, ...(m.warnings ?? []), m.id].filter(Boolean).join("\n"))}">${esc(m.error ?? m.description ?? m.id)}</span>` +
+              (updates[m.id]?.error ? `<span class="sub" title="${esc(updates[m.id].error)}">Couldn’t check for updates</span>` : "") +
               `</div>` +
               (updates[m.id]?.version
                 ? `<button type="button" class="btn" data-do="update"${updatingMod === m.id ? " disabled" : ""}>${updatingMod === m.id ? "Updating…" : `Update to ${esc(updates[m.id].version)}`}</button>`
@@ -487,7 +493,7 @@ function renderMods(s) {
               (m.vars?.length && !m.error
                 ? `<button type="button" class="icon-btn lg" data-do="vars" aria-label="Settings for ${esc(m.name)}" aria-expanded="${editingVars === m.id}" title="Settings">${icon(editingVars === m.id ? "x" : "sliders-horizontal")}</button>`
                 : "") +
-              `<button type="button" class="icon-btn lg" data-do="reveal" aria-label="Show ${esc(m.name)} in its folder" title="Show in folder">${icon("folder-open")}</button>` +
+              `<button type="button" class="icon-btn lg" data-do="open" aria-label="Open ${esc(m.name)}" title="Open file">${icon("file-code")}</button>` +
               `<button type="button" class="icon-btn lg" data-do="ask-delete" aria-label="Delete ${esc(m.name)}" title="Delete">${icon("trash-2")}</button></div>` +
               (editingVars === m.id && m.vars?.length ? varsBox(m) : ""),
         )
@@ -498,28 +504,46 @@ function renderMods(s) {
   if (arrived) showCurrentMod();
 }
 
-/** "Check for updates", once any mod came from the web. */
-function renderUpdatesLine(s) {
-  const u = s.modUpdates;
-  const box = $("mods-updates");
-  box.hidden = !s.connected || !u || !Object.keys(u.mods).length;
-  if (box.hidden) return;
-  // A finished update: the version it offered is gone.
-  if (updatingMod && !u.mods[updatingMod]?.version) updatingMod = null;
-  const ago = (t) => {
-    const m = Math.round((Date.now() - t) / 60000);
-    return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
-  };
-  const errors = Object.entries(u.mods).filter(([, x]) => x.error).map(([id]) => s.mods?.find((m) => m.id === id)?.name ?? id);
-  const html = u.checking
-    ? `<span class="waiting">${icon("loader-circle", { size: 15, stroke: 2.25, cls: "spin" })}Checking for updates…</span>`
-    : `<button type="button" class="btn quiet" data-do="check-updates">Check for updates</button>` +
-      (u.lastCheck ? `<span class="muted" title="${esc(new Date(u.lastCheck).toLocaleString())}">Checked ${ago(u.lastCheck)}</span>` : "") +
-      (errors.length ? `<span class="error-text">Couldn’t check ${esc(siteList(errors))}</span>` : "");
+// ---------- the mods folder ----------
+// This profile's own folder, or one the user chose with the system's folder
+// dialog (Eyepatch Agent Bridge shows it). The mods always move along.
+
+let folderBusy = false; // the folder dialog is open, or the mods are moving
+let folderError = null;
+
+function renderModsFolder(s) {
+  const box = $("mods-folder");
+  const f = s.modsFolder;
+  $("general-section").hidden = !s.connected || !f;
+  if (!s.connected || !f) return;
+  const off = folderBusy ? " disabled" : "";
+  const sub = f.missing
+    ? `<span class="sub danger">Not found: <span class="path">${esc(f.display)}</span></span>`
+    : `<span class="sub path" title="${esc(f.path)}">${esc(f.display)}</span>`;
+  const html =
+    `<div class="main"><span class="name">Mods folder</span>${sub}` +
+    (folderError ? `<span class="sub danger">${esc(folderError)}</span>` : "") +
+    `</div><div class="actions">` +
+    (f.missing ? "" : `<button type="button" class="icon-btn lg" data-do="folder-open" aria-label="Open mods folder" title="Open folder"${off}>${icon("folder-open")}</button>`) +
+    (f.custom ? `<button type="button" class="btn quiet" data-do="folder-default"${off}>Use default</button>` : "") +
+    `<button type="button" class="btn${f.missing ? " primary" : ""}" data-do="folder-change"${off}>Change…</button></div>`;
   if (box.dataset.html !== html) box.innerHTML = box.dataset.html = html;
 }
-$("mods-updates").addEventListener("click", (e) => {
-  if (e.target.closest("[data-do=check-updates]")) post({ type: "mods_check_updates" });
+
+function folderEvent(msg) {
+  folderBusy = false;
+  folderError = msg.error ?? null;
+  if (state) rerender();
+}
+
+$("mods-folder").addEventListener("click", (e) => {
+  const what = e.target.closest("[data-do]")?.dataset.do;
+  if (!what) return;
+  if (what === "folder-open") return post({ type: "mods_folder_open" });
+  folderError = null;
+  folderBusy = true;
+  post({ type: what === "folder-change" ? "mods_folder_choose" : "mods_folder_default" });
+  rerender();
 });
 
 /** A UserCSS mod's @var settings, in an inset box under its row. */
@@ -568,7 +592,7 @@ $("mods").addEventListener("click", (e) => {
     sw.setAttribute("aria-checked", String(enabled));
     return post({ type: "mod_set_enabled", id, enabled });
   }
-  if (what === "reveal") return post({ type: "mod_reveal", id });
+  if (what === "open") return post({ type: "mod_open", id });
   if (what === "update") {
     updatingMod = id;
     showModsStatus([]);
