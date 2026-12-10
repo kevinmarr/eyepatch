@@ -138,8 +138,8 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
   case). Sections `.section` > `h2`. A section's parts can have their own
   heading (`.subsection` > `.subsection-head` > `h3`, 18.5 px, actions for
   the part on its right).
-- **Settings** (`.setting`): name (18.5 px, the level of a subsection
-  heading) with its current value as a muted sub line, and what changes it
+- **Settings** (`.setting`): name (15 px, 500, like a row's name; never
+  styled as a heading) with its current value as a muted sub line, and what changes it
   on the right (`.btn`, a switch, a dropdown). A value that's a path is mono
   (`.path`). Hairlines between settings in a run, and under one that heads
   a list (`.setting.heads`).

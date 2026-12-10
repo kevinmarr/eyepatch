@@ -444,15 +444,15 @@ button.tool:hover { background: var(--surface); }
 .setting { display: flex; align-items: center; gap: 16px; padding: 14px 0; }
 .setting + .setting { border-top: 1px solid var(--line); }
 .setting .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.setting .name { font-size: var(--fs-h2); font-weight: 600; line-height: 1.35; }
+.setting .name { font-size: 15px; font-weight: 500; line-height: 1.4; } /* as a row's name: it's one setting, not a heading */
 .setting .sub { font-size: var(--fs-ui); line-height: 1.45; color: var(--text-muted); overflow-wrap: anywhere; }
 .setting .sub.danger { color: var(--danger); }
 .setting .path { font-family: var(--mono); font-size: 13px; }
 .setting .actions { display: flex; align-items: center; gap: 8px; flex: none; }
 /* A setting over a list it applies to (the mods folder over the mods): a hairline under it. */
 .setting.heads { padding: 4px 0 18px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
-/* A part of a section with its own heading (as big as a setting's name), and
-   actions for the whole part on the right of it. */
+/* A part of a section with its own heading, and actions for the whole part
+   on the right of it. */
 .subsection { display: flex; flex-direction: column; }
 .subsection-head { display: flex; align-items: center; gap: 12px; min-height: 36px; }
 .subsection-head h3 { flex: 1; margin: 0; font-size: var(--fs-h2); font-weight: 600; line-height: 1.35; }
