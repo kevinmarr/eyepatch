@@ -5,7 +5,7 @@
 .title-block .alerts { padding: 0; }
 .alert .command { align-self: stretch; }
 
-.command { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: var(--r-lg); background: var(--code); font-family: var(--mono); font-size: 13px; }
+.command { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: var(--r-lg); background: var(--code); font-family: var(--mono); font-size: var(--fs-meta); }
 .command code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
 .working { display: flex; align-items: center; gap: 8px; font-size: var(--fs-ui); color: var(--text-muted); }
 
@@ -49,7 +49,7 @@
 /* No mods yet: a dashed panel where the mods will go, unlike a row of content. */
 .mods-empty { margin-top: 6px; padding: 32px 24px 28px; border: 1px dashed var(--line); border-radius: var(--r-xl); display: flex; flex-direction: column; align-items: center; text-align: center; }
 .mods-empty .art { color: var(--text-faint); max-width: 100%; height: auto; margin-bottom: 18px; }
-.mods-empty h3 { margin: 0; font-size: 15px; line-height: 1.4; font-weight: 600; }
+.mods-empty h3 { margin: 0; font-size: var(--fs-group); line-height: 1.4; font-weight: 600; }
 .mods-empty p { margin: 2px 0 16px; font-size: var(--fs-ui); color: var(--text-muted); }
 .mods-empty .chips { justify-content: center; }
 .mods-status:empty { display: none; }
@@ -57,7 +57,7 @@
 
 /* Install a mod from the web */
 .install-body { outline: none; padding: 4px 24px 24px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; }
-.install-body .name { font-size: 16px; font-weight: 600; }
+.install-body .name { font-size: var(--fs-group); font-weight: 600; }
 .install-body dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; font-size: var(--fs-ui); }
 .install-body dt { color: var(--text-muted); }
 .install-body dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
@@ -66,7 +66,7 @@
 /* Add an agent */
 .dialog[open] { display: flex; flex-direction: column; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 16px 8px 24px; }
-.dialog-head h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
+.dialog-head h2 { margin: 0; font-size: var(--fs-section); font-weight: 600; letter-spacing: -0.01em; flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
 .dialog-head h2 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #add-dialog .dialog-head { gap: 8px; }
 .add-pick { display: flex; flex-direction: column; min-height: 0; }
@@ -96,7 +96,5 @@
 /* A UserCSS mod's @var settings */
 .inset-box.vars { margin: 0 0 8px; display: flex; flex-direction: column; gap: 12px; }
 .var-actions { display: flex; justify-content: flex-end; }
-/* "Check for updates", on the right of "All mods". */
-.mods-updates { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px; font-size: var(--fs-ui); }
-.mods-updates .btn.quiet { margin-right: -14px; }
+.mods-missing { margin: 6px 0 0; font-size: var(--fs-ui); }
 

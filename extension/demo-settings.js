@@ -48,7 +48,7 @@ const full = {
     opencode: { agent: "OpenCode", state: "authenticated", accounts: [{ label: "OpenRouter API key" }], methods: [], restartPending: true },
   },
   modsFolder: { path: "/Users/person/.eyepatch/profiles/3f2a9c1e/mods", display: "~/.eyepatch/profiles/3f2a9c1e/mods", custom: false, missing: false },
-  modUpdates: { checking: false, lastCheck: Date.now() - 3 * 3600e3, mods: { "kl-wine-searcher.user.js": { version: "2.1.0" }, "dark-mode.user.css": { edited: true } } },
+  modUpdates: { checking: false, lastCheck: Date.now() - 3 * 3600e3, mods: { "kl-wine-searcher.user.js": { version: "2.1.0" }, "dark-mode.user.css": { edited: true }, "search-hide-ai.user.js": { error: "HTTP 404" } } },
   mods: [
     { id: "substack-readable-toc.user.css", sites: ["substack.com"], name: "Substack: legible table of contents", description: "Moves the contents into the margin and highlights the current section", enabled: true, vars: [
       { name: "accent", type: "color", label: "Highlight color", default: "#1a73e8", value: "#d93025" },

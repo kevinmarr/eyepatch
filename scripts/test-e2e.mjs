@@ -290,10 +290,9 @@ check("…with the menu still open", await panel.locator("#more-menu .var-grid")
 write("upd.user.js", updScript("1.0"));
 const updPage = await ctx.newPage();
 await updPage.goto(`chrome-extension://${id}/options.html`);
-await updPage.locator('[data-do="check-updates"]').click({ timeout: 8000 }).catch(() => {});
 const updBtn = updPage.locator('#mods .row[data-mod="upd.user.js"] [data-do="update"]');
 await updBtn.waitFor({ timeout: 8000 }).catch(() => {});
-check("Settings offers a mod's update", (await updBtn.innerText().catch(() => "")) === "Update to 2.0", await updPage.locator("#mods-updates").innerText().catch(() => ""));
+check("Settings offers a mod's update", (await updBtn.innerText().catch(() => "")) === "Update to 2.0", await updPage.locator('#mods .row[data-mod="upd.user.js"]').innerText().catch(() => ""));
 await updBtn.click({ timeout: 2000 }).catch(() => {});
 for (let i = 0; i < 40 && !fs.readFileSync(path.join(MODS, "upd.user.js"), "utf8").includes("v2.0"); i++) await updPage.waitForTimeout(100);
 check("…and installs it", fs.readFileSync(path.join(MODS, "upd.user.js"), "utf8").includes("// v2.0"));

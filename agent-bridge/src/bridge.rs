@@ -17,7 +17,7 @@ use crate::mods::{delete_mod, import_mod, load_mods, reveal_mod, set_mod_enabled
 use crate::profile::{change_folder, folder_view, pick_folder};
 use crate::tools::ToolServer;
 use crate::update::{clean_up_after_update, self_update, UpdateOptions};
-use crate::updates::{apply_update, check_for_updates, forget_installed, record_installed, schedule_update_checks, updates_view};
+use crate::updates::{apply_update, check_for_updates, check_is_due, forget_installed, record_installed, schedule_update_checks, updates_view};
 
 pub struct Bridge {
     pub extension: Rc<Extension>,
@@ -280,7 +280,8 @@ fn on_message(extension: &Rc<Extension>, chats: &Rc<Chats>, msg: &Value) {
             }
             Err(e) => fail(&id, e),
         },
-        "mods_check_updates" => {
+        // Settings opened: look for mod updates, unless that was done in the last hour.
+        "mods_check_updates_if_due" if check_is_due(60.0 * 60.0 * 1000.0) => {
             tokio::task::spawn_local(check_for_updates(Rc::new(move || send_updates(&ext))));
         }
         "mod_update" => {

@@ -180,7 +180,10 @@ function start(accept) {
       send({ type: "hello", extensionVersion: chrome.runtime.getManifest().version, tabs: tabs.map((t) => t.id), profileId: id });
       // Panels that are already open get their chat back.
       for (const tabId of panels.keys()) send({ type: "open_chat", tabId });
-      if (optionsPages.size) send({ type: "options_open" });
+      if (optionsPages.size) {
+        send({ type: "options_open" });
+        send({ type: "mods_check_updates_if_due" });
+      }
     },
     (e) => console.error("[eyepatch] hello:", e),
   );
@@ -448,6 +451,8 @@ chrome.runtime.onConnect.addListener((port) => {
   port.postMessage({ type: "state", state: optionsState() });
   // Agent Bridge starts the installed agents so their sign-in status shows.
   if (optionsPages.size === 1) send({ type: "options_open" });
+  // Each Settings page that opens shows up-to-date offers.
+  send({ type: "mods_check_updates_if_due" });
   port.onDisconnect.addListener(() => {
     optionsPages.delete(port);
     if (!optionsPages.size) send({ type: "options_close" });
@@ -455,7 +460,7 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onMessage.addListener((msg) => {
     if (msg.type === "color_scheme") return setToolbarIcon(msg.dark);
     if (msg.type === "mod_delete") gm.forget(msg.id);
-    if (["agent_install", "agent_remove", "agents_refresh", "auth_start", "auth_input", "auth_cancel", "auth_recheck", "mod_set_enabled", "mod_set_vars", "mod_delete", "mod_reveal", "mod_import", "mod_update", "mods_check_updates", "mods_folder_choose", "mods_folder_default"].includes(msg.type)) send(msg);
+    if (["agent_install", "agent_remove", "agents_refresh", "auth_start", "auth_input", "auth_cancel", "auth_recheck", "mod_set_enabled", "mod_set_vars", "mod_delete", "mod_reveal", "mod_import", "mod_update", "mods_folder_choose", "mods_folder_default"].includes(msg.type)) send(msg);
   });
 });
 

@@ -284,8 +284,8 @@ against any `#sha256=…`). Supported:
   `User-Agent`, …), and a redirect to a host not in `@connect` is made but its
   response withheld.
 
-Mods from the web are checked for updates once a day (and from Settings'
-**Check for updates**), using `@updateURL`, `@downloadURL` or the URL they
+Mods from the web are checked for updates once a day, and when Settings opens
+if the last check is over an hour old, using `@updateURL`, `@downloadURL` or the URL they
 were installed from. Settings offers each newer version. A mod that was
 changed since it was installed or last updated stops getting offers, since
 updating it would throw the changes away.
