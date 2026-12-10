@@ -19,6 +19,8 @@ struct Host {
     inbox: Vec<Value>,
     max_frame: usize,
     home: PathBuf,
+    /// Answer every apply_mods call the test isn't waiting for, as the extension does.
+    answer_mods: bool,
 }
 
 impl Host {
@@ -66,7 +68,7 @@ impl Host {
             }
         });
         let stdin = child.stdin.take();
-        Host { child, stdin, rx, inbox: vec![], max_frame: 0, home: home.to_path_buf() }
+        Host { child, stdin, rx, inbox: vec![], max_frame: 0, home: home.to_path_buf(), answer_mods: false }
     }
 
     fn send(&mut self, msg: Value) {
@@ -83,6 +85,15 @@ impl Host {
         loop {
             if let Some(i) = self.inbox.iter().position(&pred) {
                 return self.inbox.remove(i);
+            }
+            if self.answer_mods {
+                // Browser calls wait for apply_mods to be answered.
+                let (mods, rest): (Vec<Value>, Vec<Value>) =
+                    std::mem::take(&mut self.inbox).into_iter().partition(|m| m["type"] == "tool_call" && m["method"] == "apply_mods");
+                self.inbox = rest;
+                for call in mods {
+                    self.send(json!({ "type": "tool_result", "id": call["id"], "result": { "errors": {} } }));
+                }
             }
             let left = deadline.saturating_duration_since(Instant::now());
             match self.rx.recv_timeout(left) {
@@ -172,6 +183,9 @@ fn host_end_to_end() {
     assert!(!profile.join("profile.json").exists());
     assert!(profile.join("mods/big-2.user.css").exists() && profile.join("mods/big.user.css").exists());
     assert!(!other.join("big-2.user.css").exists());
+
+    // macOS reports the move a moment later as a change, which pushes the mods again.
+    host.answer_mods = true;
 
     // A chat's agent reaches the browser tools through `eyepatch-agent-bridge mcp`.
     host.send(json!({ "type": "open_chat", "tabId": 1 }));
