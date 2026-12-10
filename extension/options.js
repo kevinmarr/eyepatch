@@ -493,7 +493,7 @@ function renderMods(s) {
               (m.vars?.length && !m.error
                 ? `<button type="button" class="icon-btn lg" data-do="vars" aria-label="Settings for ${esc(m.name)}" aria-expanded="${editingVars === m.id}" title="Settings">${icon(editingVars === m.id ? "x" : "sliders-horizontal")}</button>`
                 : "") +
-              `<button type="button" class="icon-btn lg" data-do="reveal" aria-label="Show ${esc(m.name)} in its folder" title="Show in folder">${icon("folder-open")}</button>` +
+              `<button type="button" class="icon-btn lg" data-do="open" aria-label="Open ${esc(m.name)}" title="Open file">${icon("file-code")}</button>` +
               `<button type="button" class="icon-btn lg" data-do="ask-delete" aria-label="Delete ${esc(m.name)}" title="Delete">${icon("trash-2")}</button></div>` +
               (editingVars === m.id && m.vars?.length ? varsBox(m) : ""),
         )
@@ -524,6 +524,7 @@ function renderModsFolder(s) {
     `<div class="main"><span class="name">Mods folder</span>${sub}` +
     (folderError ? `<span class="sub danger">${esc(folderError)}</span>` : "") +
     `</div><div class="actions">` +
+    (f.missing ? "" : `<button type="button" class="icon-btn lg" data-do="folder-open" aria-label="Open mods folder" title="Open folder"${off}>${icon("folder-open")}</button>`) +
     (f.custom ? `<button type="button" class="btn quiet" data-do="folder-default"${off}>Use default</button>` : "") +
     `<button type="button" class="btn${f.missing ? " primary" : ""}" data-do="folder-change"${off}>Change…</button></div>`;
   if (box.dataset.html !== html) box.innerHTML = box.dataset.html = html;
@@ -538,6 +539,7 @@ function folderEvent(msg) {
 $("mods-folder").addEventListener("click", (e) => {
   const what = e.target.closest("[data-do]")?.dataset.do;
   if (!what) return;
+  if (what === "folder-open") return post({ type: "mods_folder_open" });
   folderError = null;
   folderBusy = true;
   post({ type: what === "folder-change" ? "mods_folder_choose" : "mods_folder_default" });
@@ -590,7 +592,7 @@ $("mods").addEventListener("click", (e) => {
     sw.setAttribute("aria-checked", String(enabled));
     return post({ type: "mod_set_enabled", id, enabled });
   }
-  if (what === "reveal") return post({ type: "mod_reveal", id });
+  if (what === "open") return post({ type: "mod_open", id });
   if (what === "update") {
     updatingMod = id;
     showModsStatus([]);

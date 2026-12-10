@@ -74,6 +74,10 @@ them rather than a new size:
 | Group | `--fs-group` | 16 / 600 | a site group, an empty state's heading, the mod in the install dialog |
 | Item | `--fs-item` | 15 / 500 | one thing: an agent, a mod, a setting, an option |
 
+The welcome page uses the same title (its heading and each setup step's),
+with its lead text, steps and "Get started" at `--fs-body` (15) and the
+"Set up Eyepatch" label at `--fs-meta`.
+
 Under those: body, buttons and fields at `--fs-ui` (14.5), sub lines and
 meta at `--fs-meta` (13), and values in mono (paths, `@var` values, commands)
 at `--fs-meta` too.
@@ -155,11 +159,12 @@ at `--fs-meta` too.
   styled as a heading) with its current value as a muted sub line, and what changes it
   on the right (`.btn`, a switch, a dropdown). A value that's a path is mono
   (`.path`). Hairlines between settings in a run.
-- **General:** "Mods folder": the folder's path, a quiet "Use default" for
-  a chosen folder, and "Change…", which opens the system's folder dialog
+- **General:** "Mods folder": the folder's path, then an icon button that
+  opens it (`folder-open`, "Open folder"), a quiet "Use default" for a
+  chosen folder, and "Change…", which opens the system's folder dialog
   (Eyepatch Agent Bridge shows it) and moves the mods into the folder
   chosen, without asking. A missing folder: red "Not found:" and the path,
-  and "Change…" primary. Shows once Eyepatch Agent Bridge runs.
+  "Change…" primary, and no open button. Shows once Eyepatch Agent Bridge runs.
 - **Setup:** first-run setup lives on the welcome page (`welcome.html`).
   Until it's finished once (`onboarded` in storage), Settings shows only
   "Finish setting up Eyepatch" and a "Continue setup" button back to it.
@@ -191,8 +196,9 @@ at `--fs-meta` too.
   `.group-items` indented under the name; mods for several sites or every
   site go last under "Other mods", each with a globe after its name that
   lists its sites on hover or focus. Each mod: name, one-line description,
-  `.switch.lg`, then icon buttons for show in folder (`folder-open`) and
-  delete (`trash-2`). Updates are per mod and need no button: Eyepatch
+  `.switch.lg`, then icon buttons for open the file in the system's app for
+  it (`file-code`, "Open file") and delete (`trash-2`). Opening the folder
+  is the Mods folder setting's, not each mod's. Updates are per mod and need no button: Eyepatch
   Agent Bridge checks once a day and when Settings opens (if the last check
   is over an hour old); a mod with a newer version gets an "Update to 2.2.0"
   button, and one whose check failed a muted "Couldn’t check for updates"

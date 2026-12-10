@@ -13,7 +13,7 @@ use crate::agents::AgentManager;
 use crate::chats::Chats;
 use crate::config::{extension_dir, is_profile_id, mods_dir, profile, set_profile};
 use crate::extension::{Event, Extension};
-use crate::mods::{delete_mod, import_mod, load_mods, reveal_mod, set_mod_enabled, set_mod_vars, watch_dir, watch_mods, ModsWatcher};
+use crate::mods::{delete_mod, import_mod, load_mods, open_mod, open_mods_folder, set_mod_enabled, set_mod_vars, watch_dir, watch_mods, ModsWatcher};
 use crate::profile::{change_folder, folder_view, pick_folder};
 use crate::tools::ToolServer;
 use crate::update::{clean_up_after_update, self_update, UpdateOptions};
@@ -295,9 +295,14 @@ fn on_message(extension: &Rc<Extension>, chats: &Rc<Chats>, msg: &Value) {
                 }
             });
         }
-        "mod_reveal" => {
-            if let Err(e) = reveal_mod(&id) {
+        "mod_open" => {
+            if let Err(e) = open_mod(&id) {
                 fail(&id, e);
+            }
+        }
+        "mods_folder_open" => {
+            if let Err(e) = open_mods_folder() {
+                crate::error!("[mods] {e}");
             }
         }
         "mod_import" => {

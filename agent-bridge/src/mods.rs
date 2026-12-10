@@ -272,34 +272,85 @@ async fn try_resolve_assets(m: &mut Mod) -> Result<(), String> {
 
 // ---------- managing mods ----------
 
-/// Show a mod's file in Finder (or the system's file manager).
-pub fn reveal_mod(id: &str) -> Result<(), String> {
+/// Open a mod's file in the app the system opens it with (an editor, usually).
+pub fn open_mod(id: &str) -> Result<(), String> {
     let file = mod_path(id)?;
     if !file.exists() {
         return Err(format!("{} doesn't exist", file.display()));
     }
-    let mut cmd = if cfg!(target_os = "macos") {
-        let mut c = std::process::Command::new("open");
-        c.arg("-R").arg(&file);
+    let cmd = if cfg!(target_os = "macos") {
+        // No app for .js or .css: TextEdit (open -t) rather than an error.
+        let mut c = std::process::Command::new("sh");
+        c.arg("-c").arg(r#"open "$1" 2>/dev/null || open -t "$1""#).arg("sh").arg(&file);
         c
     } else if cfg!(windows) {
-        let mut c = std::process::Command::new("explorer");
-        c.arg(format!("/select,{}", file.display()));
-        c
+        // Windows runs .js files (Windows Script Host) when they're opened;
+        // never that: Notepad, unless .js belongs to something else (an editor).
+        if id.ends_with(".js") && windows_runs_js() {
+            let mut c = std::process::Command::new("notepad");
+            c.arg(&file);
+            c
+        } else {
+            let mut c = std::process::Command::new("explorer");
+            c.arg(&file);
+            c
+        }
     } else {
         let mut c = std::process::Command::new("xdg-open");
-        c.arg(mods_dir());
+        c.arg(&file);
         c
     };
+    launch(cmd, &file);
+    Ok(())
+}
+
+/// Whether .js files are still Windows Script Host's, as they are out of the box.
+fn windows_runs_js() -> bool {
+    let mut c = std::process::Command::new("cmd");
+    c.args(["/c", "assoc", ".js"]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    match c.output() {
+        Ok(out) => {
+            let assoc = String::from_utf8_lossy(&out.stdout).to_ascii_lowercase();
+            !out.status.success() || assoc.contains("jsfile")
+        }
+        Err(_) => true,
+    }
+}
+
+/// Open the mods folder in Finder (or the system's file manager).
+pub fn open_mods_folder() -> Result<(), String> {
+    let dir = mods_dir();
+    if !dir.is_dir() {
+        return Err(format!("{} doesn't exist", dir.display()));
+    }
+    let program = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    let mut cmd = std::process::Command::new(program);
+    cmd.arg(&dir);
+    launch(cmd, &dir);
+    Ok(())
+}
+
+/// Start a program that opens something, without waiting for it.
+fn launch(mut cmd: std::process::Command, what: &Path) {
     // Explorer exits with 1 even when it worked, so only a failure to start counts.
     cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     match cmd.spawn() {
         Ok(mut child) => {
             std::thread::spawn(move || child.wait());
         }
-        Err(e) => crate::error!("[mods] couldn't show {}: {e}", file.display()),
+        Err(e) => crate::error!("[mods] couldn't open {}: {e}", what.display()),
     }
-    Ok(())
 }
 
 fn now_ms() -> u128 {

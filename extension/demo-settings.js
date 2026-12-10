@@ -6,6 +6,7 @@
 // ?demo=walk plays out first run on the welcome page, step by step.
 // Add &os=win (or linux, cros) for other install commands.
 // ?demo=folder_missing: a chosen mods folder that isn't there.
+// ?demo=folder_custom, folder_default_missing, folder_error (Change… fails): the folder setting's other states.
 // ?demo=dialog&screen=<name> opens the Add an agent dialog at one of its
 // screens (see SCREENS below); ?demo=dialog lists them.
 
@@ -76,6 +77,9 @@ const extension_outdated = mismatch("extension_outdated", { bridgeVersion: "0.3.
 // Set up, no mods yet: what comes after the checklist.
 const fresh = { ...structuredClone(full), mods: [], modUpdates: { mods: {} } };
 const folder_missing = { ...structuredClone(full), mods: [], modUpdates: { mods: {} }, modsFolder: { path: "/Volumes/Backup/mods", display: "/Volumes/Backup/mods", custom: true, missing: true } };
+const folder_default_missing = { ...folder_missing, modsFolder: { ...full.modsFolder, missing: true } };
+const folder_custom = { ...structuredClone(full), modsFolder: { path: "/Users/person/code/browser-mods", display: "~/code/browser-mods", custom: true, missing: false } };
+const folder_error = structuredClone(full);
 // Right after setup: one agent, authenticated.
 fresh.agents.installing = fresh.agents.installError = null;
 fresh.agents.list = list.map((a) => ({ ...a, installedVersion: a.id === "claude-acp" ? a.installedVersion : null }));
@@ -167,7 +171,7 @@ function simulate(state, msg, emit) {
 
 export function connect() {
   const listeners = [];
-  const state = structuredClone(screen ? dialogState() : ({ setup, walk, partial, scripts, fresh, folder_missing, updating, update_failed, too_old, extension_outdated }[variant] ?? full));
+  const state = structuredClone(screen ? dialogState() : ({ setup, walk, partial, scripts, fresh, folder_missing, folder_default_missing, folder_custom, folder_error, updating, update_failed, too_old, extension_outdated }[variant] ?? full));
   const emit = () => setTimeout(() => listeners.forEach((l) => l({ type: "state", state: structuredClone(state) })), 0);
   return {
     onMessage: {
@@ -188,6 +192,7 @@ export function connect() {
       if (msg.type === "mods_folder_choose" || msg.type === "mods_folder_default") {
         const path = msg.type === "mods_folder_choose" ? "/Users/person/code/browser-mods" : full.modsFolder.path;
         setTimeout(() => {
+          if (variant === "folder_error") return listeners.forEach((l) => l({ type: "mods_folder_done", error: "Couldn’t move Dark mode: Permission denied" }));
           state.modsFolder = { path, display: path.replace("/Users/person", "~"), custom: msg.type === "mods_folder_choose", missing: false };
           emit();
           listeners.forEach((l) => l({ type: "mods_folder_done" }));

@@ -29,7 +29,7 @@
   --surface: #F4F4F2;      /* bubbles, code, pills, chips, hover, alerts */
   --line: #E5E5E2;         /* hairlines: floating things, outlined boxes, and between settings (see the skill) */
   --text: #19191B;
-  --text-muted: #5C5C61;   /* secondary text, quiet buttons */
+  --text-muted: #66666B;   /* secondary text, quiet buttons */
   --text-faint: #737378;   /* icons, meta, placeholders (on --bg only; use --text-muted on --surface) */
   --inverse: #19191B;      /* primary button, send, stop, switch on */
   --on-inverse: #FFFFFF;
@@ -55,7 +55,7 @@
   --fs-meta: 13px;     /* pills, model picker, timestamps */
   --fs-code: 12px;
   /* The Settings page and its dialogs: four levels, then the UI sizes above. */
-  --fs-title: 34px;    /* the page's title */
+  --fs-title: 34px;    /* the page's title (Settings; the welcome page and each setup step) */
   --fs-section: 22px;  /* a section, a dialog's title */
   --fs-group: 16px;    /* a group in a section (a site), an empty state's heading, a mod in the install dialog */
   --fs-item: 15px;     /* one thing: an agent, a mod, a setting, an option (500) */
@@ -85,7 +85,7 @@
     --surface: #242426;
     --line: #333336;
     --text: #EDEDEB;
-    --text-muted: #ABABAF;
+    --text-muted: #A2A2A6;
     --text-faint: #8E8E93;
     --inverse: #EDEDEB;
     --on-inverse: #161617;
