@@ -26,9 +26,9 @@ sent: Wrangler logs them and writes their text under `.wrangler/tmp/email/`.
 
 ## Deploy
 
-1. In the Cloudflare dashboard, add a Turnstile widget for `eyepatch.dev`
-   (Managed mode). Put its site key in `wrangler.jsonc` as
-   `TURNSTILE_SITE_KEY`; it's public.
+1. The Turnstile widget is "eyepatch.dev feedback" (Managed mode) in the
+   Cloudflare dashboard; its public site key is `TURNSTILE_SITE_KEY` in
+   `wrangler.jsonc`.
 2. Set the secrets:
    ```sh
    npx wrangler secret put TURNSTILE_SECRET   # the widget's secret key

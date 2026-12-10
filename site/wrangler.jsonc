@@ -18,7 +18,7 @@
   "vars": {
     "FEEDBACK_FROM": "feedback@eyepatch.dev",
     // Turnstile's public key; its secret is the TURNSTILE_SECRET secret.
-    "TURNSTILE_SITE_KEY": ""
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGp_CbX6V64pSxyF"
   },
   "observability": { "enabled": true }
 }
