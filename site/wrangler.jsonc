@@ -1,0 +1,24 @@
+// eyepatch.dev/feedback: the extension's "Send feedback" link. The form's
+// messages are emailed to FEEDBACK_TO (a secret: an address verified in the
+// zone's Email Routing). Only /feedback is routed here; the rest of the site
+// is untouched. See README.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "eyepatch-site",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "eyepatch.dev/feedback*", "zone_name": "eyepatch.dev" }],
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": true },
+  "send_email": [{ "name": "EMAIL" }],
+  "ratelimits": [
+    // Messages per IP address per minute.
+    { "name": "FEEDBACK_LIMIT", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }
+  ],
+  "vars": {
+    "FEEDBACK_FROM": "feedback@eyepatch.dev",
+    // Turnstile's public key; its secret is the TURNSTILE_SECRET secret.
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGp_CbX6V64pSxyF"
+  },
+  "observability": { "enabled": true }
+}

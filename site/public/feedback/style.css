@@ -1,0 +1,69 @@
+/* Eyepatch's look (extension/ui/eyepatch.css), for one page. */
+
+@font-face {
+  font-family: "Geist";
+  src: url("fonts/Geist-Variable.woff2") format("woff2"); /* SIL OFL: fonts/OFL.txt */
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #FFFFFF;
+  --surface: #F4F4F2;
+  --line: #E5E5E2;
+  --text: #19191B;
+  --text-muted: #5C5C61;
+  --text-faint: #737378;
+  --inverse: #19191B;
+  --on-inverse: #FFFFFF;
+  --danger: #C42B1C;
+  --font: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161617;
+    --surface: #242426;
+    --line: #333336;
+    --text: #EDEDEB;
+    --text-muted: #ABABAF;
+    --text-faint: #8E8E93;
+    --inverse: #EDEDEB;
+    --on-inverse: #161617;
+    --danger: #FF7B72;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: 15px/1.6 var(--font); -webkit-font-smoothing: antialiased; }
+button, input, textarea { font: inherit; color: inherit; }
+::placeholder { color: var(--text-faint); opacity: 1; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+a { color: var(--text); text-decoration: underline; text-decoration-color: var(--text-faint); text-underline-offset: 3px; }
+[hidden] { display: none !important; }
+
+.page { max-width: 560px; margin: 0 auto; padding: 72px 24px 48px; display: flex; flex-direction: column; gap: 28px; }
+h1 { display: flex; align-items: center; gap: 14px; margin: 0; font-size: 34px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; }
+.mark { flex: none; }
+
+form { display: flex; flex-direction: column; gap: 20px; }
+.cf-turnstile { margin-top: -20px; } /* no gap for it while it's invisible */
+.field { display: flex; flex-direction: column; gap: 8px; }
+.label { font-size: 14.5px; font-weight: 500; }
+.hint { font-weight: 400; color: var(--text-faint); }
+textarea, input[type="email"] {
+  width: 100%; padding: 10px 14px; border: 0; border-radius: 12px;
+  background: var(--surface); line-height: 1.5; outline-offset: 0;
+}
+textarea { resize: vertical; min-height: 160px; }
+.error { margin: 0; color: var(--danger); font-size: 14.5px; }
+.actions { display: flex; }
+.btn {
+  height: 38px; padding: 0 18px; border: 0; border-radius: 10px;
+  font-size: 14.5px; font-weight: 500; cursor: pointer;
+}
+.btn.primary { background: var(--inverse); color: var(--on-inverse); }
+.btn:disabled { opacity: .45; cursor: default; }
+.done { margin: 0; font-size: 18.5px; font-weight: 500; }
+.alt { margin: 0; color: var(--text-muted); font-size: 14.5px; }

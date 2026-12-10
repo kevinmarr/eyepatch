@@ -1,0 +1,38 @@
+// Sends the form without leaving the page.
+const form = document.getElementById("form");
+const error = document.getElementById("error");
+const done = document.getElementById("done");
+const button = form.querySelector("button");
+const FALLBACK = "Couldn't send it. Try again, or email support@eyepatch.dev.";
+
+// The extension's link says which version it is: ?v=0.2.1
+const v = new URLSearchParams(location.search).get("v");
+if (v && /^\d+(\.\d+){0,3}$/.test(v)) form.elements.version.value = v;
+
+function showError(text) {
+  error.textContent = text;
+  error.hidden = false;
+}
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  error.hidden = true;
+  if (!form.elements.message.value.trim()) return showError("Write a message first.");
+  button.disabled = true;
+  button.textContent = "Sending…";
+  try {
+    const res = await fetch("/feedback", { method: "POST", body: new FormData(form), headers: { Accept: "application/json" } });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) return showError(body.error || FALLBACK);
+    form.hidden = true;
+    done.hidden = false;
+    document.getElementById("alt").hidden = true;
+  } catch {
+    showError(FALLBACK);
+  } finally {
+    // A Turnstile token works once.
+    if (!form.hidden) window.turnstile?.reset();
+    button.disabled = false;
+    button.textContent = "Send";
+  }
+});

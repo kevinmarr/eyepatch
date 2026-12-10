@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Send feedback · Eyepatch</title>
+<link rel="icon" href="/feedback/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/feedback/style.css">
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+<script src="/feedback/form.js" defer></script>
+</head>
+<body>
+<main class="page">
+  <h1><svg class="mark" aria-hidden="true" width="34" height="34" viewBox="0 0 100 100"><mask id="cut"><rect width="100" height="100" fill="white"/><rect x="-82" y="39" height="6" width="240" fill="black" transform="rotate(-24 38 42)"/><rect x="23" y="28.5" width="30" height="27" rx="10" fill="black" transform="rotate(-24 38 42)"/></mask><rect x="4" y="4" width="92" height="92" rx="24" fill="currentColor" mask="url(#cut)"/></svg><span>Send feedback</span></h1>
+  <form id="form" novalidate>
+    <label class="field">
+      <span class="label">Feedback</span>
+      <textarea name="message" rows="7" maxlength="5000" required placeholder="Bug report, feature request, or general musings about your experience using Eyepatch"></textarea>
+    </label>
+    <label class="field">
+      <span class="label">Your email <span class="hint">(optional, if you'd like a reply)</span></span>
+      <input type="email" name="email" autocomplete="email" maxlength="254">
+    </label>
+    <input type="hidden" name="version">
+    <p class="error" id="error" role="alert" hidden></p>
+    <div class="actions"><button class="btn primary" type="submit">Send</button></div>
+    <!-- Invisible unless Turnstile needs a click. -->
+    <div class="cf-turnstile" data-sitekey="{{TURNSTILE_SITE_KEY}}" data-appearance="interaction-only" data-size="flexible"></div>
+  </form>
+  <p class="done" id="done" role="status" hidden>Thanks for the feedback.</p>
+  <p class="alt" id="alt">Or email <a href="mailto:support@eyepatch.dev">support@eyepatch.dev</a></p>
+</main>
+</body>
+</html>
