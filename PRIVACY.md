@@ -1,6 +1,6 @@
 # Eyepatch privacy policy
 
-Last updated: November 24, 2026
+Last updated: December 10, 2026
 
 Eyepatch is a free, open source Chrome extension
 ([github.com/kevinmarr/eyepatch](https://github.com/kevinmarr/eyepatch)) for
@@ -24,6 +24,10 @@ Eyepatch makes requests to the following services:
 - Wherever that registry says an agent is published (for example GitHub or npm), to download the agents you choose to install and their updates.
 - This project's GitHub Releases (github.com), to download updates to Eyepatch Agent Bridge, the extension's companion program.
 - Whatever your mods ask for: files a userscript names with `@require` or `@resource`, and requests it makes with `GM_xmlhttpRequest`.
+
+## Feedback
+
+The extension's "Send feedback" menu item opens a form at eyepatch.dev/feedback. Only what you send there reaches us, by email: your message, your email address if you give one, the Eyepatch version and your browser's user agent. The form uses Cloudflare Turnstile to keep out spam; Cloudflare's privacy policy applies to that check.
 
 ## Contact
 

@@ -1,0 +1,5 @@
+# Copy to .dev.vars for `npm run dev`. These are Turnstile's test keys,
+# which always pass; FEEDBACK_TO is only logged locally, not sent.
+TURNSTILE_SITE_KEY=1x00000000000000000000AA
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA
+FEEDBACK_TO=you@example.com
