@@ -6,7 +6,7 @@ import { fillIcons, icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
 import { varGrid, wireVars } from "./mod-vars.js";
 import {
-  AgentFlow, DEMO, EXAMPLES, accountLine, agentChoices, agentName, agentOption, bridgeStep, copyFrom, installProgress, installedAgents,
+  AgentFlow, DEMO, EXAMPLES, accountLine, agentChoices, agentOption, bridgeStep, copyFrom, installProgress, installedAgents,
   openExtensionSettings, openWithPanel, tile,
 } from "./setup-ui.js";
 const demo = DEMO ? await import("./demo-settings.js") : null;
@@ -226,7 +226,7 @@ function agentRow(a, auth, agents) {
       (menuFor === a.id ? `<div class="menu row-menu" role="menu">${items.join("")}</div>` : "") +
       `</div>`;
   }
-  return `<div class="row agent">${tile(a)}<div class="main"><span class="name">${agentName(a)}</span>${sub}</div><div class="actions">${actions}</div></div>`;
+  return `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(a.name)}</span>${sub}</div><div class="actions">${actions}</div></div>`;
 }
 
 $("agents").addEventListener("click", (e) => {
@@ -280,7 +280,7 @@ function renderAddStatus(s) {
   if (s.connected && agents?.installError) {
     const a = agents.list.find((x) => x.id === agents.installError.id) ?? { id: agents.installError.id, name: agents.installError.id };
     parts.push(
-      `<div class="row agent">${tile(a)}<div class="main"><span class="name">${agentName(a)}</span><span class="sub danger">Couldn’t install: ${esc(agents.installError.message)}</span></div>` +
+      `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(a.name)}</span><span class="sub danger">Couldn’t install: ${esc(agents.installError.message)}</span></div>` +
         `<div class="actions"><button type="button" class="btn primary" data-install="${esc(a.id)}">Try again</button></div></div>`,
     );
   }

@@ -150,14 +150,14 @@ export const agentChoices = (s, q = "") =>
     .filter((a) => !a.unavailable && agentMatches(a, q))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
 
-/** An agent's name, then who makes it in quieter text. */
-export const agentName = (a) => `${esc(a.name)}${a.maker ? `<span class="maker">${esc(a.maker)}</span>` : ""}`;
+/** An agent's name, with who makes it on a second line. */
+const agentMain = (a) => `<span class="main"><span class="name">${esc(a.name)}</span>${a.maker ? `<span class="sub">${esc(a.maker)}</span>` : ""}</span>`;
 
 /** One row of the agent list: Install, or Installed. */
 export const agentOption = (a) =>
   a.installedVersion
-    ? `<button type="button" class="option" role="listitem" disabled>${tile(a)}<span class="main"><span class="name">${agentName(a)}</span></span><span class="installed">${icon("check", { size: 14 })}Installed</span></button>`
-    : `<div class="option" role="listitem">${tile(a)}<span class="main"><span class="name">${agentName(a)}</span></span><button type="button" class="btn primary" data-add="${esc(a.id)}" aria-label="Install ${esc(a.name)}">Install</button></div>`;
+    ? `<button type="button" class="option" role="listitem" disabled>${tile(a)}${agentMain(a)}<span class="installed">${icon("check", { size: 14 })}Installed</span></button>`
+    : `<div class="option" role="listitem">${tile(a)}${agentMain(a)}<button type="button" class="btn primary" data-add="${esc(a.id)}" aria-label="Install ${esc(a.name)}">Install</button></div>`;
 
 const CHECK_TIMEOUT = 20000; // agents that never say whether they're authenticated
 
