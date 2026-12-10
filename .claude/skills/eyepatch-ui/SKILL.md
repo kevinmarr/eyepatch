@@ -197,8 +197,8 @@ at `--fs-meta` too.
   site go last under "Other mods", each with a globe after its name that
   lists its sites on hover or focus. Each mod: name, one-line description,
   `.switch.lg`, then icon buttons for open the file to edit (`file-code`,
-  "Open file": the system's app for it, or its text editor when that app
-  is a browser) and delete (`trash-2`). Opening the folder
+  "Open file": always the system's text editor, the app set for
+  plain text) and delete (`trash-2`). Opening the folder
   is the Mods folder setting's, not each mod's. Updates are per mod and need no button: Eyepatch
   Agent Bridge checks once a day and when Settings opens (if the last check
   is over an hour old); a mod with a newer version gets an "Update to 2.2.0"

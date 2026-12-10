@@ -272,70 +272,52 @@ async fn try_resolve_assets(m: &mut Mod) -> Result<(), String> {
 
 // ---------- managing mods ----------
 
-/// Open a mod's file to change it: in the app the system opens it with,
-/// unless that's a browser (or nothing): then in the system's text editor.
+/// Open a mod's file in the system's text editor: the app set for plain
+/// text (.txt), whatever the mod's own file type belongs to. That's often a
+/// browser for .js and .css, and Windows runs .js files when they're opened.
 pub fn open_mod(id: &str) -> Result<(), String> {
     let file = mod_path(id)?;
     if !file.exists() {
         return Err(format!("{} doesn't exist", file.display()));
     }
-    if cfg!(target_os = "macos") {
-        // Asking which app opens the file takes a moment: not on the bridge's thread.
-        std::thread::spawn(move || {
-            let mut c = std::process::Command::new("open");
-            if !mac_has_editor_for(&file) {
-                c.arg("-t"); // the default text editor (TextEdit unless changed)
-            }
-            c.arg(&file);
-            launch(c, &file);
-        });
-        return Ok(());
-    }
-    let cmd = if cfg!(windows) {
-        // Windows runs .js files (Windows Script Host) when they're opened;
-        // never that: Notepad, unless .js belongs to something else (an editor).
-        if id.ends_with(".js") && windows_runs_js() {
-            let mut c = std::process::Command::new("notepad");
-            c.arg(&file);
-            c
-        } else {
-            let mut c = std::process::Command::new("explorer");
-            c.arg(&file);
-            c
-        }
-    } else {
-        linux_open_command(&file)
-    };
-    launch(cmd, &file);
+    // Finding the editor can take a moment: not on the bridge's thread.
+    std::thread::spawn(move || launch(text_editor_command(&file), &file));
     Ok(())
 }
 
-/// Which app macOS opens a file with, as "none", "browser" or "app". A
-/// browser is often what .js and .css belong to, and it would only show
-/// the file, not let you change it.
-const MAC_APP_FOR_FILE: &str = r#"
-ObjC.import("AppKit");
-function run(argv) {
-  const ws = $.NSWorkspace.sharedWorkspace;
-  const app = ws.URLForApplicationToOpenURL($.NSURL.fileURLWithPath(argv[0]));
-  if (app.isNil()) return "none";
-  const web = $.NSURL.URLWithString("https://example.com");
-  const browsers = [];
-  try { ObjC.unwrap(ws.URLsForApplicationsToOpenURL(web)).forEach((u) => browsers.push(u.path.js)); } catch (e) {} // macOS 12+
-  const browser = ws.URLForApplicationToOpenURL(web);
-  if (!browser.isNil()) browsers.push(browser.path.js);
-  return browsers.includes(app.path.js) ? "browser" : "app";
-}
-"#;
-
-/// Whether the app macOS opens a file with is one to change it in (not a browser).
-fn mac_has_editor_for(file: &Path) -> bool {
-    let out = std::process::Command::new("osascript").args(["-l", "JavaScript", "-e", MAC_APP_FOR_FILE]).arg(file).output();
-    matches!(out, Ok(o) if o.status.success() && String::from_utf8_lossy(&o.stdout).trim() == "app")
+#[cfg(target_os = "macos")]
+fn text_editor_command(file: &Path) -> std::process::Command {
+    let mut c = std::process::Command::new("open");
+    c.arg("-t").arg(file); // TextEdit unless another app is set for plain text
+    c
 }
 
-/// xdg-open, unless the file's app is a browser (or none): then the app for plain text.
-fn linux_open_command(file: &Path) -> std::process::Command {
+#[cfg(windows)]
+fn text_editor_command(file: &Path) -> std::process::Command {
+    // Notepad if nothing else is set (or it's the packaged Notepad, which has no plain path).
+    let editor = windows_text_editor().filter(|p| p.is_file()).unwrap_or_else(|| PathBuf::from("notepad"));
+    let mut c = std::process::Command::new(editor);
+    c.arg(file);
+    c
+}
+
+/// The program that opens .txt files, as the user chose it (Settings' default apps included).
+#[cfg(windows)]
+fn windows_text_editor() -> Option<PathBuf> {
+    use windows_sys::Win32::UI::Shell::{AssocQueryStringW, ASSOCSTR_EXECUTABLE};
+    let ext: Vec<u16> = ".txt".encode_utf16().chain(Some(0)).collect();
+    let mut buf = vec![0u16; 1024];
+    let mut len = buf.len() as u32;
+    let hr = unsafe { AssocQueryStringW(0, ASSOCSTR_EXECUTABLE, ext.as_ptr(), std::ptr::null(), buf.as_mut_ptr(), &mut len) };
+    if hr != 0 || len == 0 {
+        return None;
+    }
+    // len counts the terminating NUL.
+    Some(PathBuf::from(String::from_utf16_lossy(&buf[..len as usize - 1])))
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn text_editor_command(file: &Path) -> std::process::Command {
     let query = |args: &[&str]| -> String {
         std::process::Command::new(args[0])
             .args(&args[1..])
@@ -345,44 +327,16 @@ fn linux_open_command(file: &Path) -> std::process::Command {
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
             .unwrap_or_default()
     };
-    let file_str = file.to_string_lossy();
-    let mime = query(&["xdg-mime", "query", "filetype", &file_str]);
-    let app = if mime.is_empty() { String::new() } else { query(&["xdg-mime", "query", "default", &mime]) };
-    let browser = query(&["xdg-settings", "get", "default-web-browser"]);
-    let looks_like_browser = |a: &str| {
-        let a = a.to_ascii_lowercase();
-        ["firefox", "chrom", "brave", "vivaldi", "opera", "edge", "epiphany", "librewolf", "zen"].iter().any(|b| a.contains(b))
-    };
-    if app.is_empty() || app == browser || looks_like_browser(&app) {
-        let editor = query(&["xdg-mime", "query", "default", "text/plain"]);
-        let has_gtk_launch = !query(&["sh", "-c", "command -v gtk-launch"]).is_empty();
-        if !editor.is_empty() && !looks_like_browser(&editor) && has_gtk_launch {
-            let mut c = std::process::Command::new("gtk-launch");
-            c.arg(editor.trim_end_matches(".desktop")).arg(file);
-            return c;
-        }
+    let editor = query(&["xdg-mime", "query", "default", "text/plain"]);
+    if !editor.is_empty() && !query(&["sh", "-c", "command -v gtk-launch"]).is_empty() {
+        let mut c = std::process::Command::new("gtk-launch");
+        c.arg(editor.trim_end_matches(".desktop")).arg(file);
+        return c;
     }
+    // No app set for plain text, or no way to start one by name.
     let mut c = std::process::Command::new("xdg-open");
     c.arg(file);
     c
-}
-
-/// Whether .js files are still Windows Script Host's, as they are out of the box.
-fn windows_runs_js() -> bool {
-    let mut c = std::process::Command::new("cmd");
-    c.args(["/c", "assoc", ".js"]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    match c.output() {
-        Ok(out) => {
-            let assoc = String::from_utf8_lossy(&out.stdout).to_ascii_lowercase();
-            !out.status.success() || assoc.contains("jsfile")
-        }
-        Err(_) => true,
-    }
 }
 
 /// Open the mods folder in Finder (or the system's file manager).
