@@ -612,7 +612,11 @@ pub fn tidy_mods_dir(dir: &Path) -> std::io::Result<()> {
     for name in ["CLAUDE.md", "AGENTS.md"] {
         let path = dir.join(name);
         if std::fs::read(&path).is_ok_and(|body| WRITTEN_GUIDES.contains(&sha256_hex(&body).as_str())) {
-            std::fs::remove_file(&path)?;
+            // Another tidy (a second bridge, or a parallel test) may have removed it first.
+            match std::fs::remove_file(&path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
         }
     }
     Ok(())
