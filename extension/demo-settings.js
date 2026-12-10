@@ -5,6 +5,7 @@
 // too_old or extension_outdated for Agent Bridge versions that don't match.
 // ?demo=walk plays out first run on the welcome page, step by step.
 // Add &os=win (or linux, cros) for other install commands.
+// ?demo=folder_missing: a chosen mods folder that isn't there.
 // ?demo=dialog&screen=<name> opens the Add an agent dialog at one of its
 // screens (see SCREENS below); ?demo=dialog lists them.
 
@@ -46,6 +47,7 @@ const full = {
     cursor: { agent: "Cursor", state: "unauthenticated", accounts: [], methods: [{ id: "cursor", name: "Cursor account" }], error: "the link expired" },
     opencode: { agent: "OpenCode", state: "authenticated", accounts: [{ label: "OpenRouter API key" }], methods: [], restartPending: true },
   },
+  modsFolder: { path: "/Users/person/.eyepatch/profiles/3f2a9c1e-7b4d-4e0a-9c55-1d2e8f6a7b90/mods", display: "~/.eyepatch/profiles/3f2a9c1e-7b4d-4e0a-9c55-1d2e8f6a7b90/mods", custom: false, missing: false },
   modUpdates: { checking: false, lastCheck: Date.now() - 3 * 3600e3, mods: { "kl-wine-searcher.user.js": { version: "2.1.0" }, "dark-mode.user.css": { edited: true } } },
   mods: [
     { id: "substack-readable-toc.user.css", sites: ["substack.com"], name: "Substack: legible table of contents", description: "Moves the contents into the margin and highlights the current section", enabled: true, vars: [
@@ -73,6 +75,7 @@ const too_old = mismatch("too_old");
 const extension_outdated = mismatch("extension_outdated", { bridgeVersion: "0.3.0" });
 // Set up, no mods yet: what comes after the checklist.
 const fresh = { ...structuredClone(full), mods: [], modUpdates: { mods: {} } };
+const folder_missing = { ...structuredClone(full), modsFolder: { path: "/Volumes/Backup/mods", display: "/Volumes/Backup/mods", custom: true, missing: true } };
 // Right after setup: one agent, authenticated.
 fresh.agents.installing = fresh.agents.installError = null;
 fresh.agents.list = list.map((a) => ({ ...a, installedVersion: a.id === "claude-acp" ? a.installedVersion : null }));
@@ -164,7 +167,7 @@ function simulate(state, msg, emit) {
 
 export function connect() {
   const listeners = [];
-  const state = structuredClone(screen ? dialogState() : ({ setup, walk, partial, scripts, fresh, updating, update_failed, too_old, extension_outdated }[variant] ?? full));
+  const state = structuredClone(screen ? dialogState() : ({ setup, walk, partial, scripts, fresh, folder_missing, updating, update_failed, too_old, extension_outdated }[variant] ?? full));
   const emit = () => setTimeout(() => listeners.forEach((l) => l({ type: "state", state: structuredClone(state) })), 0);
   return {
     onMessage: {
@@ -181,6 +184,15 @@ export function connect() {
       if (screen) return; // the dialog's screens stay put
       if (variant === "walk") return simulate(state, msg, emit);
       if (msg.type === "agent_remove") state.agents.list.find((a) => a.id === msg.id).installedVersion = null;
+      // The folder dialog "picks" ~/code/browser-mods.
+      const event = (e) => setTimeout(() => listeners.forEach((l) => l(e)), 600);
+      if (msg.type === "mods_folder_choose") event({ type: "mods_folder_picked", path: "/Users/person/code/browser-mods", display: "~/code/browser-mods", mods: state.mods.length });
+      if (msg.type === "mods_folder_set") {
+        const path = msg.path ?? full.modsFolder.path;
+        state.modsFolder = { path, display: path.replace("/Users/person", "~"), custom: Boolean(msg.path), missing: false };
+        if (!msg.move) state.mods = [];
+        event({ type: "mods_folder_changed" });
+      }
       emit();
     },
   };

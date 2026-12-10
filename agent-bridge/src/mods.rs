@@ -1,4 +1,4 @@
-//! The mods directory: loading mods (with their @require and @resource files),
+//! The profile's mods directory (see profile.rs): loading mods (with their @require and @resource files),
 //! their on/off state and @var values, importing, deleting, watching for
 //! changes, and the guide that tells agents how to write mods.
 
@@ -15,13 +15,13 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256, Sha384, Sha512};
 use tokio::sync::mpsc;
 
-use crate::config::{home, mods_dir};
+use crate::config::{home, mods_dir, profile_dir};
 use crate::http::{hex, sha256_hex};
 pub use crate::modfile::Mod;
 use crate::modfile::{parse_mod_file, parse_user_css_meta, parse_user_script_meta, CSS_EXT, JS_EXT};
 
 fn state_file() -> PathBuf {
-    home().join("mods-state.json")
+    profile_dir().join("mods-state.json")
 }
 
 fn cache_dir() -> PathBuf {
@@ -110,6 +110,25 @@ pub fn set_mod_vars(id: &str, values: Option<HashMap<String, String>>) -> Result
     write_state(&state)
 }
 
+/// A mod's file was renamed (moving it into a folder that had one by its name):
+/// its on/off state and @var values go with it.
+pub fn rename_mod_state(from: &str, to: &str) -> Result<(), String> {
+    let mut state = read_state();
+    let disabled = state.disabled.iter().any(|d| d == from);
+    let vars = state.vars.remove(from);
+    if !disabled && vars.is_none() {
+        return Ok(());
+    }
+    if disabled {
+        state.disabled.retain(|d| d != from);
+        state.disabled.push(to.to_string());
+    }
+    if let Some(v) = vars {
+        state.vars.insert(to.to_string(), v);
+    }
+    write_state(&state)
+}
+
 pub fn set_mod_enabled(id: &str, enabled: bool) -> Result<(), String> {
     mod_path(id)?;
     let mut state = read_state();
@@ -129,17 +148,22 @@ fn mod_path(id: &str) -> Result<PathBuf, String> {
     Ok(mods_dir().join(id))
 }
 
-/// Every mod in the mods dir. With `assets`, also downloads (or reads from the
-/// cache) each script's @require and @resource files, which registering needs.
-pub async fn load_mods(assets: bool) -> Result<Vec<Mod>, String> {
-    let entries = std::fs::read_dir(mods_dir()).map_err(|e| e.to_string())?;
-    let mut ids: Vec<String> = entries
+/// The ids of the mods in `dir`, sorted.
+pub fn mod_ids_in(dir: &Path) -> std::io::Result<Vec<String>> {
+    let mut ids: Vec<String> = std::fs::read_dir(dir)?
         .flatten()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
         .filter_map(|e| e.file_name().into_string().ok())
         .filter(|n| is_mod_id(n))
         .collect();
     ids.sort();
+    Ok(ids)
+}
+
+/// Every mod in the mods dir. With `assets`, also downloads (or reads from the
+/// cache) each script's @require and @resource files, which registering needs.
+pub async fn load_mods(assets: bool) -> Result<Vec<Mod>, String> {
+    let ids = mod_ids_in(&mods_dir()).map_err(|e| e.to_string())?;
     let state = read_state();
     let mut mods = Vec::new();
     for id in ids {
@@ -278,13 +302,27 @@ fn now_ms() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
 }
 
+/// Move a file, also to another disk (where renaming fails): copy, then remove.
+pub fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    if std::fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    std::fs::copy(from, to)?;
+    std::fs::remove_file(from)
+}
+
+/// A mod id's name and extension: ("foo", ".user.js").
+pub fn split_id(id: &str) -> (&str, &str) {
+    let ext = if id.ends_with(CSS_EXT) { CSS_EXT } else { JS_EXT };
+    (&id[..id.len() - ext.len()], ext)
+}
+
 /// Delete a mod. Its file moves to ~/.eyepatch/trash, in case it's wanted back.
 pub fn delete_mod(id: &str) -> Result<(), String> {
     let file = mod_path(id)?;
     std::fs::create_dir_all(trash_dir()).map_err(|e| e.to_string())?;
-    let ext = if id.ends_with(CSS_EXT) { CSS_EXT } else { JS_EXT };
-    let base = &id[..id.len() - ext.len()];
-    std::fs::rename(&file, trash_dir().join(format!("{base}-{}{ext}", now_ms()))).map_err(|e| e.to_string())?;
+    let (base, ext) = split_id(id);
+    move_file(&file, &trash_dir().join(format!("{base}-{}{ext}", now_ms()))).map_err(|e| e.to_string())?;
     let mut state = read_state();
     if state.disabled.iter().any(|d| d == id) || state.vars.contains_key(id) {
         state.vars.remove(id);
@@ -304,12 +342,12 @@ fn slug(s: &str) -> String {
     s.chars().take(80).collect()
 }
 
-/// A free file name in the mods dir for `base` + `ext`.
-fn free_name(base: &str, ext: &str) -> String {
+/// A free file name in `dir` for `base` + `ext`.
+pub fn free_name_in(dir: &Path, base: &str, ext: &str) -> String {
     let mut n = 1;
     loop {
         let name = if n > 1 { format!("{base}-{n}{ext}") } else { format!("{base}{ext}") };
-        if !mods_dir().join(&name).exists() {
+        if !dir.join(&name).exists() {
             return name;
         }
         n += 1;
@@ -334,14 +372,14 @@ pub fn import_mod(file_name: &str, content: &str) -> Result<String, String> {
     let from_file = slug(&base);
     let from_name = slug(meta.first("name").unwrap_or(""));
     let stem = [from_file, from_name].into_iter().find(|s| !s.is_empty()).unwrap_or_else(|| "imported".into());
-    let id = free_name(&stem, ext);
+    let id = free_name_in(&mods_dir(), &stem, ext);
     std::fs::write(mods_dir().join(&id), content).map_err(|e| e.to_string())?;
     Ok(id)
 }
 
-/// Forward file system events for `dir` to a channel of changed file names. The
-/// watcher lives as long as the process.
-fn watch(dir: &Path, recursive: bool) -> Option<mpsc::UnboundedReceiver<String>> {
+/// Forward file system events for `dir` to a channel of changed file names,
+/// until the returned watcher is dropped.
+fn watch(dir: &Path, recursive: bool) -> Option<(notify::RecommendedWatcher, mpsc::UnboundedReceiver<String>)> {
     let (tx, rx) = mpsc::unbounded_channel();
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         if let Ok(event) = res {
@@ -362,8 +400,7 @@ fn watch(dir: &Path, recursive: bool) -> Option<mpsc::UnboundedReceiver<String>>
         crate::warn!("[mods] can't watch {}: {e}", dir.display());
         return None;
     }
-    Box::leak(Box::new(watcher));
-    Some(rx)
+    Some((watcher, rx))
 }
 
 /// Collect names from `rx` until it's quiet for `quiet`, then call back.
@@ -391,11 +428,15 @@ fn debounce(mut rx: mpsc::UnboundedReceiver<String>, quiet: Duration, keep: fn(&
     });
 }
 
-/// Calls back with the ids of mods whose files changed (debounced).
-pub fn watch_mods(on_change: impl Fn(Vec<String>) + 'static) {
-    if let Some(rx) = watch(&mods_dir(), false) {
-        debounce(rx, Duration::from_millis(150), is_mod_id, on_change);
-    }
+/// Watches a mods folder until dropped.
+pub struct ModsWatcher(#[allow(dead_code)] notify::RecommendedWatcher);
+
+/// Calls back with the ids of mods whose files in `dir` changed (debounced),
+/// until the returned watcher is dropped.
+pub fn watch_mods(dir: &Path, on_change: impl Fn(Vec<String>) + 'static) -> Option<ModsWatcher> {
+    let (watcher, rx) = watch(dir, false)?;
+    debounce(rx, Duration::from_millis(150), is_mod_id, on_change);
+    Some(ModsWatcher(watcher))
 }
 
 /// Calls back (debounced) when any file in `dir` changes.
@@ -403,7 +444,8 @@ pub fn watch_dir(dir: PathBuf, on_change: impl Fn() + 'static) {
     if !dir.exists() {
         return;
     }
-    if let Some(rx) = watch(&dir, true) {
+    if let Some((watcher, rx)) = watch(&dir, true) {
+        Box::leak(Box::new(watcher)); // for as long as the process runs
         debounce(rx, Duration::from_millis(200), |_| true, move |_| on_change());
     }
 }
@@ -433,9 +475,16 @@ const WRITTEN_GUIDES: &[&str] = &[
     "e01d88c2cfd7356d08866a288e564bd67318f4e339f9fc3e1cb679878159a0ae",
 ];
 
+/// Create the mods folder if it's missing (and tidy it, as `tidy_mods_dir`).
+#[cfg(test)]
 pub fn ensure_mods_dir() -> std::io::Result<()> {
     let dir = mods_dir();
     std::fs::create_dir_all(&dir)?;
+    tidy_mods_dir(&dir)
+}
+
+/// Remove the agent guides earlier versions wrote into the mods folder.
+pub fn tidy_mods_dir(dir: &Path) -> std::io::Result<()> {
     for name in ["CLAUDE.md", "AGENTS.md"] {
         let path = dir.join(name);
         if std::fs::read(&path).is_ok_and(|body| WRITTEN_GUIDES.contains(&sha256_hex(&body).as_str())) {
@@ -505,7 +554,7 @@ mod tests {
         local
             .run_until(async {
                 let (tx, mut rx) = mpsc::unbounded_channel();
-                watch_mods(move |ids| {
+                let _watcher = watch_mods(&mods_dir(), move |ids| {
                     let _ = tx.send(ids);
                 });
                 tokio::time::sleep(Duration::from_millis(100)).await;

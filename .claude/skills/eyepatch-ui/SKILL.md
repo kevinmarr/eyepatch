@@ -164,7 +164,13 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
   `.switch.lg`, then icon buttons for show in folder (`folder-open`) and
   delete (`trash-2`). No export: mods are already files. Broken mods are listed
   first under a red "Not running" group with their error. No import button:
-  mods come from chats, and files can be dropped into `~/.eyepatch/mods`.
+  mods come from chats, and files can be dropped into the mods folder.
+  Under the mods, the folder's path (`folder-open` icon, path in code) with a
+  quiet "Change…" (the system's folder dialog) and, for a chosen folder,
+  "Use default"; a missing one adds a red "Folder not found". Choosing a
+  folder while there are mods asks in an `.inset-box`: "Move 8 mods to
+  `~/code/browser-mods`?" with a quiet "Cancel", "Don’t move" and a primary
+  "Move".
   The section shows once Eyepatch Agent Bridge runs, agent or not. No mods yet: a
   dashed panel where the mods will go, centered: a line drawing of a page
   with part of it struck out and "No mods yet" (15 px, below the section

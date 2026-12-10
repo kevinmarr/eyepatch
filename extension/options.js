@@ -52,6 +52,7 @@ function connectPort() {
   port.onMessage.addListener((msg) => {
     if (msg.type === "state") render(msg.state);
     else if (msg.type === "mod_imported") imported(msg);
+    else if (msg.type.startsWith("mods_folder_")) folderEvent(msg);
     else if (msg.type === "mod_update_failed") {
       updatingMod = null;
       showModsStatus([`Couldn’t update ${msg.id}: ${msg.error}`]);
@@ -74,6 +75,7 @@ function render(s) {
   renderAgents(s);
   renderAddStatus(s);
   renderMods(s);
+  renderModsFolder(s);
   renderAddDialog();
 }
 
@@ -520,6 +522,76 @@ function renderUpdatesLine(s) {
 }
 $("mods-updates").addEventListener("click", (e) => {
   if (e.target.closest("[data-do=check-updates]")) post({ type: "mods_check_updates" });
+});
+
+// ---------- the mods folder ----------
+// This profile's own folder, or one the user chose with the system's folder
+// dialog (which Eyepatch Agent Bridge shows). Choosing one asks whether to
+// move the current mods into it.
+
+let folderPick = null; // { path (null: the default folder), display, mods }: waiting for "Move" or "Don’t move"
+let folderBusy = false; // the folder dialog is open, or the folder is changing
+let folderError = null;
+
+function renderModsFolder(s) {
+  const box = $("mods-folder");
+  const f = s.modsFolder;
+  box.hidden = !s.connected || !f;
+  if (box.hidden) return;
+  const off = folderBusy ? " disabled" : "";
+  const n = folderPick?.mods ?? 0;
+  const html =
+    `<div class="folder-line">` +
+    `<span class="folder-path" title="${esc(f.path)}">${icon("folder-open", { size: 15 })}<code>${esc(f.display)}</code></span>` +
+    (f.missing ? `<span class="error-text">Folder not found</span>` : "") +
+    `<button type="button" class="btn quiet" data-do="folder-change"${off}>Change…</button>` +
+    (f.custom ? `<button type="button" class="btn quiet" data-do="folder-default"${off}>Use default</button>` : "") +
+    `</div>` +
+    (folderPick
+      ? `<div class="inset-box folder-move"><p>Move ${n} mod${n === 1 ? "" : "s"} to ${folderPick.path ? `<code>${esc(folderPick.display)}</code>` : "the default folder"}?</p>` +
+        `<div class="actions"><button type="button" class="btn quiet" data-do="folder-cancel">Cancel</button>` +
+        `<button type="button" class="btn" data-do="folder-keep">Don’t move</button>` +
+        `<button type="button" class="btn primary" data-do="folder-move">Move</button></div></div>`
+      : "") +
+    (folderError ? `<span class="error-text">${esc(folderError)}</span>` : "");
+  if (box.dataset.html !== html) box.innerHTML = box.dataset.html = html;
+}
+
+function setFolder(path, move) {
+  folderPick = null;
+  folderBusy = true;
+  post({ type: "mods_folder_set", path, move });
+}
+
+function folderEvent(msg) {
+  folderBusy = false;
+  if (msg.type === "mods_folder_failed") folderError = msg.error;
+  if (msg.type === "mods_folder_picked") {
+    if (msg.error) folderError = msg.error;
+    else if (!msg.path || msg.path === state?.modsFolder?.path) {
+      // Cancelled, or the folder it already is.
+    } else if (msg.mods > 0) folderPick = { path: msg.path, display: msg.display, mods: msg.mods };
+    else setFolder(msg.path, false);
+  }
+  if (state) rerender();
+}
+
+$("mods-folder").addEventListener("click", (e) => {
+  const what = e.target.closest("[data-do]")?.dataset.do;
+  if (!what) return;
+  folderError = null;
+  if (what === "folder-change") {
+    folderPick = null;
+    folderBusy = true;
+    post({ type: "mods_folder_choose" });
+  } else if (what === "folder-default") {
+    const mods = state.mods?.length ?? 0;
+    if (mods) folderPick = { path: null, mods };
+    else setFolder(null, false);
+  } else if (what === "folder-cancel") folderPick = null;
+  else if (what === "folder-keep") setFolder(folderPick.path, false);
+  else if (what === "folder-move") setFolder(folderPick.path, true);
+  rerender();
 });
 
 /** A UserCSS mod's @var settings, in an inset box under its row. */

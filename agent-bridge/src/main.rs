@@ -28,6 +28,7 @@ mod mods;
 mod native_messaging;
 mod node;
 mod proc;
+mod profile;
 mod register;
 mod rpc;
 #[cfg(test)]

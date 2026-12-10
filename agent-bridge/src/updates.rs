@@ -17,14 +17,14 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 use tokio::sync::Mutex;
 
-use crate::config::{home, mods_dir};
+use crate::config::{mods_dir, profile, profile_dir};
 use crate::http::sha256_hex;
 use crate::modfile::{parse_user_css_meta, parse_user_script_meta, Meta, CSS_EXT};
 
 const DAY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 
 fn state_file() -> PathBuf {
-    home().join("mod-updates.json")
+    profile_dir().join("mod-updates.json")
 }
 
 /// mod-updates.json: { installed: {id: {sha256, source?}}, available: {id: {version, url}}, errors: {id: message}, lastCheck }.
@@ -65,6 +65,18 @@ async fn update_state<T>(f: impl FnOnce(&mut State) -> T) -> Result<T, String> {
     let out = f(&mut s);
     write_state(&s)?;
     Ok(out)
+}
+
+/// A mod's file was renamed: what's known about where it came from goes with it.
+pub async fn rename_installed(from: &str, to: &str) -> Result<(), String> {
+    update_state(|s| {
+        for map in [&mut s.installed, &mut s.available, &mut s.errors] {
+            if let Some(v) = map.remove(from) {
+                map.insert(to.to_string(), v);
+            }
+        }
+    })
+    .await
 }
 
 fn meta_of(id: &str, src: &str) -> Option<Meta> {
@@ -301,7 +313,8 @@ pub fn schedule_update_checks(on_change: Rc<dyn Fn()>) {
     tokio::task::spawn_local(async move {
         tokio::time::sleep(Duration::from_secs(60)).await;
         loop {
-            if now_ms() - read_state().last_check > DAY_MS {
+            // No profile yet (the extension never said hello): no mods to check.
+            if profile().is_some() && now_ms() - read_state().last_check > DAY_MS {
                 check_for_updates(on_change.clone()).await;
             }
             tokio::time::sleep(Duration::from_secs(60 * 60)).await;

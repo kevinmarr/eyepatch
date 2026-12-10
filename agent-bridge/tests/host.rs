@@ -125,14 +125,48 @@ fn host_end_to_end() {
     let info = host.next(|m| m["type"] == "bridge_info");
     assert_eq!(info["version"], env!("CARGO_PKG_VERSION"));
 
-    // Pushes mods on connect, chunked when too big for one message.
-    host.send(json!({ "type": "hello", "tabs": [1] }));
+    // Pushes the profile's mods once it says which profile it is, chunked
+    // when too big for one message. The mods from before profiles move to the
+    // first profile that connects.
+    host.send(json!({ "type": "hello", "tabs": [1], "profileId": "test-profile-1" }));
     let call = host.next(|m| m["type"] == "tool_call" && m["method"] == "apply_mods");
     let mods = call["params"]["mods"].as_array().unwrap();
     assert_eq!(mods.iter().map(|m| m["id"].as_str().unwrap()).collect::<Vec<_>>(), vec!["big.user.css"]);
     assert!(call["params"]["mods"].to_string().len() > 1024 * 1024);
     assert!(host.max_frame < 1024 * 1024);
     host.send(json!({ "type": "tool_result", "id": call["id"], "result": { "errors": {} } }));
+    let profile = home.join("profiles/test-profile-1");
+    assert!(profile.join("mods/big.user.css").exists());
+    assert!(!home.join("mods").exists());
+    let folder = host.next(|m| m["type"] == "mods_folder");
+    assert_eq!(folder["folder"]["custom"], false);
+    assert_eq!(folder["folder"]["missing"], false);
+
+    // Another folder, with the mods moved into it: one already there by the
+    // same name keeps its name, and the moved one gets a free one.
+    let other = home.join("elsewhere");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("big.user.css"), "/* ==UserStyle==\n@name Theirs\n==/UserStyle== */\n").unwrap();
+    host.send(json!({ "type": "mods_folder_set", "path": other, "move": true }));
+    let folder = host.next(|m| m["type"] == "mods_folder");
+    assert_eq!(folder["folder"]["custom"], true);
+    assert_eq!(folder["folder"]["path"], json!(other));
+    let call = host.next(|m| m["type"] == "tool_call" && m["method"] == "apply_mods");
+    let ids: Vec<&str> = call["params"]["mods"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, vec!["big-2.user.css", "big.user.css"]);
+    host.send(json!({ "type": "tool_result", "id": call["id"], "result": { "errors": {} } }));
+    assert!(!profile.join("mods/big.user.css").exists());
+    assert!(std::fs::read_to_string(profile.join("profile.json")).unwrap().contains("elsewhere"));
+
+    // Back to the default folder, leaving those mods where they are.
+    host.send(json!({ "type": "mods_folder_set", "path": null, "move": false }));
+    let folder = host.next(|m| m["type"] == "mods_folder");
+    assert_eq!(folder["folder"]["custom"], false);
+    let call = host.next(|m| m["type"] == "tool_call" && m["method"] == "apply_mods");
+    assert_eq!(call["params"]["mods"].as_array().unwrap().len(), 0);
+    host.send(json!({ "type": "tool_result", "id": call["id"], "result": { "errors": {} } }));
+    assert!(!profile.join("profile.json").exists());
+    assert!(other.join("big-2.user.css").exists());
 
     // A chat's agent reaches the browser tools through `eyepatch-agent-bridge mcp`.
     host.send(json!({ "type": "open_chat", "tabId": 1 }));
@@ -162,7 +196,8 @@ fn host_end_to_end() {
     };
     assert!(status.success());
     assert_eq!(sockets(), 0);
-    assert_eq!(std::fs::read_dir(home.join("sessions")).unwrap().count(), 1); // the chat was saved
+    assert_eq!(std::fs::read_dir(profile.join("sessions")).unwrap().count(), 1); // the chat was saved
+    assert_eq!(std::fs::read_dir(home.join("profiles")).unwrap().count(), 1); // nothing was written before the hello
     assert!(std::fs::read_to_string(home.join("logs/agent-bridge.log")).unwrap().contains("extension disconnected"));
     let _ = std::fs::remove_dir_all(&home);
 }

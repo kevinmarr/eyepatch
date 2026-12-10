@@ -1,6 +1,6 @@
 //! One chat per browser tab. Each chat has its own agent (tabs can use
 //! different agents) and its own ACP session; tabs using the same agent share
-//! one agent process. Chats are saved to ~/.eyepatch/sessions so they can be
+//! one agent process. Chats are saved in the profile's sessions folder so they can be
 //! restored later.
 
 use std::cell::{Cell, RefCell};
@@ -18,7 +18,7 @@ use tokio::sync::{oneshot, OnceCell};
 use crate::agent_process::{AgentProcess, Reopen};
 use crate::agents::{AgentManager, SelectKind};
 use crate::auth::AUTH_REQUIRED;
-use crate::config::{home, mods_dir};
+use crate::config::{mods_dir, profile_dir};
 use crate::extension::Extension;
 use crate::matching::mod_applies;
 use crate::modfile::is_mod_file;
@@ -27,7 +27,7 @@ use crate::rpc::{RpcConn, RpcError};
 use crate::tools::{BrowserCall, ToolRoute, ToolServer};
 
 fn sessions_dir() -> PathBuf {
-    home().join("sessions")
+    profile_dir().join("sessions")
 }
 const MAX_EVENTS: usize = 2000;
 /// How long after an agent edits a mod its tab counts as the one that changed it.
@@ -283,7 +283,6 @@ impl Chats {
                 c.restart_when_idle(id);
             }
         });
-        let _ = std::fs::create_dir_all(sessions_dir());
         chats
     }
 
@@ -1131,7 +1130,7 @@ impl Chats {
 
     // ---------- history ----------
 
-    /// Save a chat to ~/.eyepatch/sessions/<session id>.json.
+    /// Save a chat to ~/.eyepatch/profiles/<id>/sessions/<session id>.json.
     fn save_history(&self, chat: &ChatRef) {
         let record = {
             let mut c = chat.borrow_mut();
@@ -1159,6 +1158,7 @@ impl Chats {
             })
         };
         let session_id = record["sessionId"].as_str().unwrap_or_default().to_string();
+        let _ = std::fs::create_dir_all(sessions_dir());
         if let Err(e) = std::fs::write(history_file(&session_id), record.to_string()) {
             crate::warn!("[chats] couldn't save history: {e}");
         }

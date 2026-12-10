@@ -42,7 +42,7 @@ const tools = {
 const state = new Map(tabs.map((t) => [t.tab, { prompted: false, selecting: false, done: false, text: "" }]));
 const label = (tabId) => (tabs.length > 1 ? `[tab ${tabId}] ` : "");
 
-link.send(JSON.stringify({ type: "hello", tabs: tabs.map((t) => t.tab) }));
+link.send(JSON.stringify({ type: "hello", tabs: tabs.map((t) => t.tab), profileId: "fake-extension" }));
 for (const t of tabs) link.send(JSON.stringify({ type: "open_chat", tabId: t.tab }));
 
 let pageCalls = 0;

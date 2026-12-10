@@ -54,8 +54,60 @@ pub fn home() -> &'static PathBuf {
     })
 }
 
+// ---------- the profile ----------
+// Each Chrome profile (or browser) has its own mods, their on/off state and
+// @var values, mod updates and chats, under ~/.eyepatch/profiles/<id>. The
+// extension makes up the id and sends it in its hello; until then there's no
+// profile, and nothing reads or writes mods. Agents, their sign-in, Node and
+// the download cache stay shared.
+
+/// The profile this Agent Bridge serves.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Profile {
+    pub id: String,
+    /// Where its mods are: the folder the user chose, or `profile_dir/mods`.
+    pub mods_dir: PathBuf,
+    /// Whether the user chose `mods_dir` (it isn't the default).
+    pub custom: bool,
+}
+
+static PROFILE: std::sync::Mutex<Option<Profile>> = std::sync::Mutex::new(None);
+
+/// A profile id as the extension makes them (random letters, digits and dashes).
+pub fn is_profile_id(id: &str) -> bool {
+    (8..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+pub fn profile_dir_of(id: &str) -> PathBuf {
+    home().join("profiles").join(id)
+}
+
+pub fn profile() -> Option<Profile> {
+    let p = PROFILE.lock().unwrap().clone();
+    if p.is_none() && cfg!(test) {
+        return Some(Profile { id: "test-profile".into(), mods_dir: profile_dir_of("test-profile").join("mods"), custom: false });
+    }
+    p
+}
+
+pub fn set_profile(p: Profile) {
+    *PROFILE.lock().unwrap() = Some(p);
+}
+
+/// The profile's own folder. Before the extension says which profile it is,
+/// a folder that's never created, so nothing lands anywhere by mistake.
+pub fn profile_dir() -> PathBuf {
+    match profile() {
+        Some(p) => profile_dir_of(&p.id),
+        None => home().join("profiles").join(".none"),
+    }
+}
+
 pub fn mods_dir() -> PathBuf {
-    home().join("mods")
+    match profile() {
+        Some(p) => p.mods_dir,
+        None => profile_dir().join("mods"),
+    }
 }
 
 pub fn log_dir() -> PathBuf {

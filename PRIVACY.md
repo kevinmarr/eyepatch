@@ -10,7 +10,7 @@ Eyepatch does _not_ collect any information about you: your identity, browsing a
 
 ## Data stored on your computer
 
-Eyepatch writes your mods, saved chats, installed agents, and logs inside `~/.eyepatch` on your computer. Values your mods save are kept in Chrome's storage for the extension. Uninstalling the extension and deleting `~/.eyepatch` and Eyepatch Agent Bridge's folder (see the README's Uninstall section) removes them.
+Eyepatch writes your mods, saved chats, installed agents, and logs inside `~/.eyepatch` on your computer (mods go in another folder instead if you choose one in Settings). Values your mods save are kept in Chrome's storage for the extension. Uninstalling the extension and deleting `~/.eyepatch` and Eyepatch Agent Bridge's folder (see the README's Uninstall section) removes them.
 
 ## Data sent to your AI provider
 

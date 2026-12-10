@@ -23,7 +23,8 @@ try {
 const EXT = path.join(ROOT, "extension");
 const HERE = fs.mkdtempSync(path.join(os.tmpdir(), "eyepatch-e2e-"));
 const HOME = path.join(HERE, "home");
-const MODS = path.join(HOME, "mods");
+// Mods from before profiles, which the first profile to connect takes over.
+let MODS = path.join(HOME, "mods");
 fs.mkdirSync(MODS, { recursive: true });
 
 let failures = 0;
@@ -138,6 +139,11 @@ const setupShown = await settings.evaluate(() => ["alerts", "setup"].map((x) => 
 check("Settings sees a current Agent Bridge", (await settings.locator("#agents-section").isVisible()) && !/Eyepatch/.test(setupShown), setupShown || "not connected");
 await settings.close();
 check("mods registered", ids.length === 10, JSON.stringify(ids));
+// This profile's mods are in its own folder now, named by the id the extension made up.
+const profileId = await worker().evaluate(() => chrome.storage.local.get("profileId").then((x) => x.profileId));
+const PROFILE = path.join(HOME, "profiles", String(profileId));
+check("mods moved into the profile's folder", fs.existsSync(path.join(PROFILE, "mods", "red.user.css")) && !fs.existsSync(MODS), String(profileId));
+MODS = path.join(PROFILE, "mods");
 
 const page = await ctx.newPage();
 const errors = [];
@@ -209,7 +215,7 @@ await panel.locator('[data-mod="red.user.css"]').click();
 for (let i = 0; i < 40 && (await color("h1")) === "rgb(0, 0, 255)"; i++) await page.waitForTimeout(100);
 check("turning a style off removes it", (await color("h1")) === "rgb(0, 0, 0)", await color("h1"));
 check("…without a reload", (await page.evaluate(() => window.marker)) === 1);
-check("off state stored outside the file", JSON.parse(fs.readFileSync(path.join(HOME, "mods-state.json"), "utf8")).disabled.includes("red.user.css"));
+check("off state stored outside the file", JSON.parse(fs.readFileSync(path.join(PROFILE, "mods-state.json"), "utf8")).disabled.includes("red.user.css"));
 
 // Installing from a .user.js URL: Chrome would download it; Eyepatch opens Settings instead.
 const raw = await ctx.newPage();
@@ -263,7 +269,7 @@ await varsPage.locator('.vars .menu.options [data-value="rgb(0, 128, 0)"]').clic
 for (let i = 0; i < 40 && (await bg()) !== "rgb(0, 128, 0)"; i++) await page.waitForTimeout(100);
 check("@var changed in Settings applies", (await bg()) === "rgb(0, 128, 0)", await bg());
 check("…without a reload", (await page.evaluate(() => window.marker)) === undefined && (await page.evaluate(() => window.fromMod)) === "changed");
-check("@var value stored outside the file", JSON.parse(fs.readFileSync(path.join(HOME, "mods-state.json"), "utf8")).vars?.["vars.user.css"]?.bg === "rgb(0, 128, 0)");
+check("@var value stored outside the file", JSON.parse(fs.readFileSync(path.join(PROFILE, "mods-state.json"), "utf8")).vars?.["vars.user.css"]?.bg === "rgb(0, 128, 0)");
 await varsPage.locator('[data-do="vars-reset"]').click({ timeout: 5000 }).catch(() => {});
 for (let i = 0; i < 40 && (await bg()) !== "rgba(0, 0, 0, 0)"; i++) await page.waitForTimeout(100);
 check("reset to defaults", (await bg()) === "rgba(0, 0, 0, 0)", await bg());
