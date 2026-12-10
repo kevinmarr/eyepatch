@@ -17,7 +17,7 @@ const MAX_SCREENSHOT_EDGE = 1568; // larger images get downscaled by the model A
 // older one is told to update itself to it; a newer one (another browser's
 // newer Eyepatch updated it) means this extension needs updating. Publish the
 // Agent Bridge release before the extension version that asks for it.
-const BRIDGE_VERSION = "0.2.1";
+const BRIDGE_VERSION = "0.2.2";
 
 let bridge = null; // the native messaging port
 let connected = false; // Agent Bridge answered on `bridge`
@@ -50,6 +50,7 @@ const turnOutcomes = new Map(); // tab id -> how its chat's last turns went, new
 // the user's own mods.
 const WORLD_CSP = "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; object-src 'self'";
 let modUpdates = null; // newer versions of mods from the web, from Agent Bridge (see agent-bridge/src/updates.rs)
+let modsFolder = null; // { path, display, custom, missing }: where this profile's mods are, from Agent Bridge
 let tokenFor = () => undefined; // mod id -> its GM API token (see gm.js)
 const gm = createGmHost({ onMenusChanged: (tabId) => broadcastState(tabId), onValuesChanged: updateModValues });
 const panels = new Map(); // tab id -> Set of ports (that tab's side panel)
@@ -172,19 +173,25 @@ function checkBridge(port, msg, accept) {
 /** The right Agent Bridge: say hello and carry on where we were. */
 function start(accept) {
   accept();
-  connected = true;
-  bridgeProblem = bridgeDetail = null;
-  holdUntil = 0;
-  updatedTo = null;
-  broadcastState();
-  chrome.tabs.query({}).then(
-    (tabs) => {
-      send({ type: "hello", extensionVersion: chrome.runtime.getManifest().version, tabs: tabs.map((t) => t.id) });
+  const port = bridge;
+  // The hello goes first: it says which profile's mods and chats to use.
+  Promise.all([chrome.tabs.query({}), profileId()]).then(
+    ([tabs, id]) => {
+      if (bridge !== port) return;
+      connected = true;
+      bridgeProblem = bridgeDetail = null;
+      holdUntil = 0;
+      updatedTo = null;
+      broadcastState();
+      send({ type: "hello", extensionVersion: chrome.runtime.getManifest().version, tabs: tabs.map((t) => t.id), profileId: id });
       // Panels that are already open get their chat back.
       for (const tabId of panels.keys()) send({ type: "open_chat", tabId });
-      if (optionsPages.size) send({ type: "options_open" });
+      if (optionsPages.size) {
+        send({ type: "options_open" });
+        send({ type: "mods_check_updates_if_due" });
+      }
     },
-    () => {},
+    (e) => console.error("[eyepatch] hello:", e),
   );
 }
 
@@ -230,9 +237,24 @@ function bridgeGone() {
   bridgeVersion = null;
   declineTabRequests("Eyepatch Agent Bridge disconnected");
   agents = null;
+  modsFolder = null;
   auths.clear();
   for (const c of chats.values()) Object.assign(c, { ready: false, busy: false });
   broadcastState();
+}
+
+// This Chrome profile's id, made up once: 8 random hex digits, plenty for
+// the few profiles one computer has. Agent Bridge keeps each profile's mods
+// and chats apart by it (~/.eyepatch/profiles/<id>).
+let profileIdLoaded = null;
+function profileId() {
+  profileIdLoaded ??= chrome.storage.local.get("profileId").then(async ({ profileId: id }) => {
+    if (id) return id;
+    id = [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    await chrome.storage.local.set({ profileId: id });
+    return id;
+  });
+  return profileIdLoaded;
 }
 
 /** Stop Agent Bridge and start it again, to run the version it just installed. */
@@ -330,6 +352,9 @@ async function onBridgeMessage(msg) {
       return broadcastState();
     case "mod_updates":
       modUpdates = msg.updates;
+      return broadcastState();
+    case "mods_folder":
+      modsFolder = msg.folder;
       return broadcastState();
     case "history":
       for (const p of panels.get(msg.tabId) ?? []) p.postMessage({ type: "history", items: msg.items });
@@ -432,6 +457,7 @@ function optionsState() {
     userScripts: userScriptsAvailable(),
     mods: modList,
     modUpdates,
+    modsFolder,
   };
 }
 
@@ -442,6 +468,8 @@ chrome.runtime.onConnect.addListener((port) => {
   port.postMessage({ type: "state", state: optionsState() });
   // Agent Bridge starts the installed agents so their sign-in status shows.
   if (optionsPages.size === 1) send({ type: "options_open" });
+  // Each Settings page that opens shows up-to-date offers.
+  send({ type: "mods_check_updates_if_due" });
   port.onDisconnect.addListener(() => {
     optionsPages.delete(port);
     if (!optionsPages.size) send({ type: "options_close" });
@@ -449,7 +477,7 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onMessage.addListener((msg) => {
     if (msg.type === "color_scheme") return setToolbarIcon(msg.dark);
     if (msg.type === "mod_delete") gm.forget(msg.id);
-    if (["agent_install", "agent_remove", "agents_refresh", "auth_start", "auth_input", "auth_cancel", "auth_recheck", "mod_set_enabled", "mod_set_vars", "mod_delete", "mod_reveal", "mod_import", "mod_update", "mods_check_updates"].includes(msg.type)) send(msg);
+    if (["agent_install", "agent_remove", "agents_refresh", "auth_start", "auth_input", "auth_cancel", "auth_recheck", "mod_set_enabled", "mod_set_vars", "mod_delete", "mod_open", "mod_import", "mod_update", "mods_folder_choose", "mods_folder_default", "mods_folder_open"].includes(msg.type)) send(msg);
   });
 });
 

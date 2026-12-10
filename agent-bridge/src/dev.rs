@@ -6,7 +6,7 @@
 
 use std::io::Write;
 
-use crate::config::{dev_socket, extension_dir, home, mods_dir};
+use crate::config::{dev_socket, extension_dir, home};
 use crate::ipc;
 use crate::native_messaging::encode;
 
@@ -30,12 +30,12 @@ pub async fn run_dev_server() -> i32 {
         "Eyepatch Agent Bridge (dev)
   socket     {}
   home       {}
-  mods       {}
+  profiles   {}
   extension  {} (reloads on change)
 Chrome reaches this through the dev host (eyepatch-agent-bridge install --dev, once).",
         socket.display(),
         home().display(),
-        mods_dir().display(),
+        home().join("profiles").display(),
         extension_dir().display()
     );
     let extension = bridge.extension.clone();

@@ -5,6 +5,8 @@
 // too_old or extension_outdated for Agent Bridge versions that don't match.
 // ?demo=walk plays out first run on the welcome page, step by step.
 // Add &os=win (or linux, cros) for other install commands.
+// ?demo=folder_missing: a chosen mods folder that isn't there.
+// ?demo=folder_custom, folder_default_missing, folder_error (Change… fails): the folder setting's other states.
 // ?demo=dialog&screen=<name> opens the Add an agent dialog at one of its
 // screens (see SCREENS below); ?demo=dialog lists them.
 
@@ -46,7 +48,8 @@ const full = {
     cursor: { agent: "Cursor", state: "unauthenticated", accounts: [], methods: [{ id: "cursor", name: "Cursor account" }], error: "the link expired" },
     opencode: { agent: "OpenCode", state: "authenticated", accounts: [{ label: "OpenRouter API key" }], methods: [], restartPending: true },
   },
-  modUpdates: { checking: false, lastCheck: Date.now() - 3 * 3600e3, mods: { "kl-wine-searcher.user.js": { version: "2.1.0" }, "dark-mode.user.css": { edited: true } } },
+  modsFolder: { path: "/Users/person/.eyepatch/profiles/3f2a9c1e/mods", display: "~/.eyepatch/profiles/3f2a9c1e/mods", custom: false, missing: false },
+  modUpdates: { mods: { "kl-wine-searcher.user.js": { version: "2.1.0" }, "dark-mode.user.css": { edited: true }, "search-hide-ai.user.js": { error: "HTTP 404" } } },
   mods: [
     { id: "substack-readable-toc.user.css", sites: ["substack.com"], name: "Substack: legible table of contents", description: "Moves the contents into the margin and highlights the current section", enabled: true, vars: [
       { name: "accent", type: "color", label: "Highlight color", default: "#1a73e8", value: "#d93025" },
@@ -65,14 +68,18 @@ const full = {
   ],
 };
 
-const setup = { connected: false, bridgeWanted: "0.2.1", userScripts: false, agents: null, auths: {}, mods: [] };
-const mismatch = (bridgeProblem, more = {}) => ({ connected: false, bridgeProblem, bridgeWanted: "0.2.1", userScripts: true, agents: null, auths: {}, mods: [], ...more });
+const setup = { connected: false, bridgeWanted: "0.2.2", userScripts: false, agents: null, auths: {}, mods: [] };
+const mismatch = (bridgeProblem, more = {}) => ({ connected: false, bridgeProblem, bridgeWanted: "0.2.2", userScripts: true, agents: null, auths: {}, mods: [], ...more });
 const updating = mismatch("updating", { bridgeVersion: "0.1.0" });
 const update_failed = mismatch("update_failed", { bridgeVersion: "0.1.0", bridgeDetail: "Couldn’t download eyepatch-agent-bridge-darwin-arm64.tar.gz (HTTP 404)" });
 const too_old = mismatch("too_old");
 const extension_outdated = mismatch("extension_outdated", { bridgeVersion: "0.3.0" });
 // Set up, no mods yet: what comes after the checklist.
 const fresh = { ...structuredClone(full), mods: [], modUpdates: { mods: {} } };
+const folder_missing = { ...structuredClone(full), mods: [], modUpdates: { mods: {} }, modsFolder: { path: "/Volumes/Backup/mods", display: "/Volumes/Backup/mods", custom: true, missing: true } };
+const folder_default_missing = { ...folder_missing, modsFolder: { ...full.modsFolder, missing: true } };
+const folder_custom = { ...structuredClone(full), modsFolder: { path: "/Users/person/code/browser-mods", display: "~/code/browser-mods", custom: true, missing: false } };
+const folder_error = structuredClone(full);
 // Right after setup: one agent, authenticated.
 fresh.agents.installing = fresh.agents.installError = null;
 fresh.agents.list = list.map((a) => ({ ...a, installedVersion: a.id === "claude-acp" ? a.installedVersion : null }));
@@ -164,7 +171,7 @@ function simulate(state, msg, emit) {
 
 export function connect() {
   const listeners = [];
-  const state = structuredClone(screen ? dialogState() : ({ setup, walk, partial, scripts, fresh, updating, update_failed, too_old, extension_outdated }[variant] ?? full));
+  const state = structuredClone(screen ? dialogState() : ({ setup, walk, partial, scripts, fresh, folder_missing, folder_default_missing, folder_custom, folder_error, updating, update_failed, too_old, extension_outdated }[variant] ?? full));
   const emit = () => setTimeout(() => listeners.forEach((l) => l({ type: "state", state: structuredClone(state) })), 0);
   return {
     onMessage: {
@@ -181,6 +188,16 @@ export function connect() {
       if (screen) return; // the dialog's screens stay put
       if (variant === "walk") return simulate(state, msg, emit);
       if (msg.type === "agent_remove") state.agents.list.find((a) => a.id === msg.id).installedVersion = null;
+      // The folder dialog "picks" ~/code/browser-mods; the mods move along.
+      if (msg.type === "mods_folder_choose" || msg.type === "mods_folder_default") {
+        const path = msg.type === "mods_folder_choose" ? "/Users/person/code/browser-mods" : full.modsFolder.path;
+        setTimeout(() => {
+          if (variant === "folder_error") return listeners.forEach((l) => l({ type: "mods_folder_done", error: "Couldn’t move Dark mode: Permission denied" }));
+          state.modsFolder = { path, display: path.replace("/Users/person", "~"), custom: msg.type === "mods_folder_choose", missing: false };
+          emit();
+          listeners.forEach((l) => l({ type: "mods_folder_done" }));
+        }, 600);
+      }
       emit();
     },
   };

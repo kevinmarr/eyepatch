@@ -37,11 +37,11 @@ export function inline(src, { modLinks = false } = {}) {
 
 /**
  * The mod a code span names, if it's a mod file: `foo.user.js`, or a path to
- * one in the mods folder (`~/.eyepatch/mods/foo.user.css`). Same rule as
- * Agent Bridge's mod ids.
+ * one (`~/code/my mods/foo.user.css`), wherever the mods folder is. Same rule
+ * as Agent Bridge's mod ids. Settings forgets a link to a mod it doesn't have.
  */
 function modId(code) {
-  const m = /^(?:(?:\S*\/)?mods\/)?([a-z0-9][a-z0-9._-]*\.user\.(?:js|css))$/i.exec(code);
+  const m = /^(?:.*[/\\])?([a-z0-9][a-z0-9._-]*\.user\.(?:js|css))$/i.exec(code);
   return m ? m[1] : null;
 }
 
