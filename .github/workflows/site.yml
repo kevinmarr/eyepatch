@@ -1,0 +1,37 @@
+# Tests eyepatch.dev's Worker (site/) on pull requests and pushes to main that
+# change it. Workers Builds runs the same tests before it deploys from main;
+# this shows a failure on the pull request, before merging.
+#
+# Like ci.yml: no secrets, read-only token, actions pinned to commits. The
+# tests need no packages, only the runner's Node.
+name: Site
+
+on:
+  pull_request:
+    paths:
+      - "site/**"
+      - ".github/workflows/site.yml"
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/site.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node --version && node test.mjs

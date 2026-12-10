@@ -1,14 +1,21 @@
-# Checks Agent Bridge on every pull request and push to main: formatting
-# once, then clippy and tests on each OS it ships to, since some code is
-# behind #[cfg(target_os)] and only compiles there.
+# Checks Agent Bridge on pull requests and pushes to main that change it:
+# formatting once, then clippy and tests on each OS it ships to, since some
+# code is behind #[cfg(target_os)] and only compiles there. Its build and
+# tests read nothing outside agent-bridge/, so other changes skip it.
 #
 # Like release.yml: no secrets, read-only token, actions pinned to commits.
 name: CI
 
 on:
   pull_request:
+    paths:
+      - "agent-bridge/**"
+      - ".github/workflows/ci.yml"
   push:
     branches: [main]
+    paths:
+      - "agent-bridge/**"
+      - ".github/workflows/ci.yml"
 
 permissions:
   contents: read
