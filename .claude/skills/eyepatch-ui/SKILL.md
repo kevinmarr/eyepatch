@@ -183,8 +183,10 @@ at `--fs-meta` too.
 - **Add an agent** is one `<dialog class="dialog">` with screens; the title
   changes (text only, no agent logo), and a quiet "Back" sits beside the
   screen's buttons where there's somewhere to go back to (never a back arrow
-  in the header). The list (search, every agent; an "Install" button shows
-  on hover or keyboard focus) → "Installing Cursor": progress in place
+  in the header). The list (search by name, maker or tag; one line per
+  agent (`.agent-choice`): logo, name, and at the right edge the maker in
+  faint meta text, or a "✓ Installed" `.pill`; "Install" takes the maker's place on
+  hover or keyboard focus. Same list on the welcome page) → "Installing Cursor": progress in place
   ("Downloading Cursor (84 MB of 176 MB)…" and a `.progress` bar) →
   "Checking authentication…" → closes if the agent is authenticated, else
   "Authenticate Cursor". Closing during an install leaves it running, shown
