@@ -15,7 +15,7 @@ const list = [
   agent("claude-acp", "Claude Code", "Anthropic", "0.9.1", ["Claude Agent"]),
   agent("codex", "Codex", "OpenAI", "0.5.0", ["ChatGPT", "GPT"]),
   agent("gemini", "Gemini CLI", "Google", "0.21.0"),
-  agent("cursor", "Cursor", "SpaceXAI", "1.2.0", ["Grok", "xAI", "Anysphere"]),
+  agent("cursor", "Cursor", "SpaceXSI", "1.2.0", ["Grok", "SpaceXAI", "xAI", "Anysphere"]),
   agent("opencode", "OpenCode", "Anomaly", "0.15.0", ["SST"]),
   agent("antigravity-acp", "Antigravity", "Google", null, ["Gemini", "Google Antigravity"]),
   agent("cline", "Cline", null),
@@ -35,7 +35,7 @@ const full = {
   userScripts: true,
   agents: { list, installing: { id: "opencode", name: "OpenCode", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "goose", message: "the download's checksum didn't match" } },
   auths: {
-    "claude-acp": { agent: "Claude Agent", state: "authenticated", accounts: [{ label: "Claude Max", email: "person@example.com" }], methods },
+    "claude-acp": { agent: "Claude Code", state: "authenticated", accounts: [{ label: "Claude Max", email: "person@example.com" }], methods },
     codex: { agent: "Codex", state: "authenticated", accounts: [], methods: [{ id: "chatgpt", name: "ChatGPT account" }, { id: "apikey", name: "API key" }], signIn: { methodId: "chatgpt", name: "ChatGPT account", output: "" } },
     gemini: {
       agent: "Gemini CLI",
@@ -88,7 +88,7 @@ const more = {
 const catalog = list.map((a) => ({ ...a, ...more[a.id] }));
 const installing = (phase, more = {}) => ({ agents: { installing: { id: "cursor", name: "Cursor", phase, received: 0, total: null, update: false, ...more } } });
 const cursorAuth = (more = {}) => ({ auths: { cursor: { agent: "Cursor", state: "unauthenticated", accounts: [], methods: [{ id: "cursor_cli_login", name: "Cursor Login", kind: "terminal" }], ...more } } });
-const claudeAuth = (more = {}) => ({ auths: { "claude-acp": { agent: "Claude Agent", state: "unauthenticated", accounts: [], methods, ...more } } });
+const claudeAuth = (more = {}) => ({ auths: { "claude-acp": { agent: "Claude Code", state: "unauthenticated", accounts: [], methods, ...more } } });
 const installed = { agents: { list: catalog.map((a) => (a.id === "cursor" ? { ...a, installedVersion: "2026.12.02" } : a)) } };
 const loginOutput =
   "Starting login process...\nAuthenticating with Cursor...\nWaiting for browser authentication...\nOpen a browser and navigate to this link: https://cursor.com/loginDeepControl?challenge=p1Yzq7_lVpxPZ6JZ&uuid=075f69be-44de-4ce8&mode=login&redirectTarget=cli";

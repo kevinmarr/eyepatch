@@ -105,8 +105,9 @@ fn curated_branding(id: &str) -> Option<Branding> {
         "codex-acp" => b("Codex", Some("OpenAI"), &["ChatGPT", "GPT"]),
         "cortex-code" => b("Cortex Code", Some("Snowflake"), &[]),
         "corust-agent" => b("Corust Agent", Some("Corust AI"), &["Rust"]),
-        // SpaceX bought Cursor (Anysphere) in 2026; xAI, now SpaceXAI, makes Grok.
-        "cursor" => b("Cursor", Some("SpaceXAI"), &["Grok", "xAI", "Anysphere"]),
+        // SpaceX bought Cursor (Anysphere) in 2026. xAI, which makes Grok, became
+        // SpaceXAI, then SpaceXSI (SpaceX Super Intelligence) in Oct 2026.
+        "cursor" => b("Cursor", Some("SpaceXSI"), &["Grok", "SpaceXAI", "xAI", "Anysphere"]),
         "deepagents" => b("Deep Agents", Some("LangChain"), &[]),
         "devin" => b("Devin", Some("Cognition"), &["Windsurf"]),
         "factory-droid" => b("Droid", Some("Factory"), &[]),
@@ -115,7 +116,7 @@ fn curated_branding(id: &str) -> Option<Branding> {
         "gitlab-duo" => b("Duo CLI", Some("GitLab"), &[]),
         "glm-acp-agent" => b("GLM Agent", None, &["Zhipu", "Z.ai"]),
         "goose" => b("goose", Some("Block"), &[]),
-        "grok-build" => b("Grok Build", Some("SpaceXAI"), &["xAI"]),
+        "grok-build" => b("Grok Build", Some("SpaceXSI"), &["SpaceXAI", "xAI"]),
         "junie" => b("Junie", Some("JetBrains"), &[]),
         "kilo" => b("Kilo Code", None, &[]),
         "kimi" => b("Kimi CLI", Some("Moonshot AI"), &[]),
