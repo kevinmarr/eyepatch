@@ -26,16 +26,26 @@ sent: Wrangler logs them and writes their text under `.wrangler/tmp/email/`.
 
 ## Deploy
 
-1. The Turnstile widget is "eyepatch.dev feedback" (Managed mode) in the
-   Cloudflare dashboard; its public site key is `TURNSTILE_SITE_KEY` in
-   `wrangler.jsonc`.
-2. Set the secrets:
-   ```sh
-   npx wrangler secret put TURNSTILE_SECRET   # the widget's secret key
-   npx wrangler secret put FEEDBACK_TO        # where messages go: an address verified in Email Routing
-   ```
-3. `npm run deploy`
+Workers Builds deploys this Worker when a commit to `main` changes
+`site/`. Its settings, in the Cloudflare dashboard under the
+`eyepatch-site` Worker's **Settings** > **Build**:
 
-`FEEDBACK_TO` is a secret so the inbox isn't in this public repository. It
-must be a verified destination address in the zone's Email Routing, or the
-send fails and the form says so.
+| Setting | Value |
+| --- | --- |
+| Git repository | `kevinmarr/eyepatch`, branch `main` |
+| Root directory | `site` |
+| Build command | `npm test` (a failing test stops the deploy) |
+| Deploy command | `npx wrangler deploy` |
+| Build watch paths | include `site/*` |
+| Preview builds | off |
+
+The Worker's runtime secrets live under **Settings** > **Variables & Secrets**
+(not the build variables), and deploys leave them alone:
+
+- `TURNSTILE_SECRET`: the secret key of the "eyepatch.dev feedback" Turnstile
+  widget. Its public site key is `TURNSTILE_SITE_KEY` in `wrangler.jsonc`.
+- `FEEDBACK_TO`: where messages go, an address verified in the zone's Email
+  Routing. It's a secret so the inbox isn't in this public repository.
+
+If the form says it couldn't send, `FEEDBACK_TO` is usually missing or not
+verified. `npx wrangler tail eyepatch-site` shows the error.
