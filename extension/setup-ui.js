@@ -150,14 +150,14 @@ export const agentChoices = (s, q = "") =>
     .filter((a) => !a.unavailable && agentMatches(a, q))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
 
-/** An agent's name, with who makes it on a second line. */
-const agentMain = (a) => `<span class="main"><span class="name">${esc(a.name)}</span>${a.maker ? `<span class="sub">${esc(a.maker)}</span>` : ""}</span>`;
-
-/** One row of the agent list: Install, or Installed. */
-export const agentOption = (a) =>
-  a.installedVersion
-    ? `<button type="button" class="option" role="listitem" disabled>${tile(a)}${agentMain(a)}<span class="installed">${icon("check", { size: 14 })}Installed</span></button>`
-    : `<div class="option" role="listitem">${tile(a)}${agentMain(a)}<button type="button" class="btn primary" data-add="${esc(a.id)}" aria-label="Install ${esc(a.name)}">Install</button></div>`;
+/** One row of the agent list: its name, then at the right who makes it, or
+ * that it's installed. Install takes the maker's place on hover or focus. */
+export const agentOption = (a) => {
+  const maker = a.maker ? `<span class="maker">${esc(a.maker)}</span>` : "";
+  return a.installedVersion
+    ? `<button type="button" class="option agent-choice" role="listitem" disabled>${tile(a)}<span class="name">${esc(a.name)}</span><span class="end"><span class="installed">${icon("check", { size: 14 })}Installed</span></span></button>`
+    : `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span><span class="end">${maker}<button type="button" class="btn primary" data-add="${esc(a.id)}" aria-label="Install ${esc(a.name)}${a.maker ? `, ${esc(a.maker)}` : ""}">Install</button></span></div>`;
+};
 
 const CHECK_TIMEOUT = 20000; // agents that never say whether they're authenticated
 
