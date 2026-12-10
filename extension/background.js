@@ -234,13 +234,14 @@ function bridgeGone() {
   broadcastState();
 }
 
-// This Chrome profile's id, made up once. Agent Bridge keeps each profile's
-// mods and chats apart by it (~/.eyepatch/profiles/<id>).
+// This Chrome profile's id, made up once: 8 random hex digits, plenty for
+// the few profiles one computer has. Agent Bridge keeps each profile's mods
+// and chats apart by it (~/.eyepatch/profiles/<id>).
 let profileIdLoaded = null;
 function profileId() {
   profileIdLoaded ??= chrome.storage.local.get("profileId").then(async ({ profileId: id }) => {
     if (id) return id;
-    id = crypto.randomUUID();
+    id = [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, "0")).join("");
     await chrome.storage.local.set({ profileId: id });
     return id;
   });
