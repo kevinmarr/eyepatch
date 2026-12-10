@@ -70,12 +70,12 @@ them rather than a new size:
 | Level | Token | Size | For |
 |---|---|---|---|
 | Title | `--fs-title` | 34 / 600 | "Settings" |
-| Section | `--fs-section` | 22 / 600 | a section (`h2`), a dialog's title |
+| Section | `--fs-section` | 22 / 600 | a section (`h2`), a dialog's title, a setup step's title |
 | Group | `--fs-group` | 16 / 600 | a site group, an empty state's heading, the mod in the install dialog |
 | Item | `--fs-item` | 15 / 500 | one thing: an agent, a mod, a setting, an option |
 
-The welcome page uses the same title (its heading and each setup step's),
-with its lead text, steps and "Get started" at `--fs-body` (15) and the
+The welcome page's heading uses the title size and each setup step's the
+section size, with its lead text, steps and "Get started" at `--fs-body` (15) and the
 "Set up Eyepatch" label at `--fs-meta`.
 
 Under those: body, buttons and fields at `--fs-ui` (14.5), sub lines and

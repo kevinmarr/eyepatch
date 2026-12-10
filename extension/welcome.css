@@ -30,7 +30,7 @@
 .progress-steps li { flex: 1; height: 4px; border-radius: 2px; background: var(--surface); transition: background-color .3s ease; }
 .progress-steps li:is(.done, .now) { background: var(--inverse); }
 .setup-head { display: flex; flex-direction: column; gap: 10px; }
-.setup-head h1 { margin: 0; font-size: var(--fs-title); line-height: 1.2; font-weight: 600; letter-spacing: -0.025em; }
+.setup-head h1 { margin: 0; font-size: var(--fs-section); line-height: 1.25; font-weight: 600; letter-spacing: -0.015em; }
 .setup-head p { margin: 0; font-size: var(--fs-body); line-height: 1.5; color: var(--text-muted); }
 .setup-head b { font-weight: 500; color: var(--text); }
 .step-body { display: flex; flex-direction: column; gap: 16px; text-align: left; }

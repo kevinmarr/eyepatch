@@ -55,8 +55,8 @@
   --fs-meta: 13px;     /* pills, model picker, timestamps */
   --fs-code: 12px;
   /* The Settings page and its dialogs: four levels, then the UI sizes above. */
-  --fs-title: 34px;    /* the page's title (Settings; the welcome page and each setup step) */
-  --fs-section: 22px;  /* a section, a dialog's title */
+  --fs-title: 34px;    /* the page's title (Settings, the welcome page) */
+  --fs-section: 22px;  /* a section, a dialog's title, a setup step */
   --fs-group: 16px;    /* a group in a section (a site), an empty state's heading, a mod in the install dialog */
   --fs-item: 15px;     /* one thing: an agent, a mod, a setting, an option (500) */
   --lh-body: 1.6;
