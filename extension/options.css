@@ -97,7 +97,7 @@
 .agent-choice .end > * { grid-area: 1 / 1; }
 .agent-choice .maker { font-size: var(--fs-meta); color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .add-list .agent-choice:hover .maker, .add-list .agent-choice:focus-within .maker { opacity: 0; }
-.add-list .installed { display: flex; align-items: center; gap: 5px; font-size: var(--fs-meta); color: var(--text-faint); }
+.add-list .installed { height: 24px; gap: 4px; padding: 0 10px 0 8px; } /* a .pill, so it doesn't read as a maker */
 
 
 /* A UserCSS mod's @var settings */

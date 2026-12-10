@@ -185,7 +185,7 @@ at `--fs-meta` too.
   screen's buttons where there's somewhere to go back to (never a back arrow
   in the header). The list (search by name, maker or tag; one line per
   agent (`.agent-choice`): logo, name, and at the right edge the maker in
-  faint meta text, or "✓ Installed"; "Install" takes the maker's place on
+  faint meta text, or a "✓ Installed" `.pill`; "Install" takes the maker's place on
   hover or keyboard focus. Same list on the welcome page) → "Installing Cursor": progress in place
   ("Downloading Cursor (84 MB of 176 MB)…" and a `.progress` bar) →
   "Checking authentication…" → closes if the agent is authenticated, else

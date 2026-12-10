@@ -155,7 +155,7 @@ export const agentChoices = (s, q = "") =>
 export const agentOption = (a) => {
   const maker = a.maker ? `<span class="maker">${esc(a.maker)}</span>` : "";
   return a.installedVersion
-    ? `<button type="button" class="option agent-choice" role="listitem" disabled>${tile(a)}<span class="name">${esc(a.name)}</span><span class="end"><span class="installed">${icon("check", { size: 14 })}Installed</span></span></button>`
+    ? `<button type="button" class="option agent-choice" role="listitem" disabled>${tile(a)}<span class="name">${esc(a.name)}</span><span class="end"><span class="pill installed">${icon("check", { size: 13, stroke: 2.25 })}Installed</span></span></button>`
     : `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span><span class="end">${maker}<button type="button" class="btn primary" data-add="${esc(a.id)}" aria-label="Install ${esc(a.name)}${a.maker ? `, ${esc(a.maker)}` : ""}">Install</button></span></div>`;
 };
 
