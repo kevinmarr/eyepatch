@@ -141,17 +141,23 @@ export function installProgress(ins) {
   return { what, bar: `<div class="progress"><span style="width: ${pct}%"></span></div>` };
 }
 
-/** Agents worth listing to install, filtered by `q`, by name. */
+/** Whether an agent matches a search: by name, maker or tag ("chatgpt" finds Codex), or its id. */
+export const agentMatches = (a, q) => !q || [a.name, a.maker, a.id, ...(a.tags ?? [])].some((w) => w?.toLowerCase().includes(q));
+
+/** Agents worth listing to install, filtered by `q`. */
 export const agentChoices = (s, q = "") =>
   s.agents.list
-    .filter((a) => !a.unavailable && (!q || a.name.toLowerCase().includes(q)))
+    .filter((a) => !a.unavailable && agentMatches(a, q))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+
+/** An agent's name, then who makes it in quieter text. */
+export const agentName = (a) => `${esc(a.name)}${a.maker ? `<span class="maker">${esc(a.maker)}</span>` : ""}`;
 
 /** One row of the agent list: Install, or Installed. */
 export const agentOption = (a) =>
   a.installedVersion
-    ? `<button type="button" class="option" role="listitem" disabled>${tile(a)}<span class="main"><span class="name">${esc(a.name)}</span></span><span class="installed">${icon("check", { size: 14 })}Installed</span></button>`
-    : `<div class="option" role="listitem">${tile(a)}<span class="main"><span class="name">${esc(a.name)}</span></span><button type="button" class="btn primary" data-add="${esc(a.id)}" aria-label="Install ${esc(a.name)}">Install</button></div>`;
+    ? `<button type="button" class="option" role="listitem" disabled>${tile(a)}<span class="main"><span class="name">${agentName(a)}</span></span><span class="installed">${icon("check", { size: 14 })}Installed</span></button>`
+    : `<div class="option" role="listitem">${tile(a)}<span class="main"><span class="name">${agentName(a)}</span></span><button type="button" class="btn primary" data-add="${esc(a.id)}" aria-label="Install ${esc(a.name)}">Install</button></div>`;
 
 const CHECK_TIMEOUT = 20000; // agents that never say whether they're authenticated
 

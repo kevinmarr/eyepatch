@@ -10,19 +10,20 @@
 
 const variant = new URLSearchParams(location.search).get("demo");
 
-const agent = (id, name, installedVersion = null) => ({ id, name, installedVersion });
+const agent = (id, name, maker, installedVersion = null, tags = []) => ({ id, name, maker, tags, installedVersion });
 const list = [
-  agent("claude-acp", "Claude Agent", "0.9.1"),
-  agent("codex", "Codex", "0.5.0"),
-  agent("gemini", "Gemini CLI", "0.21.0"),
-  agent("cursor", "Cursor", "1.2.0"),
-  agent("opencode", "OpenCode", "0.15.0"),
-  agent("cline", "Cline"),
-  agent("goose", "Goose"),
-  agent("github-copilot", "GitHub Copilot"),
-  agent("qwen", "Qwen Code"),
-  agent("augment", "Auggie"),
-  agent("kimi", "Kimi CLI"),
+  agent("claude-acp", "Claude Code", "Anthropic", "0.9.1", ["Claude Agent"]),
+  agent("codex", "Codex", "OpenAI", "0.5.0", ["ChatGPT", "GPT"]),
+  agent("gemini", "Gemini CLI", "Google", "0.21.0"),
+  agent("cursor", "Cursor", "SpaceXAI", "1.2.0", ["Grok", "xAI", "Anysphere"]),
+  agent("opencode", "OpenCode", "Anomaly", "0.15.0", ["SST"]),
+  agent("antigravity-acp", "Antigravity", "Google", null, ["Gemini", "Google Antigravity"]),
+  agent("cline", "Cline", null),
+  agent("goose", "goose", "Block"),
+  agent("github-copilot", "Copilot CLI", "GitHub", null, ["Microsoft", "GitHub Copilot"]),
+  agent("qwen", "Qwen Code", "Alibaba"),
+  agent("augment", "Auggie", "Augment Code"),
+  agent("kimi", "Kimi Code", "Moonshot AI"),
 ];
 const methods = [
   { id: "claude", name: "Claude subscription", description: "Pro, Max, Team or Enterprise" },

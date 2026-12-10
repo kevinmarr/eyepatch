@@ -80,6 +80,114 @@ pub fn auth_methods_override(id: &str, spec: &LaunchSpec) -> Option<Value> {
     }
 }
 
+/// How we present an agent: its product name, who makes it, and other words
+/// people search for it by. The registry's own names are uneven ("Claude
+/// Agent", "Google Antigravity", "pi ACP"), so these are curated (Dec 2026);
+/// agents not listed here fall back to `branding_from_registry`.
+struct Branding {
+    name: &'static str,
+    /// None when it would just repeat the name (Cline by Cline).
+    maker: Option<&'static str>,
+    tags: &'static [&'static str],
+}
+
+fn curated_branding(id: &str) -> Option<Branding> {
+    let b = |name, maker, tags| Some(Branding { name, maker, tags });
+    match id {
+        "amp-acp" => b("Amp", None, &["Sourcegraph"]),
+        "antigravity-acp" => b("Antigravity", Some("Google"), &["Gemini"]),
+        "auggie" => b("Auggie", Some("Augment Code"), &[]),
+        "autohand" => b("Autohand Code", Some("Autohand AI"), &[]),
+        "bob" => b("Bob", Some("IBM"), &[]),
+        "claude-acp" => b("Claude Code", Some("Anthropic"), &[]),
+        "cline" => b("Cline", None, &[]),
+        "codebuddy-code" => b("CodeBuddy Code", Some("Tencent"), &[]),
+        "codex-acp" => b("Codex", Some("OpenAI"), &["ChatGPT", "GPT"]),
+        "cortex-code" => b("Cortex Code", Some("Snowflake"), &[]),
+        "corust-agent" => b("Corust Agent", Some("Corust AI"), &["Rust"]),
+        // SpaceX bought Cursor (Anysphere) in 2026; xAI, now SpaceXAI, makes Grok.
+        "cursor" => b("Cursor", Some("SpaceXAI"), &["Grok", "xAI", "Anysphere"]),
+        "deepagents" => b("Deep Agents", Some("LangChain"), &[]),
+        "devin" => b("Devin", Some("Cognition"), &["Windsurf"]),
+        "factory-droid" => b("Droid", Some("Factory"), &[]),
+        "gemini" => b("Gemini CLI", Some("Google"), &[]),
+        "github-copilot-cli" => b("Copilot CLI", Some("GitHub"), &["Microsoft"]),
+        "gitlab-duo" => b("Duo CLI", Some("GitLab"), &[]),
+        "glm-acp-agent" => b("GLM Agent", None, &["Zhipu", "Z.ai"]),
+        "goose" => b("goose", Some("Block"), &[]),
+        "grok-build" => b("Grok Build", Some("SpaceXAI"), &["xAI"]),
+        "junie" => b("Junie", Some("JetBrains"), &[]),
+        "kilo" => b("Kilo Code", None, &[]),
+        "kimi" => b("Kimi CLI", Some("Moonshot AI"), &[]),
+        "kimi-code" => b("Kimi Code", Some("Moonshot AI"), &[]),
+        "kiro" => b("Kiro CLI", Some("Amazon"), &["AWS"]),
+        "minimax-code" => b("MiniMax Code", Some("MiniMax"), &[]),
+        "mistral-vibe" => b("Vibe", Some("Mistral AI"), &[]),
+        "muse-code" => b("Muse Code", Some("Meta"), &["Muse Spark"]),
+        "nova" => b("Nova", Some("Compass AI"), &[]),
+        "opencode" => b("OpenCode", Some("Anomaly"), &["SST"]),
+        "poolside" => b("Poolside", None, &[]),
+        "qoder" => b("Qoder CLI", Some("Alibaba"), &[]),
+        "qwen-code" => b("Qwen Code", Some("Alibaba"), &[]),
+        _ => None,
+    }
+}
+
+/// Company suffixes left off a maker's name.
+const COMPANY_SUFFIXES: &[&str] = &[", Inc.", " Inc.", " Inc", " LLC", " Ltd.", " Ltd", " s.r.o.", " s.r.o", " GmbH", " Team"];
+
+/// A maker from the registry's first author: "Augment Code <support@…>" is
+/// Augment Code, "Google LLC" is Google, a bare email address is no one.
+fn maker_from_authors(authors: &[String]) -> Option<String> {
+    let first = authors.first()?;
+    let mut m = first.split('<').next().unwrap_or("").trim().to_string();
+    for suffix in COMPANY_SUFFIXES {
+        if let Some(rest) = m.strip_suffix(suffix) {
+            m = rest.trim().to_string();
+        }
+    }
+    (!m.is_empty() && !m.contains('@')).then_some(m)
+}
+
+/// Name and maker for an agent we haven't curated, from its registry entry.
+fn branding_from_registry(a: &RegistryAgent) -> (String, Option<String>) {
+    let mut name = a.name.trim().to_string();
+    // Adapters are named after what they adapt: "pi ACP", "Foo (ACP)".
+    for suffix in [" (ACP)", " ACP"] {
+        if let Some(rest) = name.strip_suffix(suffix).filter(|r| !r.trim().is_empty()) {
+            name = rest.trim().to_string();
+        }
+    }
+    let mut maker = maker_from_authors(&a.authors);
+    if let Some(m) = &maker {
+        // "Google Antigravity" by Google is Antigravity.
+        let prefix = format!("{m} ");
+        if let Some(rest) = name.get(prefix.len()..).filter(|r| !r.trim().is_empty() && name[..prefix.len()].eq_ignore_ascii_case(&prefix)) {
+            name = rest.trim().to_string();
+        }
+        if m.eq_ignore_ascii_case(&name) {
+            maker = None;
+        }
+    }
+    (name, maker)
+}
+
+/// Display name, maker and search tags. The registry's own name is a tag too,
+/// so people who know it by that still find it.
+fn branding(a: &RegistryAgent) -> (String, Option<String>, Vec<String>) {
+    let (name, maker, mut tags) = match curated_branding(&a.id) {
+        Some(b) => (b.name.to_string(), b.maker.map(str::to_string), b.tags.iter().map(|t| t.to_string()).collect::<Vec<_>>()),
+        None => {
+            let (name, maker) = branding_from_registry(a);
+            (name, maker, Vec::new())
+        }
+    };
+    if !a.name.eq_ignore_ascii_case(&name) {
+        tags.push(a.name.clone());
+    }
+    (name, maker, tags)
+}
+
 /// Shown first in the picker; the rest are under "More agents".
 const FEATURED: &[&str] = &["claude-acp", "codex-acp", "gemini", "github-copilot-cli", "cursor", "opencode"];
 
@@ -131,6 +239,8 @@ struct RegistryAgent {
     icon: Option<String>,
     website: Option<String>,
     repository: Option<String>,
+    #[serde(default)]
+    authors: Vec<String>,
     #[serde(default)]
     distribution: Distribution,
 }
@@ -639,7 +749,7 @@ impl AgentManager {
 
     /// Display name from the registry.
     pub fn name_of(&self, id: &str) -> String {
-        self.registry.borrow().iter().find(|a| a.id == id).map(|a| a.name.clone()).unwrap_or_else(|| id.to_string())
+        self.registry.borrow().iter().find(|a| a.id == id).map(|a| branding(a).0).unwrap_or_else(|| id.to_string())
     }
 
     /// The model, effort level or mode last picked for an agent.
@@ -1034,9 +1144,12 @@ impl AgentManager {
         let installed = self.installed.borrow();
         let card = |a: &RegistryAgent| {
             let how = how_to_install(a);
+            let (name, maker, tags) = branding(a);
             json!({
                 "id": a.id,
-                "name": a.name,
+                "name": name,
+                "maker": maker,
+                "tags": tags,
                 "description": a.description,
                 "icon": a.icon,
                 "website": a.website.clone().or_else(|| a.repository.clone()),
@@ -1050,13 +1163,13 @@ impl AgentManager {
         let featured_rank = |a: &RegistryAgent| FEATURED.iter().position(|f| *f == a.id).unwrap_or(FEATURED.len());
         let mut agents: Vec<RegistryAgent> =
             self.registry.borrow().iter().filter(|a| not_offered(&a.id).is_none() || installed.contains_key(&a.id)).cloned().collect();
-        agents.sort_by(|a, b| featured_rank(a).cmp(&featured_rank(b)).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+        agents.sort_by_cached_key(|a| (featured_rank(a), branding(a).0.to_lowercase()));
         let mut list: Vec<Value> = agents.iter().map(card).collect();
         // Keep an installed agent pickable even if it left the registry.
         for (id, info) in installed.iter() {
             if !list.iter().any(|a| a["id"] == *id) {
                 list.push(json!({
-                    "id": id, "name": id, "description": null, "icon": null, "website": null,
+                    "id": id, "name": id, "maker": null, "tags": [], "description": null, "icon": null, "website": null,
                     "version": info.version, "installedVersion": info.version, "kind": null, "unavailable": null, "featured": false,
                 }));
             }
@@ -1115,6 +1228,35 @@ mod tests {
             assert_eq!(find("py").unwrap()["unavailable"], "Not supported for Py Agent");
             assert_eq!(find("elsewhere").unwrap()["unavailable"], "Not available for this OS/CPU");
         });
+    }
+
+    fn registry_agent(id: &str, name: &str, authors: &[&str]) -> RegistryAgent {
+        serde_json::from_value(json!({ "id": id, "name": name, "version": "1.0.0", "authors": authors })).unwrap()
+    }
+
+    #[test]
+    fn curated_agents_get_their_product_name_maker_and_tags() {
+        let (name, maker, tags) = branding(&registry_agent("codex-acp", "Codex", &["OpenAI", "Zed Industries"]));
+        assert_eq!((name.as_str(), maker.as_deref()), ("Codex", Some("OpenAI")));
+        assert!(tags.contains(&"ChatGPT".to_string()));
+        // The registry's own name stays searchable.
+        let (name, maker, tags) = branding(&registry_agent("claude-acp", "Claude Agent", &["Anthropic"]));
+        assert_eq!((name.as_str(), maker.as_deref()), ("Claude Code", Some("Anthropic")));
+        assert_eq!(tags, vec!["Claude Agent".to_string()]);
+    }
+
+    #[test]
+    fn other_agents_are_named_from_the_registry() {
+        let named = |id, name, authors: &[&str]| {
+            let (n, m, _) = branding(&registry_agent(id, name, authors));
+            (n, m)
+        };
+        assert_eq!(named("x1", "Acme Coder", &["Acme LLC"]), ("Coder".into(), Some("Acme".into())));
+        assert_eq!(named("x2", "Widget", &["Widget Labs <hi@widget.dev>"]), ("Widget".into(), Some("Widget Labs".into())));
+        assert_eq!(named("x3", "zap ACP", &["Zap, Inc."]), ("zap".into(), None));
+        assert_eq!(named("x4", "fast", &["enquiries@fast.ai"]), ("fast".into(), None));
+        assert_eq!(named("x5", "Acme", &["Acme"]), ("Acme".into(), None));
+        assert_eq!(named("x6", "Solo", &[]), ("Solo".into(), None));
     }
 
     #[test]

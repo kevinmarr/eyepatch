@@ -9,7 +9,7 @@ export const tab = { url: "https://thequietreader.substack.com/p/the-quiet-death
 const MODELS = ["Default (recommended)", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5"].map((name) => ({ value: name.toLowerCase().replace(/\W+/g, "-"), name }));
 
 const state = {
-  bridge: { connected: true, agentId: "claude-acp", agent: "Claude Agent", ready: true, images: true, busy: false, needsAgent: false },
+  bridge: { connected: true, agentId: "claude-acp", agent: "Claude Code", ready: true, images: true, busy: false, needsAgent: false },
   auth: null,
   model: { current: "sonnet-5-5", options: MODELS },
   mode: {
@@ -26,7 +26,7 @@ const state = {
   agents: {
     selected: "claude-acp",
     list: [
-      { id: "claude-acp", name: "Claude Agent", installedVersion: "1" },
+      { id: "claude-acp", name: "Claude Code", installedVersion: "1" },
       { id: "codex", name: "Codex", installedVersion: "1" },
       { id: "gemini", name: "Gemini CLI", installedVersion: "1" },
     ],
@@ -123,7 +123,7 @@ const HISTORY = [
   ["Hide the subscribe prompts", "https://thequietreader.substack.com/p/notes", 50],
   ["dark mode for the docs", "https://docs.python.org/3/library/asyncio.html", 60 * 30],
   ["Collapse the PR sidebar", "https://github.com/acme/web/pull/482", 60 * 60 * 26],
-].map(([title, url, minsAgo], i) => ({ sessionId: `h${i}`, title, url, agent: "Claude Agent", updatedAt: new Date(Date.now() - minsAgo * 60_000).toISOString() }));
+].map(([title, url, minsAgo], i) => ({ sessionId: `h${i}`, title, url, agent: "Claude Code", updatedAt: new Date(Date.now() - minsAgo * 60_000).toISOString() }));
 
 export function connect() {
   const listeners = [];
