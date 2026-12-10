@@ -1471,11 +1471,10 @@ async function rateEyepatch(tabId) {
   openBeside(tabId, rating.RATE_URL);
 }
 
-/** The card's buttons: "rate", "feedback" or "later". Each one closes the card. */
+/** The card's buttons: "rate" or "later". Either one closes the card. */
 function answerRatePrompt(tabId, { id, choice }) {
   record(tabId, { type: "rate_prompt_resolved", id });
   if (choice === "rate") rateEyepatch(tabId);
-  else if (choice === "feedback") openBeside(tabId, feedbackUrl());
 }
 
 async function openBeside(tabId, url) {

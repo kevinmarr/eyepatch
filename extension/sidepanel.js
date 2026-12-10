@@ -1311,7 +1311,6 @@ function renderRatePrompt(e) {
     `<div class="answers">` +
     `<button type="button" class="btn primary" data-choice="rate">Rate</button>` +
     `<button type="button" class="btn" data-choice="later">Not now</button>` +
-    `<button type="button" class="btn quiet" data-choice="feedback">Send feedback</button>` +
     `</div>`;
   sec.addEventListener("click", (ev) => {
     const choice = ev.target.closest("[data-choice]")?.dataset.choice;
