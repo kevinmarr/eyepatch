@@ -222,7 +222,7 @@ unchanged:
 The mods folder is `~/.eyepatch/profiles/<id>/mods` unless you choose another
 in Settings (**Change…** under the mods; Eyepatch Agent Bridge shows the
 system's folder dialog), for example one in a git repository or a synced
-folder. Choosing one offers to move the current mods into it. Two profiles can
+folder. The mods move into the folder you choose (and back, with **Use default**). Two profiles can
 use the same folder; each still keeps its own on/off state and chats. A chosen
 folder that isn't there (a disk that isn't plugged in) shows as not found, and
 is used again once it's back; Eyepatch never creates it.

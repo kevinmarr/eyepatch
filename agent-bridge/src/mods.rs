@@ -163,6 +163,10 @@ pub fn mod_ids_in(dir: &Path) -> std::io::Result<Vec<String>> {
 /// Every mod in the mods dir. With `assets`, also downloads (or reads from the
 /// cache) each script's @require and @resource files, which registering needs.
 pub async fn load_mods(assets: bool) -> Result<Vec<Mod>, String> {
+    // A chosen folder that isn't there (a disk that isn't plugged in): no mods until it's back.
+    if !mods_dir().exists() {
+        return Ok(vec![]);
+    }
     let ids = mod_ids_in(&mods_dir()).map_err(|e| e.to_string())?;
     let state = read_state();
     let mut mods = Vec::new();

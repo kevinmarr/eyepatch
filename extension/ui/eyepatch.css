@@ -27,7 +27,7 @@
   /* Color. Black and white; red only for errors and destructive actions. */
   --bg: #FFFFFF;
   --surface: #F4F4F2;      /* bubbles, code, pills, chips, hover, alerts */
-  --line: #E5E5E2;         /* hairlines on floating things only (message box, menus, outlined boxes) */
+  --line: #E5E5E2;         /* hairlines: floating things, outlined boxes, and between settings (see the skill) */
   --text: #19191B;
   --text-muted: #5C5C61;   /* secondary text, quiet buttons */
   --text-faint: #737378;   /* icons, meta, placeholders (on --bg only; use --text-muted on --surface) */
@@ -406,7 +406,7 @@ button.tool:hover { background: var(--surface); }
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z'/%3E%3Cpath d='M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .md blockquote > * { margin: 0; }
-.md hr { width: 100%; height: 1px; border: 0; background: var(--line); margin: 6px 0; } /* the one allowed rule: the agent wrote it */
+.md hr { width: 100%; height: 1px; border: 0; background: var(--line); margin: 6px 0; } /* the agent wrote it */
 .md .table-wrap { overflow-x: auto; }
 .md table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; line-height: 1.45; }
 .md th { padding: 6px 10px; text-align: left; font-weight: 500; color: var(--text-muted); background: var(--surface); }
@@ -438,6 +438,25 @@ button.tool:hover { background: var(--surface); }
 .row.agent .name { font-size: 16px; }
 .row .sub { font-size: var(--fs-ui); line-height: 1.45; color: var(--text-muted); }
 .row .sub.danger { color: var(--danger); }
+/* A setting: its name and current value on the left, what changes it on the
+   right (a button, a switch, a dropdown). Settings in a run are separated by
+   hairlines. */
+.setting { display: flex; align-items: center; gap: 16px; padding: 14px 0; }
+.setting + .setting { border-top: 1px solid var(--line); }
+.setting .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.setting .name { font-size: var(--fs-h2); font-weight: 600; line-height: 1.35; }
+.setting .sub { font-size: var(--fs-ui); line-height: 1.45; color: var(--text-muted); overflow-wrap: anywhere; }
+.setting .sub.danger { color: var(--danger); }
+.setting .path { font-family: var(--mono); font-size: 13px; }
+.setting .actions { display: flex; align-items: center; gap: 8px; flex: none; }
+/* A setting over a list it applies to (the mods folder over the mods): a hairline under it. */
+.setting.heads { padding: 4px 0 18px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+/* A part of a section with its own heading (as big as a setting's name), and
+   actions for the whole part on the right of it. */
+.subsection { display: flex; flex-direction: column; }
+.subsection-head { display: flex; align-items: center; gap: 12px; min-height: 36px; }
+.subsection-head h3 { flex: 1; margin: 0; font-size: var(--fs-h2); font-weight: 600; line-height: 1.35; }
+
 /* A flow opened under a row (authentication, installing): an outlined box aligned with the name. */
 .inset-box { margin: 0 0 16px 60px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-xl); display: flex; flex-direction: column; gap: 12px; }
 .inset-box.list { padding: 6px; gap: 2px; }

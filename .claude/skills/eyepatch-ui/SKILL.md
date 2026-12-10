@@ -27,14 +27,20 @@ design review; this skill is how to keep new UI consistent with it.
 - **Color:** text on background, grays for hierarchy. The only color is
   `--danger` (red), for errors and destructive actions. The toolbar badge is
   the one exception (below).
-- **No horizontal divider lines**: not between sections, rows, or header and
-  content. Use space and type. Two exceptions: a hairline between groups in a
-  menu (`.menu-group + .menu-group`), and a Markdown `---` the agent wrote.
+- **Lines and boxes are for composition, not decoration.** Space and type do
+  most of the grouping; reach for a hairline (`--line`) or a box when space
+  alone can't make the structure clear: between settings in a run
+  (`.setting + .setting`), under a setting that heads a list, between groups
+  in a menu, around floating things (message box, menus, dialogs) and flows
+  opened under a row (`.inset-box`). Don't wrap every group in a card, rule
+  off every section, or add a line where a gap already reads.
 - **No accent stripe** on one edge of a box. **No eyebrows** (small uppercase
   labels above headings); the one exception is "Set up Eyepatch" over the
-  welcome page's progress bar, which says where you are across steps. **Don't over-use cards**: group with spacing; boxes
-  are for floating things (message box, menus, dialogs) and for flows opened
-  under a row (`.inset-box`).
+  welcome page's progress bar, which says where you are across steps.
+- **New kinds of setting get new components.** When a setting doesn't fit
+  an existing row (agent, mod), add a component to `eyepatch.css` and the
+  gallery in `design.html` rather than bending one that's for something
+  else; keep the shared rhythm: name, muted sub line, controls on the right.
 - **No explainer copy.** Never narrate how the UI works. Messages are short
   and plain.
 - **Icons over text buttons** for generic actions (new chat, more, copy,
@@ -129,7 +135,14 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
 ## Settings page
 
 - `.page` column (720 px) with the mark beside the "Settings" title (title
-  case). Sections `.section` > `h2`.
+  case). Sections `.section` > `h2`. A section's parts can have their own
+  heading (`.subsection` > `.subsection-head` > `h3`, 18.5 px, actions for
+  the part on its right).
+- **Settings** (`.setting`): name (18.5 px, the level of a subsection
+  heading) with its current value as a muted sub line, and what changes it
+  on the right (`.btn`, a switch, a dropdown). A value that's a path is mono
+  (`.path`). Hairlines between settings in a run, and under one that heads
+  a list (`.setting.heads`).
 - **Setup:** first-run setup lives on the welcome page (`welcome.html`).
   Until it's finished once (`onboarded` in storage), Settings shows only
   "Finish setting up Eyepatch" and a "Continue setup" button back to it.
@@ -157,7 +170,14 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
   only once the command asks for one. Failure: red reason (with the
   command's last lines) and "Try again". Closing cancels it; the dialog
   closes by itself once the agent is authenticated.
-- **Mods:** grouped by site (`.group-title`, 16 px, globe icon) with
+- **Mods:** first the "Folder" setting: the mods folder's path, a
+  quiet "Use default" for a chosen folder, and "Change…", which opens the
+  system's folder dialog (Eyepatch Agent Bridge shows it) and moves the mods
+  into the folder chosen, without asking. A missing folder: red "Not found:"
+  and the path, "Change…" primary, and no list. A hairline under it, then
+  "All mods" (`.subsection`) with "Checked 3 h ago" and a quiet "Check for
+  updates" on its right. Mods are grouped by site (`.group-title`, 16 px,
+  globe icon) with
   `.group-items` indented under the name; mods for several sites or every
   site go last under "Other mods", each with a globe after its name that
   lists its sites on hover or focus. Each mod: name, one-line description,
@@ -165,16 +185,10 @@ use stroke 1.75: 18 px for actions, 15 px in tool rows, 14 px inline.
   delete (`trash-2`). No export: mods are already files. Broken mods are listed
   first under a red "Not running" group with their error. No import button:
   mods come from chats, and files can be dropped into the mods folder.
-  Under the mods, the folder's path (`folder-open` icon, path in code) with a
-  quiet "Change…" (the system's folder dialog) and, for a chosen folder,
-  "Use default"; a missing one adds a red "Folder not found". Choosing a
-  folder while there are mods asks in an `.inset-box`: "Move 8 mods to
-  `~/code/browser-mods`?" with a quiet "Cancel", "Don’t move" and a primary
-  "Move".
   The section shows once Eyepatch Agent Bridge runs, agent or not. No mods yet: a
   dashed panel where the mods will go, centered: a line drawing of a page
-  with part of it struck out and "No mods yet" (15 px, below the section
-  heading). With an agent installed, it adds "Start with one of these" and
+  with part of it struck out and "No mods yet" (15 px, below "All mods").
+  With an agent installed, it adds "Start with one of these" and
   example `.chip`s that open their site with the side panel and the request
   typed in.
 - **Install dialog** (opening a `.user.js`/`.user.css` URL): a `.dialog` with

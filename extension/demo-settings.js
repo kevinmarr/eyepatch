@@ -47,7 +47,7 @@ const full = {
     cursor: { agent: "Cursor", state: "unauthenticated", accounts: [], methods: [{ id: "cursor", name: "Cursor account" }], error: "the link expired" },
     opencode: { agent: "OpenCode", state: "authenticated", accounts: [{ label: "OpenRouter API key" }], methods: [], restartPending: true },
   },
-  modsFolder: { path: "/Users/person/.eyepatch/profiles/3f2a9c1e-7b4d-4e0a-9c55-1d2e8f6a7b90/mods", display: "~/.eyepatch/profiles/3f2a9c1e-7b4d-4e0a-9c55-1d2e8f6a7b90/mods", custom: false, missing: false },
+  modsFolder: { path: "/Users/person/.eyepatch/profiles/3f2a9c1e/mods", display: "~/.eyepatch/profiles/3f2a9c1e/mods", custom: false, missing: false },
   modUpdates: { checking: false, lastCheck: Date.now() - 3 * 3600e3, mods: { "kl-wine-searcher.user.js": { version: "2.1.0" }, "dark-mode.user.css": { edited: true } } },
   mods: [
     { id: "substack-readable-toc.user.css", sites: ["substack.com"], name: "Substack: legible table of contents", description: "Moves the contents into the margin and highlights the current section", enabled: true, vars: [
@@ -75,7 +75,7 @@ const too_old = mismatch("too_old");
 const extension_outdated = mismatch("extension_outdated", { bridgeVersion: "0.3.0" });
 // Set up, no mods yet: what comes after the checklist.
 const fresh = { ...structuredClone(full), mods: [], modUpdates: { mods: {} } };
-const folder_missing = { ...structuredClone(full), modsFolder: { path: "/Volumes/Backup/mods", display: "/Volumes/Backup/mods", custom: true, missing: true } };
+const folder_missing = { ...structuredClone(full), mods: [], modUpdates: { mods: {} }, modsFolder: { path: "/Volumes/Backup/mods", display: "/Volumes/Backup/mods", custom: true, missing: true } };
 // Right after setup: one agent, authenticated.
 fresh.agents.installing = fresh.agents.installError = null;
 fresh.agents.list = list.map((a) => ({ ...a, installedVersion: a.id === "claude-acp" ? a.installedVersion : null }));
@@ -184,14 +184,14 @@ export function connect() {
       if (screen) return; // the dialog's screens stay put
       if (variant === "walk") return simulate(state, msg, emit);
       if (msg.type === "agent_remove") state.agents.list.find((a) => a.id === msg.id).installedVersion = null;
-      // The folder dialog "picks" ~/code/browser-mods.
-      const event = (e) => setTimeout(() => listeners.forEach((l) => l(e)), 600);
-      if (msg.type === "mods_folder_choose") event({ type: "mods_folder_picked", path: "/Users/person/code/browser-mods", display: "~/code/browser-mods", mods: state.mods.length });
-      if (msg.type === "mods_folder_set") {
-        const path = msg.path ?? full.modsFolder.path;
-        state.modsFolder = { path, display: path.replace("/Users/person", "~"), custom: Boolean(msg.path), missing: false };
-        if (!msg.move) state.mods = [];
-        event({ type: "mods_folder_changed" });
+      // The folder dialog "picks" ~/code/browser-mods; the mods move along.
+      if (msg.type === "mods_folder_choose" || msg.type === "mods_folder_default") {
+        const path = msg.type === "mods_folder_choose" ? "/Users/person/code/browser-mods" : full.modsFolder.path;
+        setTimeout(() => {
+          state.modsFolder = { path, display: path.replace("/Users/person", "~"), custom: msg.type === "mods_folder_choose", missing: false };
+          emit();
+          listeners.forEach((l) => l({ type: "mods_folder_done" }));
+        }, 600);
       }
       emit();
     },

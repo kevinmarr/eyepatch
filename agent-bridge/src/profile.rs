@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use crate::config::{home, profile, profile_dir_of, set_profile, tilde, Profile};
+use crate::modfile::{parse_user_css_meta, parse_user_script_meta};
 use crate::mods::{free_name_in, mod_ids_in, move_file, rename_mod_state, split_id, tidy_mods_dir};
 use crate::updates::rename_installed;
 
@@ -78,24 +79,15 @@ pub fn folder_view() -> Value {
     }
 }
 
-/// How many mods a move would take from the current folder to `to`.
-pub fn mods_to_move(to: &Path) -> usize {
-    let Some(p) = profile() else { return 0 };
-    if same_dir(&p.mods_dir, to) {
-        return 0;
-    }
-    mod_ids_in(&p.mods_dir).map(|ids| ids.len()).unwrap_or(0)
-}
-
 /// Use `to` for this profile's mods (None: the default folder), moving the
-/// current folder's mods into it first if `move_mods`. A mod whose name is
-/// taken there gets a free one. Returns the ids of the mods in both folders,
-/// which all changed as far as the browser is concerned.
-pub async fn change_folder(to: Option<PathBuf>, move_mods: bool) -> Result<Vec<String>, String> {
+/// current folder's mods into it: they're the user's mods wherever they are.
+/// A mod whose name is taken there gets a free one. Returns the ids of the
+/// mods in both folders, which all changed as far as the browser is concerned.
+pub async fn change_folder(to: Option<PathBuf>) -> Result<Vec<String>, String> {
     let p = profile().ok_or("No profile")?;
     let default = default_mods_dir(&p.id);
     let target = match to {
-        Some(dir) if !dir.is_absolute() || !dir.is_dir() => return Err(format!("{} isn't a folder", dir.display())),
+        Some(dir) if !dir.is_absolute() || !dir.is_dir() => return Err(format!("{} isn’t a folder.", tilde(&dir))),
         Some(dir) => dir,
         None => {
             std::fs::create_dir_all(&default).map_err(|e| e.to_string())?;
@@ -103,7 +95,7 @@ pub async fn change_folder(to: Option<PathBuf>, move_mods: bool) -> Result<Vec<S
         }
     };
     let mut changed = mod_ids_in(&p.mods_dir).unwrap_or_default();
-    if move_mods && !same_dir(&p.mods_dir, &target) {
+    if !same_dir(&p.mods_dir, &target) {
         move_mods_into(&p.mods_dir, &target, &changed).await?;
     }
     let custom = !same_dir(&target, &default);
@@ -140,7 +132,7 @@ async fn move_mods_into(from: &Path, to: &Path, ids: &[String]) -> Result<(), St
             id.clone()
         };
         if let Err(e) = move_file(&from.join(id), &to.join(&name)) {
-            failure = Some(format!("Couldn’t move {id}: {e}"));
+            failure = Some(format!("Couldn’t move {}: {e}", mod_name(from, id)));
             break;
         }
         moved.push((id.clone(), name));
@@ -158,6 +150,13 @@ async fn move_mods_into(from: &Path, to: &Path, ids: &[String]) -> Result<(), St
     Ok(())
 }
 
+/// A mod's @name, as Settings shows it, or its file name.
+fn mod_name(dir: &Path, id: &str) -> String {
+    let src = std::fs::read_to_string(dir.join(id)).unwrap_or_default();
+    let meta = if id.ends_with(".user.css") { parse_user_css_meta(&src) } else { parse_user_script_meta(&src) };
+    meta.and_then(|m| m.first("name").map(str::trim).filter(|n| !n.is_empty()).map(String::from)).unwrap_or_else(|| id.to_string())
+}
+
 // ---------- the folder dialog ----------
 // The system's own, shown by Agent Bridge: the extension can't learn a real
 // path from Chrome's folder picker.
@@ -166,6 +165,10 @@ const PROMPT: &str = "Choose a folder for your mods";
 
 /// Ask for a folder, starting in `start`. None if the dialog was cancelled.
 pub async fn pick_folder(start: &Path) -> Result<Option<PathBuf>, String> {
+    // For tests, which can't click through a dialog: the folder "chosen".
+    if let Some(dir) = std::env::var_os("EYEPATCH_TEST_PICK_FOLDER") {
+        return Ok(Some(PathBuf::from(dir)));
+    }
     let start = start.ancestors().find(|d| d.is_dir()).map(Path::to_path_buf).unwrap_or_else(crate::config::user_home);
     let out = if cfg!(target_os = "macos") {
         let script = format!(
@@ -199,7 +202,7 @@ pub async fn pick_folder(start: &Path) -> Result<Option<PathBuf>, String> {
                 kdialog.arg("--getexistingdirectory").arg(&start).args(["--title", PROMPT]);
                 run_dialog(kdialog).await.map_err(|e| {
                     if e == NOT_FOUND {
-                        "Couldn’t open a folder dialog. Install zenity or kdialog.".into()
+                        "Couldn’t open the folder dialog. Install zenity or kdialog.".into()
                     } else {
                         e
                     }
@@ -221,7 +224,7 @@ async fn run_dialog(mut c: tokio::process::Command) -> Result<String, String> {
     let out = match c.output().await {
         Ok(o) => o,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(NOT_FOUND.into()),
-        Err(e) => return Err(format!("Couldn’t open a folder dialog: {e}")),
+        Err(e) => return Err(format!("Couldn’t open the folder dialog: {e}")),
     };
     // Cancelled: osascript fails with error -128, zenity and kdialog exit with 1.
     if !out.status.success() {
@@ -229,7 +232,7 @@ async fn run_dialog(mut c: tokio::process::Command) -> Result<String, String> {
         if if cfg!(target_os = "macos") { err.contains("-128") } else { out.status.code() == Some(1) } {
             return Ok(String::new());
         }
-        return Err(format!("Couldn’t open a folder dialog: {}", err.trim()));
+        return Err(format!("Couldn’t open the folder dialog: {}", err.trim()));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }

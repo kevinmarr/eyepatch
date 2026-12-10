@@ -14,7 +14,7 @@ use crate::chats::Chats;
 use crate::config::{extension_dir, is_profile_id, mods_dir, profile, set_profile};
 use crate::extension::{Event, Extension};
 use crate::mods::{delete_mod, import_mod, load_mods, reveal_mod, set_mod_enabled, set_mod_vars, watch_dir, watch_mods, ModsWatcher};
-use crate::profile::{change_folder, folder_view, mods_to_move, pick_folder};
+use crate::profile::{change_folder, folder_view, pick_folder};
 use crate::tools::ToolServer;
 use crate::update::{clean_up_after_update, self_update, UpdateOptions};
 use crate::updates::{apply_update, check_for_updates, forget_installed, record_installed, schedule_update_checks, updates_view};
@@ -133,6 +133,26 @@ fn push_all_mods(extension: &Rc<Extension>) {
     });
 }
 
+/// Use another mods folder (None: the default one), and tell Settings how it went.
+async fn use_folder(ext: &Rc<Extension>, chats: &Rc<Chats>, to: Option<PathBuf>) {
+    let result = change_folder(to).await;
+    watch_folder(ext, chats);
+    let event = match &result {
+        Ok(_) => json!({ "type": "mods_folder_done" }),
+        Err(e) => {
+            crate::error!("[mods] changing folder: {e}");
+            json!({ "type": "mods_folder_done", "error": e })
+        }
+    };
+    match result {
+        Ok(changed) => push_mods(ext, changed, None),
+        Err(_) => push_all_mods(ext),
+    }
+    send_updates(ext);
+    send_folder(ext);
+    ext.send(json!({ "type": "options_event", "event": event }));
+}
+
 /// The extension said which profile it is (its hello): serve that profile's
 /// mods. The same profile again (dev mode's extension reloading) carries on.
 fn use_profile(extension: &Rc<Extension>, chats: &Rc<Chats>, msg: &Value) {
@@ -221,45 +241,22 @@ fn on_message(extension: &Rc<Extension>, chats: &Rc<Chats>, msg: &Value) {
         }
         // User scripts were just allowed: register every mod and reload the tabs it applies to.
         "sync_mods" => push_all_mods(extension),
-        // Settings' "Change…": the system's folder dialog, then how many mods
-        // the current folder has, so Settings can ask whether to move them.
+        // Settings' "Change…": the system's folder dialog, then that folder,
+        // with the mods moved into it.
         "mods_folder_choose" => {
-            tokio::task::spawn_local(async move {
-                let event = match pick_folder(&mods_dir()).await {
-                    Ok(Some(path)) => json!({
-                        "type": "mods_folder_picked",
-                        "path": path,
-                        "display": crate::config::tilde(&path),
-                        "mods": mods_to_move(&path),
-                    }),
-                    Ok(None) => json!({ "type": "mods_folder_picked" }),
-                    Err(e) => json!({ "type": "mods_folder_picked", "error": e }),
-                };
-                ext.send(json!({ "type": "options_event", "event": event }));
-            });
-        }
-        // Use the chosen folder (or, with no path, the default one).
-        "mods_folder_set" => {
-            let to = msg["path"].as_str().map(PathBuf::from);
-            let move_mods = msg["move"] == true;
             let chats = chats.clone();
             tokio::task::spawn_local(async move {
-                let result = change_folder(to, move_mods).await;
-                watch_folder(&ext, &chats);
-                match result {
-                    Ok(changed) => {
-                        ext.send(json!({ "type": "options_event", "event": { "type": "mods_folder_changed" } }));
-                        push_mods(&ext, changed, None);
-                    }
-                    Err(e) => {
-                        crate::error!("[mods] changing folder: {e}");
-                        ext.send(json!({ "type": "options_event", "event": { "type": "mods_folder_failed", "error": e } }));
-                        push_all_mods(&ext);
-                    }
+                match pick_folder(&mods_dir()).await {
+                    Ok(Some(path)) => use_folder(&ext, &chats, Some(path)).await,
+                    Ok(None) => ext.send(json!({ "type": "options_event", "event": { "type": "mods_folder_done" } })),
+                    Err(e) => ext.send(json!({ "type": "options_event", "event": { "type": "mods_folder_done", "error": e } })),
                 }
-                send_updates(&ext);
-                send_folder(&ext);
             });
+        }
+        // Settings' "Use default".
+        "mods_folder_default" => {
+            let chats = chats.clone();
+            tokio::task::spawn_local(async move { use_folder(&ext, &chats, None).await });
         }
         // From the side panel or Options page. The on/off state isn't in the
         // mod's file, so apply it here; the mods watcher applies the rest.
