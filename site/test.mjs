@@ -1,7 +1,7 @@
 // The feedback form's server side, with Turnstile, email and the rate limiter faked.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import worker, { submit, subjectLine, uninstallPage } from "./src/index.js";
+import { submit, subjectLine, uninstallPage } from "./src/index.js";
 
 const url = new URL("https://eyepatch.dev/feedback");
 let sent, humans, allowed;
@@ -67,15 +67,8 @@ for (const q of ["?os=mac", "?os=linux", ""]) {
   const html = await page(q);
   assert.doesNotMatch(html, /Installed apps|windows-->/);
   assert.match(html, /Delete all mods/);
-  // Links open in new tabs, and Settings through the address Eyepatch redirects.
-  for (const [, attrs] of html.matchAll(/<a ([^>]*href="(?:https|\/)[^"]*"[^>]*)>/g)) assert.match(attrs, /target="_blank" rel="noopener"/, attrs);
+  // A web page can't open Eyepatch's Settings, so the page doesn't link to it.
   assert.doesNotMatch(html, /chrome-extension:/);
-  assert.match(html, /href="\/uninstall-agent-bridge\/settings"/);
 }
-
-// Its Settings link, reached only without Eyepatch (which redirects it).
-const settings = await worker.fetch(new Request("https://eyepatch.dev/uninstall-agent-bridge/settings"), { ASSETS: assets });
-assert.equal(settings.status, 200);
-assert.match(await settings.text(), /Eyepatch isn’t installed/);
 
 console.log("uninstall page: ok");

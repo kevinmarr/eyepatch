@@ -20,14 +20,6 @@ export default {
       if (request.method === "GET" || request.method === "HEAD") return uninstallPage(request, env, url);
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
     }
-    // The page's links to Settings: Eyepatch redirects this address to its
-    // Settings page (a web page can't link to it), so it's only reached
-    // without Eyepatch installed.
-    if (url.pathname === "/uninstall-agent-bridge/settings") {
-      if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
-      const asset = await env.ASSETS.fetch(new Request(new URL("/uninstall-agent-bridge-settings.html", url), { method: "GET" }));
-      return withHeaders(new Response(request.method === "HEAD" ? null : asset.body, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" } }));
-    }
     const res = await env.ASSETS.fetch(request);
     return withHeaders(res);
   },
