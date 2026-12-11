@@ -67,6 +67,8 @@ for (const q of ["?os=mac", "?os=linux", ""]) {
   const html = await page(q);
   assert.doesNotMatch(html, /Installed apps|windows-->/);
   assert.match(html, /Delete all mods/);
+  // A web page can't open Eyepatch's Settings, so the page doesn't link to it.
+  assert.doesNotMatch(html, /chrome-extension:/);
 }
 
 console.log("uninstall page: ok");
