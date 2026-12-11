@@ -1491,16 +1491,25 @@ async function countModsInOpenTabs(mods) {
 // reachable this way through its dynamic URL (web_accessible_resources).
 
 const INSTALL_RULE_ID = 1;
+const SETTINGS_RULE_ID = 2;
 
 async function interceptInstalls() {
   const install = chrome.runtime.getURL("options.html?install=");
   await chrome.declarativeNetRequest.updateDynamicRules({
-    removeRuleIds: [INSTALL_RULE_ID],
+    removeRuleIds: [INSTALL_RULE_ID, SETTINGS_RULE_ID],
     addRules: [
       {
         id: INSTALL_RULE_ID,
         condition: { regexFilter: "^https?://[^?#]*\\.user\\.(js|css)(\\?.*)?$", resourceTypes: ["main_frame"] },
         action: { type: "redirect", redirect: { regexSubstitution: `${install}\\0` } },
+      },
+      // The uninstall page's links to Settings. A web page can't open
+      // options.html itself: it's only reachable at a per-session address
+      // (use_dynamic_url in the manifest), so sites can't detect Eyepatch.
+      {
+        id: SETTINGS_RULE_ID,
+        condition: { urlFilter: "|https://eyepatch.dev/uninstall-agent-bridge/settings", resourceTypes: ["main_frame"] },
+        action: { type: "redirect", redirect: { url: chrome.runtime.getURL("options.html") } },
       },
     ],
   });

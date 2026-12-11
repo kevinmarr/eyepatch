@@ -217,6 +217,13 @@ check("turning a style off removes it", (await color("h1")) === "rgb(0, 0, 0)", 
 check("…without a reload", (await page.evaluate(() => window.marker)) === 1);
 check("off state stored outside the file", JSON.parse(fs.readFileSync(path.join(PROFILE, "mods-state.json"), "utf8")).disabled.includes("red.user.css"));
 
+// The uninstall page's Settings link: web pages can't open options.html, so Eyepatch redirects this address.
+const settingsLink = await ctx.newPage();
+await settingsLink.goto("https://eyepatch.dev/uninstall-agent-bridge/settings").catch(() => {});
+for (let i = 0; i < 30 && !settingsLink.url().endsWith("/options.html"); i++) await settingsLink.waitForTimeout(100);
+check("eyepatch.dev's Settings link opens Settings", settingsLink.url() === `chrome-extension://${id}/options.html`, settingsLink.url());
+await settingsLink.close();
+
 // Installing from a .user.js URL: Chrome would download it; Eyepatch opens Settings instead.
 const raw = await ctx.newPage();
 await raw.goto("http://127.0.0.1:8123/inst.user.js?v=1&x=2").catch(() => {});
