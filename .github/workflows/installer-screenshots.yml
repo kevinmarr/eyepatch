@@ -10,8 +10,6 @@ name: Installer screenshots
 
 on:
   workflow_dispatch:
-  push: # temporary, until this workflow is on main and can be run by hand
-    branches: [claude/zealous-wozniak-011o3f]
 
 permissions:
   contents: read
