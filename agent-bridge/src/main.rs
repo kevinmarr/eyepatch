@@ -3,7 +3,9 @@
 //!   (started by Chrome)      the native messaging host; Chrome passes the
 //!                            caller's origin, chrome-extension://<id>/
 //!   install [--dev]          register with every installed Chromium browser
-//!   uninstall                remove those registrations
+//!   uninstall                uninstall: the registrations, this copy's
+//!                            folder and ~/.eyepatch but for mods and chats
+//!                            (only the registrations when run from source)
 //!   dev                      run in this terminal for development
 //!   mcp                      the browser tools' MCP server (agents start it)
 //!   shim                     dev mode's host: a pipe to `dev`
@@ -34,6 +36,7 @@ mod rpc;
 #[cfg(test)]
 mod testing;
 mod tools;
+mod uninstall;
 mod update;
 mod updates;
 
@@ -91,7 +94,7 @@ Runs coding agents for the Eyepatch Chrome extension, which starts it on
 demand. To set it up, run:
 
   eyepatch-agent-bridge install     register with your Chromium-based browsers
-  eyepatch-agent-bridge uninstall   remove the registration
+  eyepatch-agent-bridge uninstall   uninstall Eyepatch Agent Bridge (your mods are kept)
 
 Data lives in {}.",
         home().display()
@@ -128,7 +131,11 @@ fn main() {
             }
         }
         "uninstall" => {
-            register::uninstall();
+            if config::from_source() {
+                register::uninstall();
+            } else {
+                uninstall::uninstall();
+            }
             0
         }
         // Double-clicked on Windows (browsers always pass the extension's origin).

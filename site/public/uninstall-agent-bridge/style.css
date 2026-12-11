@@ -1,0 +1,15 @@
+/* The uninstall page's own layout, on top of /feedback/style.css. */
+
+h1 { align-items: flex-start; }
+h1 .mark { margin-top: 4px; }
+.prose { display: flex; flex-direction: column; gap: 12px; }
+.prose p { margin: 0; }
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: flex; flex-direction: column; gap: 14px; }
+.steps li { counter-increment: step; position: relative; padding-left: 40px; }
+.steps li::before {
+  content: counter(step); position: absolute; left: 0; top: 0;
+  width: 26px; height: 26px; border-radius: 50%; background: var(--surface);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 600;
+}
+strong { font-weight: 600; }

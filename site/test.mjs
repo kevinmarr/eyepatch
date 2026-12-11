@@ -1,6 +1,7 @@
 // The feedback form's server side, with Turnstile, email and the rate limiter faked.
 import assert from "node:assert/strict";
-import { submit, subjectLine } from "./src/index.js";
+import { readFile } from "node:fs/promises";
+import { submit, subjectLine, uninstallPage } from "./src/index.js";
 
 const url = new URL("https://eyepatch.dev/feedback");
 let sent, humans, allowed;
@@ -50,3 +51,22 @@ assert.equal(subjectLine("\n\n  first  \nsecond"), "first");
 assert.equal(subjectLine("a".repeat(80)).length, 60);
 
 console.log("feedback: ok");
+
+// The uninstall page: the Windows line only on Windows.
+const assets = { fetch: async (req) => new Response(await readFile(new URL(`./public${new URL(req.url).pathname}`, import.meta.url))) };
+const page = async (query) => {
+  const u = new URL(`https://eyepatch.dev/uninstall-agent-bridge${query}`);
+  const res = await uninstallPage(new Request(u), { ASSETS: assets }, u);
+  assert.equal(res.headers.get("Content-Type"), "text/html; charset=utf-8");
+  return res.text();
+};
+const win = await page("?os=win");
+assert.match(win, /Installed apps/);
+assert.doesNotMatch(win, /<!--\/?windows-->/);
+for (const q of ["?os=mac", "?os=linux", ""]) {
+  const html = await page(q);
+  assert.doesNotMatch(html, /Installed apps|windows-->/);
+  assert.match(html, /Delete all mods/);
+}
+
+console.log("uninstall page: ok");

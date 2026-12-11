@@ -25,8 +25,13 @@ fn same_dir(a: &Path, b: &Path) -> bool {
 
 /// The profile `id`, as it was left: its folder is created if it's the
 /// default one, and never if the user chose it (it may be on a disk that
-/// isn't there right now).
-pub fn open(id: &str) -> Profile {
+/// isn't there right now). With `adopt`, a profile seen for the first time
+/// takes over the mods of profiles whose Eyepatch was removed (see
+/// `adopt_abandoned`).
+pub fn open(id: &str, adopt: bool) -> Profile {
+    if adopt && !profile_dir_of(id).exists() {
+        adopt_abandoned(&home().join("profiles"), id);
+    }
     migrate_from_before_profiles(&profile_dir_of(id));
     let _ = std::fs::create_dir_all(profile_dir_of(id));
     let chosen = std::fs::read_to_string(settings_file(id))
@@ -48,6 +53,61 @@ pub fn open(id: &str) -> Profile {
     }
     crate::info!("[profile] {id}: mods in {}", p.mods_dir.display());
     p
+}
+
+/// Eyepatch was reinstalled: removing it erased its profile id, so the new
+/// install has a new one, and the old profile's mods would seem gone. The
+/// caller has checked that no other browser profile has Eyepatch, so every
+/// other profile here was abandoned. The one with mods used last becomes `id`
+/// (its mods, chats, settings and chosen folder); the others' mods move into it,
+/// renamed if their names are taken, and those profiles are deleted. One
+/// whose mods are in a folder the user chose is left alone.
+fn adopt_abandoned(profiles: &Path, id: &str) {
+    // A chosen folder counts as having mods (it may be on a disk that isn't there).
+    let has_mods = |p: &Path| p.join("profile.json").exists() || mod_ids_in(&p.join("mods")).is_ok_and(|ids| !ids.is_empty());
+    let mut old: Vec<(bool, std::time::SystemTime, PathBuf)> = std::fs::read_dir(profiles)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()) && !e.file_name().to_string_lossy().starts_with('.') && e.file_name() != id)
+        .map(|e| (has_mods(&e.path()), e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), e.path()))
+        .collect();
+    if old.is_empty() {
+        return;
+    }
+    old.sort();
+    let (_, _, last) = old.pop().unwrap();
+    let to = profiles.join(id);
+    if let Err(e) = std::fs::rename(&last, &to) {
+        crate::error!("[profile] couldn't take over {}: {e}", last.display());
+        return;
+    }
+    crate::info!("[profile] {id}: took over {} (Eyepatch was reinstalled)", last.display());
+    if to.join("profile.json").exists() {
+        return; // its mods are in a folder the user chose; leave the rest where they are
+    }
+    let mods = to.join("mods");
+    for (_, _, other) in old {
+        if other.join("profile.json").exists() {
+            continue;
+        }
+        let from = other.join("mods");
+        let ids = mod_ids_in(&from).unwrap_or_default();
+        let _ = std::fs::create_dir_all(&mods);
+        let moved = ids.iter().all(|m| {
+            let name = if mods.join(m).exists() {
+                let (base, ext) = split_id(m);
+                free_name_in(&mods, base, ext)
+            } else {
+                m.clone()
+            };
+            move_file(&from.join(m), &mods.join(name)).is_ok()
+        });
+        if moved {
+            crate::info!("[profile] {id}: took over the mods of {}", other.display());
+            let _ = std::fs::remove_dir_all(&other);
+        }
+    }
 }
 
 /// TEMPORARY: delete once everyone has run it. Before profiles, every profile
@@ -240,6 +300,44 @@ async fn run_dialog(mut c: tokio::process::Command) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reinstall_takes_over_abandoned_profiles() {
+        let root = std::env::temp_dir().join(format!("eyepatch-adopt-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let write = |path: &str, body: &str| {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, body).unwrap();
+        };
+        write("older/mods/a.user.js", "older a");
+        write("older/mods/b.user.js", "older b");
+        write("chose/profile.json", "{}");
+        write("chose/mods-state.json", "{}");
+        write(".none/x", "");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        write("last/mods/a.user.js", "last a");
+        write("last/sessions/s.json", "{}");
+        // The folder's time is when its last entry changed.
+        let touch = root.join("last/touch");
+        std::fs::write(&touch, "").unwrap();
+        std::fs::remove_file(&touch).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        write("empty/mods-state.json", "{}"); // used last, but has no mods
+
+        adopt_abandoned(&root, "new");
+        let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap();
+        assert_eq!(read("new/mods/a.user.js"), "last a");
+        assert_eq!(read("new/mods/a-2.user.js"), "older a");
+        assert_eq!(read("new/mods/b.user.js"), "older b");
+        assert!(root.join("new/sessions/s.json").exists());
+        assert!(!root.join("last").exists() && !root.join("older").exists() && !root.join("empty").exists());
+        assert!(root.join("chose").exists() && root.join(".none").exists());
+
+        // Nothing to take over: nothing happens.
+        adopt_abandoned(&root.join("missing"), "new");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn migrates_once_and_only_into_a_new_profile() {

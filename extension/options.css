@@ -52,6 +52,8 @@
 .mods-empty h3 { margin: 0; font-size: var(--fs-group); line-height: 1.4; font-weight: 600; }
 .mods-empty p { margin: 2px 0 16px; font-size: var(--fs-ui); color: var(--text-muted); }
 .mods-empty .chips { justify-content: center; }
+.mods-delete-all { margin-top: 28px; display: flex; flex-direction: column; } /* a group's distance below the last one */
+.mods-delete-all > .btn { align-self: flex-start; }
 .mods-status:empty { display: none; }
 .mods-status { margin-top: 14px; display: flex; flex-direction: column; gap: 4px; }
 

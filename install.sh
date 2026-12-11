@@ -8,8 +8,8 @@
 # Chromium-based browser. Running it again updates Agent Bridge.
 #
 # EYEPATCH_VERSION=0.2.0 installs that version instead of the latest.
-# Uninstall: run `eyepatch-agent-bridge uninstall` from the folder this prints, then
-# delete that folder (and ~/.eyepatch for your mods, chats and agents).
+# Uninstall: Eyepatch's Settings, or `eyepatch-agent-bridge uninstall` from the
+# folder this prints (your mods and chats in ~/.eyepatch are kept).
 set -eu
 
 REPO="kevinmarr/eyepatch"
