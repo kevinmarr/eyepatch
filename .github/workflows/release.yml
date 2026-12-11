@@ -306,23 +306,108 @@ jobs:
           $sig = Get-AuthenticodeSignature build/eyepatch-agent-bridge.exe
           $sig | Format-List Status, StatusMessage, SignerCertificate
           if ($sig.Status -ne "Valid") { throw "eyepatch-agent-bridge.exe isn't validly signed" }
-      # The zip is for install.ps1 and Agent Bridge's self-update; the .exe is
-      # what Settings' Install button downloads (double-clicked, it installs
-      # itself). Both hold the same signed executable.
+      # The zip is for install.ps1 and Agent Bridge's self-update. The signed
+      # executable also goes to windows-setup, which builds the setup program
+      # (what Settings' Install button downloads) around it.
       - name: Package
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
           Compress-Archive -Path build/eyepatch-agent-bridge.exe -DestinationPath out/eyepatch-agent-bridge-windows-x64.zip
-          Copy-Item build/eyepatch-agent-bridge.exe out/eyepatch-agent-bridge-windows-x64-setup.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
           path: out/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-signed
+          path: build/eyepatch-agent-bridge.exe
+
+  # The setup program (agent-bridge/setup) carries the signed Agent Bridge
+  # inside it, so it's built after windows-sign and signed by
+  # windows-setup-sign. Like windows-build, it has no secrets.
+  windows-setup:
+    needs: windows-sign
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: agent-bridge/setup
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$env:RUST_VERSION" --profile minimal && rustup default "$env:RUST_VERSION"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-signed
+          path: agent-bridge/setup/bridge
+      - name: Check it's this version, signed
+        shell: pwsh
+        run: |
+          $want = (Select-String -Path ../Cargo.toml -Pattern '^version = "(.*)"$' | Select-Object -First 1).Matches.Groups[1].Value
+          $got = & bridge/eyepatch-agent-bridge.exe version
+          if ($got -ne $want) { throw "The signed Agent Bridge says it's $got, not $want" }
+          if ((Get-AuthenticodeSignature bridge/eyepatch-agent-bridge.exe).Status -ne "Valid") { throw "The Agent Bridge to install isn't validly signed" }
+      - run: cargo build --release --locked
+        env:
+          EYEPATCH_BRIDGE_EXE: ${{ github.workspace }}\agent-bridge\setup\bridge\eyepatch-agent-bridge.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-setup-unsigned
+          path: agent-bridge/setup/target/release/eyepatch-agent-bridge-setup.exe
+
+  # Signs the setup program, like windows-sign (same variables), and names it
+  # as Settings' Install button expects.
+  windows-setup-sign:
+    needs: windows-setup
+    runs-on: windows-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # to sign in to Azure
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-setup-unsigned
+          path: build
+      - name: Sign in to Azure
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign with Artifact Signing
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\build\eyepatch-agent-bridge-setup.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Eyepatch Agent Bridge Setup
+          description-url: https://github.com/kevinmarr/eyepatch
+          cache-dependencies: false # nothing from this job outlives it
+      - name: Check the signature
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature build/eyepatch-agent-bridge-setup.exe
+          $sig | Format-List Status, StatusMessage, SignerCertificate
+          if ($sig.Status -ne "Valid") { throw "eyepatch-agent-bridge-setup.exe isn't validly signed" }
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item build/eyepatch-agent-bridge-setup.exe out/eyepatch-agent-bridge-windows-x64-setup.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-setup
+          path: out/
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [macos-sign, linux, windows-sign]
+    needs: [macos-sign, linux, windows-sign, windows-setup-sign]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -337,7 +422,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: out
-          pattern: "{macos,linux-*,windows}"
+          pattern: "{macos,linux-*,windows,windows-setup}"
           merge-multiple: true
       - name: Publish
         env:
