@@ -8,9 +8,12 @@ body { overflow: hidden; }
 .menu-anchor { position: relative; display: flex; }
 .agent-menu { top: 40px; left: 0; width: 260px; }
 .more-menu { top: 38px; right: 0; width: min(318px, calc(100vw - 20px)); }
-.model-menu { bottom: 38px; right: -40px; top: auto; width: min(280px, calc(100vw - 24px)); gap: 2px; }
+/* The composer's menus open from the bar's right edge, not their button's, so they stay inside a narrow panel. */
+.composer-bar { position: relative; }
+.composer-bar .menu-anchor { position: static; }
+.model-menu { bottom: 38px; right: 0; top: auto; width: min(280px, calc(100vw - 40px)); gap: 2px; }
 .model-menu .search { margin-bottom: 4px; flex: none; }
-.mode-menu { bottom: 38px; top: auto; right: -120px; width: min(300px, calc(100vw - 24px)); gap: 2px; }
+.mode-menu { bottom: 38px; top: auto; right: 0; width: min(300px, calc(100vw - 40px)); gap: 2px; }
 .mode-menu .menu-item { align-items: flex-start; padding: 8px 10px; }
 .mode-menu .menu-item .grow { display: flex; flex-direction: column; gap: 1px; white-space: normal; }
 .mode-menu .menu-item .desc { font-size: var(--fs-meta); color: var(--text-faint); line-height: 1.4; }
