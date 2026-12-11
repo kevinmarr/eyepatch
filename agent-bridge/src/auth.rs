@@ -108,8 +108,11 @@ struct State {
     sign_in: Option<SignIn>,
     sign_in_seq: u64,
     error: Option<String>,
-    /// Asked to check again (a restart and a fresh status), until the answer's in.
+    /// Finding out whether it's signed in: from each start until its first answer,
+    /// and after "Check again" (a restart and a fresh status).
     checking: bool,
+    /// Which start or "Check again" the current `checking` belongs to.
+    check_seq: u64,
     /// Signed in; waiting to restart the agent until its replies in progress finish.
     restart_pending: bool,
 }
@@ -144,6 +147,10 @@ impl Auth {
             st.state = "unknown".into();
             st.accounts.clear();
         }
+        // Until the first answer, say it's still being checked: an agent's first
+        // start can be slow (on Windows, new programs are scanned first), and
+        // "unknown" alone reads the same as an agent that never says.
+        self.checking_for(Duration::from_secs(60));
         let me = self.clone();
         tokio::task::spawn_local(async move {
             me.refresh().await;
@@ -207,12 +214,27 @@ impl Auth {
 
     /// "Check again": the caller restarts the agent, and its status comes in after.
     pub fn begin_check(self: &Rc<Self>) {
-        self.st.borrow_mut().checking = true;
+        self.checking_for(Duration::from_secs(30));
+    }
+
+    /// Show `checking` until the answer's in, or `limit` passes without one
+    /// (requests to the agent don't time out).
+    fn checking_for(self: &Rc<Self>, limit: Duration) {
+        let seq = {
+            let mut st = self.st.borrow_mut();
+            st.checking = true;
+            st.check_seq += 1;
+            st.check_seq
+        };
         self.send();
         let me = self.clone();
         tokio::task::spawn_local(async move {
-            tokio::time::sleep(Duration::from_secs(30)).await;
-            if !me.st.borrow().checking {
+            tokio::time::sleep(limit).await;
+            let stale = {
+                let st = me.st.borrow();
+                !st.checking || st.check_seq != seq
+            };
+            if stale {
                 return;
             }
             me.st.borrow_mut().checking = false;
@@ -227,7 +249,8 @@ impl Auth {
         match conn.request("session/new", json!({ "cwd": mods_dir(), "mcpServers": [] })).await {
             Ok(_) => self.apply_status(&json!({ "state": "authenticated" })),
             Err(e) if e.code == AUTH_REQUIRED => self.apply_status(&json!({ "state": "unauthenticated" })),
-            Err(_) => {}
+            // Still unknown: a prompt that fails for want of sign-in says so later.
+            Err(e) => crate::warn!("[auth] sign-in check failed: {e}"),
         }
     }
 
@@ -581,6 +604,16 @@ mod tests {
             assert_eq!(m.last()["checking"], true);
             m.auth.refresh().await; // what happens after the restart
             assert_eq!(m.last()["checking"], false);
+        });
+    }
+
+    #[test]
+    fn a_start_shows_checking_until_the_first_answer() {
+        LocalTest::run(async {
+            let m = manager("true");
+            assert_eq!(m.last()["checking"], true);
+            assert_eq!(m.last()["state"], "unknown");
+            until(|| m.last()["checking"] == false).await;
         });
     }
 

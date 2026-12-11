@@ -156,9 +156,9 @@ function simulate(state, msg, emit) {
     later(4000, () => {
       state.agents.installing = null;
       a.installedVersion = "1.0.0";
-      state.auths[a.id] = { agent: a.name, state: "unknown", accounts: [], methods };
+      state.auths[a.id] = { agent: a.name, state: "unknown", accounts: [], methods, checking: true };
     });
-    later(5000, () => (state.auths[a.id].state = "unauthenticated"));
+    later(5000, () => Object.assign(state.auths[a.id], { state: "unauthenticated", checking: false }));
   }
   if (msg.type === "auth_start") {
     const auth = state.auths[msg.agentId];

@@ -159,7 +159,13 @@ export const agentOption = (a) => {
     : `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span><span class="end">${maker}<button type="button" class="btn primary" data-add="${esc(a.id)}" aria-label="Install ${esc(a.name)}${a.maker ? `, ${esc(a.maker)}` : ""}">Install</button></span></div>`;
 };
 
-const CHECK_TIMEOUT = 20000; // agents that never say whether they're authenticated
+// After an install, the agent starts and is asked whether it's authenticated.
+// A first start can be slow (on Windows, new programs are scanned first), so
+// wait while Agent Bridge says it's checking or the agent hasn't started, up to
+// START_LIMIT. An agent that answers "unknown" may never say, so that gets
+// CHECK_TIMEOUT from its first answer (older Agent Bridges don't say they're checking).
+const START_LIMIT = 90000;
+const CHECK_TIMEOUT = 20000;
 
 /**
  * Installing an agent, then authenticating it: the screens, and what their
@@ -230,7 +236,6 @@ export class AgentFlow {
       }
       // Installed: authenticate next, if it needs it.
       this.flow = { screen: "auth", id: a.id, started: false, since: Date.now() };
-      setTimeout(this.rerender, CHECK_TIMEOUT);
       return this.screen();
     }
 
@@ -239,8 +244,17 @@ export class AgentFlow {
     const done = !auth?.signIn && !auth?.error && !auth?.restartPending && !auth?.checking;
     // Just installed: wait for the agent to say whether it's authenticated.
     if (flow.since && !flow.started) {
-      const unknown = !auth || auth.state === "unknown";
-      if (unknown && Date.now() - flow.since < CHECK_TIMEOUT) return { title: `Installing ${esc(a.name)}`, body: spinner("Checking authentication…") };
+      const now = Date.now();
+      if (auth && !auth.checking) flow.answeredAt ??= now;
+      const waiting = !auth || auth.checking || (auth.state === "unknown" && now - flow.answeredAt < CHECK_TIMEOUT);
+      if (waiting && now - flow.since < START_LIMIT) {
+        // Time runs out without a new state from Agent Bridge, so look again.
+        this.tick ??= setTimeout(() => {
+          this.tick = null;
+          this.rerender();
+        }, 1000);
+        return { title: `Installing ${esc(a.name)}`, body: spinner("Checking authentication…") };
+      }
       if (auth?.state !== "unauthenticated" || !auth.methods.length) return null;
     }
     if (!auth) return null;
