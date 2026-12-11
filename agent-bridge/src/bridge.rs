@@ -155,7 +155,14 @@ async fn use_folder(ext: &Rc<Extension>, chats: &Rc<Chats>, to: Option<PathBuf>)
 
 /// The extension said which profile it is (its hello): serve that profile's
 /// mods. The same profile again (dev mode's extension reloading) carries on.
+/// Also tells it whether Eyepatch is in other browser profiles: if not, its
+/// removal should offer to uninstall Agent Bridge too, and a profile seen for
+/// the first time is a reinstall, which gets the earlier mods back.
 fn use_profile(extension: &Rc<Extension>, chats: &Rc<Chats>, msg: &Value) {
+    // From the Web Store, this profile is one of those counted.
+    let from_store = msg["installType"] == "normal";
+    let others = crate::register::profiles_with_eyepatch().saturating_sub(usize::from(from_store));
+    extension.send(json!({ "type": "installs", "others": others }));
     let id = match msg["profileId"].as_str() {
         Some(id) if is_profile_id(id) => id.to_string(),
         _ => {
@@ -164,7 +171,7 @@ fn use_profile(extension: &Rc<Extension>, chats: &Rc<Chats>, msg: &Value) {
         }
     };
     if profile().map(|p| p.id) != Some(id.clone()) {
-        set_profile(crate::profile::open(&id));
+        set_profile(crate::profile::open(&id, from_store && others == 0));
         watch_folder(extension, chats);
     }
     push_mods(extension, vec![], None);
@@ -271,6 +278,33 @@ fn on_message(extension: &Rc<Extension>, chats: &Rc<Chats>, msg: &Value) {
                 Ok(()) => push_mods(extension, vec![id], None),
                 Err(e) => fail(&id, e),
             }
+        }
+        // Settings' "Delete all mods": into the trash, like deleting one.
+        "mods_delete_all" => {
+            let ids = crate::mods::mod_ids_in(&mods_dir()).unwrap_or_default();
+            for id in &ids {
+                if let Err(e) = delete_mod(id) {
+                    fail(id, e);
+                }
+            }
+            tokio::task::spawn_local(async move {
+                for id in ids {
+                    let _ = forget_installed(&id).await;
+                }
+                send_updates(&ext);
+            });
+        }
+        // Settings' "Uninstall": stop the agents, uninstall, and exit, which
+        // Settings sees as Agent Bridge no longer being installed.
+        "bridge_uninstall" => {
+            let chats = chats.clone();
+            tokio::task::spawn_local(async move {
+                crate::warn!("[uninstall] uninstalling Eyepatch Agent Bridge");
+                chats.shutdown().await;
+                WATCHER.take();
+                crate::uninstall::uninstall();
+                std::process::exit(0);
+            });
         }
         "mod_delete" => match delete_mod(&id) {
             Ok(()) => {

@@ -1,4 +1,6 @@
 // eyepatch.dev/feedback: a form whose messages are emailed to us.
+// eyepatch.dev/uninstall-agent-bridge: what Chrome opens after Eyepatch is
+// removed, saying how to uninstall Eyepatch Agent Bridge too.
 
 const MAX_MESSAGE = 5000;
 const FALLBACK = "Couldn't send it. Try again, or email support@eyepatch.dev.";
@@ -13,6 +15,10 @@ export default {
       });
       if (request.method === "GET" || request.method === "HEAD") return page(request, env, url);
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD, POST" } });
+    }
+    if (url.pathname === "/uninstall-agent-bridge" || url.pathname === "/uninstall-agent-bridge/") {
+      if (request.method === "GET" || request.method === "HEAD") return uninstallPage(request, env, url);
+      return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
     }
     const res = await env.ASSETS.fetch(request);
     return withHeaders(res);
@@ -46,6 +52,19 @@ async function page(request, env, url) {
   const asset = await env.ASSETS.fetch(new Request(new URL("/feedback.html", url), { method: "GET" }));
   const html = (await asset.text()).replace("{{TURNSTILE_SITE_KEY}}", escapeAttr(env.TURNSTILE_SITE_KEY ?? ""));
   return withHeaders(new Response(request.method === "HEAD" ? null : html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } }));
+}
+
+/**
+ * The uninstall page. The extension's link says which system it's on
+ * (?os=win, mac, linux or cros: chrome.runtime.getPlatformInfo), and only
+ * Windows has another way to uninstall.
+ */
+export async function uninstallPage(request, env, url) {
+  const asset = await env.ASSETS.fetch(new Request(new URL("/uninstall-agent-bridge.html", url), { method: "GET" }));
+  let html = await asset.text();
+  if (url.searchParams.get("os") === "win") html = html.replace(/<!--\/?windows-->/g, "");
+  else html = html.replace(/<!--windows-->[\s\S]*?<!--\/windows-->\s*/g, "");
+  return withHeaders(new Response(request.method === "HEAD" ? null : html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" } }));
 }
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });

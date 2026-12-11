@@ -52,8 +52,6 @@ jobs:
             Write-Output "Took $name"
           }
           $dir = Join-Path $env:LOCALAPPDATA Eyepatch
-          # As if Eyepatch had been used, so the uninstall dialog says where mods and chats are kept.
-          New-Item -ItemType Directory -Force (Join-Path $env:USERPROFILE .eyepatch) | Out-Null
           # What a download looks like before it's opened.
           $downloads = Join-Path $env:RUNNER_TEMP Downloads
           New-Item -ItemType Directory -Force $downloads | Out-Null

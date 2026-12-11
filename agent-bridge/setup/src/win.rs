@@ -123,6 +123,7 @@ fn uninstall(quiet: bool) -> i32 {
     let exe = dir.join(EXE);
     // Remove the browsers' registrations, then stop any copy that's running
     // (and the agents it started) so its files can be deleted.
+    // It also cleans up ~/.eyepatch (all but the mods and chats).
     if exe.exists() {
         let _ = hidden(&exe, &["uninstall"]);
     }
@@ -130,13 +131,7 @@ fn uninstall(quiet: bool) -> i32 {
     let _ = delete_uninstall_entry();
 
     if !quiet {
-        let data = user_home().join(".eyepatch");
-        let kept = if data.exists() {
-            format!("Your mods and chats are still in {}. Delete that folder to remove them too.", data.display())
-        } else {
-            String::new()
-        };
-        done(&format!("{NAME} was uninstalled"), &kept);
+        done(&format!("{NAME} was uninstalled"), "");
     }
 
     // This program runs from the folder it removes, so a hidden cmd.exe

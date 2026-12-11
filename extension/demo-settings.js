@@ -34,6 +34,7 @@ const methods = [
 
 const full = {
   connected: true,
+  bridgeVersion: "0.2.2",
   userScripts: true,
   agents: { list, installing: { id: "opencode", name: "OpenCode", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "goose", message: "the download's checksum didn't match" } },
   auths: {
@@ -185,6 +186,9 @@ export function connect() {
     postMessage(msg) {
       if (msg.type === "mod_set_enabled") state.mods.find((m) => m.id === msg.id).enabled = msg.enabled;
       if (msg.type === "mod_delete") state.mods = state.mods.filter((m) => m.id !== msg.id);
+      if (msg.type === "mods_delete_all") state.mods = [];
+      // Uninstalled: Settings then says it isn't installed.
+      if (msg.type === "bridge_uninstall") setTimeout(() => (Object.assign(state, { connected: false, bridgeProblem: "missing", bridgeVersion: null }), emit()), 800);
       if (msg.type === "auth_cancel") delete state.auths[msg.agentId].signIn;
       if (screen) return; // the dialog's screens stay put
       if (variant === "walk") return simulate(state, msg, emit);

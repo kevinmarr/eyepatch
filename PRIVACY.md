@@ -1,6 +1,6 @@
 # Eyepatch privacy policy
 
-Last updated: December 10, 2026
+Last updated: December 11, 2026
 
 Eyepatch is a free, open source Chrome extension
 ([github.com/kevinmarr/eyepatch](https://github.com/kevinmarr/eyepatch)) for
@@ -10,7 +10,7 @@ Eyepatch does _not_ collect any information about you: your identity, browsing a
 
 ## Data stored on your computer
 
-Eyepatch writes your mods, saved chats, installed agents, and logs inside `~/.eyepatch` on your computer (mods go in another folder instead if you choose one in Settings). Values your mods save are kept in Chrome's storage for the extension. Uninstalling the extension and deleting `~/.eyepatch` and Eyepatch Agent Bridge's folder (see the README's Uninstall section) removes them.
+Eyepatch writes your mods, saved chats, installed agents, and logs inside `~/.eyepatch` on your computer (mods go in another folder instead if you choose one in Settings). Values your mods save are kept in Chrome's storage for the extension. Settings' "Delete all mods" deletes your mods, and uninstalling Eyepatch Agent Bridge (in Settings) deletes everything else it wrote; removing the extension deletes what Chrome kept for it. See the README's Uninstall section.
 
 ## Data sent to your AI provider
 
@@ -24,6 +24,10 @@ Eyepatch makes requests to the following services:
 - Wherever that registry says an agent is published (for example GitHub or npm), to download the agents you choose to install and their updates.
 - This project's GitHub Releases (github.com), to download updates to Eyepatch Agent Bridge, the extension's companion program.
 - Whatever your mods ask for: files a userscript names with `@require` or `@resource`, and requests it makes with `GM_xmlhttpRequest`.
+
+## After removing Eyepatch
+
+If Eyepatch Agent Bridge is still installed when you remove Eyepatch from the last browser profile that has it, Chrome opens eyepatch.dev/uninstall-agent-bridge, which says how to uninstall it too. The only thing in that link is your operating system (Windows, macOS or Linux), so the page can show the right steps.
 
 ## Feedback
 

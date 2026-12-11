@@ -1,13 +1,19 @@
 # eyepatch.dev
 
-The Cloudflare Worker behind `eyepatch.dev/feedback`, where the extension's
-"Send feedback" menu item goes. It serves a one-field form and emails each
-message to us. Only `/feedback*` is routed here; nothing else on the domain
+The Cloudflare Worker behind two pages on eyepatch.dev. Only `/feedback*` and
+`/uninstall-agent-bridge*` are routed here; nothing else on the domain
 changes.
+
+- `/feedback`, where the extension's "Send feedback" menu item goes. It
+  serves a one-field form and emails each message to us.
+- `/uninstall-agent-bridge`, which Chrome opens after Eyepatch is removed
+  while Eyepatch Agent Bridge is still installed: how to uninstall that too.
+  Static, but for one line only Windows gets (`?os=win`). It borrows the
+  feedback page's styles, font and icon.
 
 - `src/index.js`: serves the page, checks Turnstile, rate-limits (5 messages
   per IP per minute) and sends the email with the Email Routing binding.
-- `public/`: the page, its script and styles, and the Geist font.
+- `public/`: the pages, their scripts and styles, and the Geist font.
 
 Each email has the message, the Eyepatch version (`?v=` on the link), the
 browser's user agent, and a Reply-To when the sender gave an email address.

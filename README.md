@@ -79,19 +79,31 @@ They install the latest release; set `EYEPATCH_VERSION` (for example
 
 ### Uninstall
 
-Removing the extension leaves Eyepatch Agent Bridge behind. To remove it too,
-on Windows, uninstall **Eyepatch Agent Bridge** in Settings → Apps → Installed
-apps (if it isn't listed there, it came from `install.ps1`: run
-`%LOCALAPPDATA%\Eyepatch\eyepatch-agent-bridge.exe uninstall` and delete that
-folder). On macOS:
+Removing the extension leaves Eyepatch Agent Bridge behind, since every
+browser and profile with Eyepatch shares it. To uninstall it, open Settings
+and click **Uninstall** next to Eyepatch Agent Bridge (under General). On
+Windows you can also uninstall it in Settings → Apps → Installed apps. Either
+way it removes itself, its registrations with the browsers, and what it keeps
+in `~/.eyepatch` (agents, Node, logs, caches), but not your mods and chats. To
+delete those, click **Delete all mods** at the end of Mods first.
 
-```bash
-~/Library/Application\ Support/Eyepatch/eyepatch-agent-bridge uninstall && rm -rf ~/Library/Application\ Support/Eyepatch
-```
+Once Eyepatch is removed from the last browser profile that had it, Chrome
+opens [eyepatch.dev/uninstall-agent-bridge](https://eyepatch.dev/uninstall-agent-bridge),
+which says how to do that: reinstall Eyepatch for a moment (it picks up its
+mods again by itself), then use those buttons. The extension sets that page
+only while Eyepatch Agent Bridge is installed and finds no other browser
+profile with Eyepatch (it looks for each profile's `Extensions/<id>` folder),
+and sends nothing but the system (`?os=mac`).
 
-On Linux the folder is `~/.local/share/eyepatch`. Delete `~/.eyepatch` as well to remove your mods,
-chats and the agents Eyepatch installed (and any mods folder you chose in
-Settings).
+From a terminal, `eyepatch-agent-bridge uninstall` in Eyepatch Agent Bridge's
+folder (`~/Library/Application Support/Eyepatch` on macOS,
+`~/.local/share/eyepatch` on Linux, `%LOCALAPPDATA%\Eyepatch` on Windows) does
+the same. Run from source, it only removes the registrations.
+
+Reinstalling Eyepatch gives it a new profile id (the old one went with the
+extension's storage). If it's the only browser profile with Eyepatch from the
+Web Store, it takes over the earlier profiles' mods and chats, and the welcome
+page doesn't open when Eyepatch Agent Bridge is already running.
 
 ### From source
 
