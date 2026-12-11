@@ -1,0 +1,39 @@
+# Eyepatch Agent Bridge's Windows setup program: what Settings' Install button
+# downloads on Windows. It carries the signed Agent Bridge inside it, installs
+# it without opening a console window, and adds Eyepatch Agent Bridge to
+# Installed apps, with an uninstaller. Its version is Agent Bridge's (from
+# ../Cargo.toml), and building it needs that Agent Bridge executable:
+#
+#   EYEPATCH_BRIDGE_EXE=path\to\eyepatch-agent-bridge.exe cargo build --release
+#
+# Its own workspace, so building Agent Bridge never needs that executable.
+[package]
+name = "eyepatch-agent-bridge-setup"
+version = "0.0.0"
+description = "Windows setup program for Eyepatch Agent Bridge"
+edition = "2021"
+license = "MIT"
+publish = false
+build = "build.rs"
+
+[workspace]
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Registry",
+  "Win32_UI_Controls",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+embed-resource = "3.0.12"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

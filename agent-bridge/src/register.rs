@@ -160,10 +160,12 @@ pub fn install(opts: InstallOptions) -> std::io::Result<Vec<String>> {
     Ok(written)
 }
 
-/// Windows, when someone double-clicks the executable (downloaded from
-/// Settings' Install button) rather than a browser starting it: copy it to
-/// %LOCALAPPDATA%\Eyepatch and register it from there, as install.ps1 does,
-/// then wait for Enter so the console window doesn't vanish unread.
+/// Windows, when someone double-clicks the executable rather than a browser
+/// starting it: copy it to %LOCALAPPDATA%\Eyepatch and register it from there,
+/// as install.ps1 does, then wait for Enter so the console window doesn't
+/// vanish unread. Settings' Install button downloads the setup program
+/// (setup/) instead, which shows no console; this is for a copy taken from the
+/// release's zip.
 pub fn setup() -> i32 {
     let code = match set_up_from_download() {
         Ok(version) => {
@@ -208,6 +210,17 @@ fn set_up_from_download() -> Result<String, String> {
     }
     let out = std::process::Command::new(&exe).arg("version").output().map_err(|e| e.to_string())?;
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// Installed apps' entry, which the setup program (setup/) adds.
+const UNINSTALL_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\EyepatchAgentBridge";
+
+/// After Agent Bridge updates itself: have Installed apps show the new
+/// version, if the setup program added it there.
+pub fn update_installed_apps_version(version: &str) {
+    if cfg!(windows) && reg(&["query", UNINSTALL_KEY]) {
+        reg(&["add", UNINSTALL_KEY, "/v", "DisplayVersion", "/t", "REG_SZ", "/d", version, "/f"]);
+    }
 }
 
 /// Remove every registration (Agent Bridge's own files in ~/.eyepatch are left alone).

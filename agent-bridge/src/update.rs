@@ -57,6 +57,9 @@ pub async fn self_update(version: &str, opts: UpdateOptions) -> Result<(), Strin
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
     let result = install(&base, &asset, &exe, &tmp, version, windows).await;
     let _ = std::fs::remove_dir_all(&tmp);
+    if result.is_ok() && windows && opts.exe.is_none() {
+        crate::register::update_installed_apps_version(version);
+    }
     result
 }
 

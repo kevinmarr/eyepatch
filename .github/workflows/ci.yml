@@ -3,10 +3,14 @@
 # code is behind #[cfg(target_os)] and only compiles there. Its build and
 # tests read nothing outside agent-bridge/, so other changes skip it.
 #
+# It can also be run by hand on any branch (Actions → CI → Run workflow, or
+# the API), to check a branch on every OS without a pull request.
+#
 # Like release.yml: no secrets, read-only token, actions pinned to commits.
 name: CI
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - "agent-bridge/**"
@@ -41,6 +45,8 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt && rustup default "$RUST_VERSION"
       - run: cargo fmt --check
+      - run: cargo fmt --check
+        working-directory: agent-bridge/setup
 
   test:
     strategy:
@@ -59,3 +65,40 @@ jobs:
       - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy && rustup default "$RUST_VERSION"
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      # The Windows setup program (agent-bridge/setup), built around this
+      # Agent Bridge: lint it, then install and uninstall with it (quietly,
+      # into a scratch %LOCALAPPDATA%) and check what each left behind.
+      - name: Setup program
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: agent-bridge/setup
+        env:
+          EYEPATCH_BRIDGE_EXE: ${{ github.workspace }}\agent-bridge\target\debug\eyepatch-agent-bridge.exe
+        run: |
+          cargo build --locked --manifest-path ../Cargo.toml
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo build --locked
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP local
+          $dir = Join-Path $env:LOCALAPPDATA Eyepatch
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EyepatchAgentBridge"
+          $chrome = "HKCU:\Software\Google\Chrome\NativeMessagingHosts\eyepatch.agent_bridge"
+
+          $p = Start-Process target/debug/eyepatch-agent-bridge-setup.exe -ArgumentList /quiet -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Setup failed ($($p.ExitCode))" }
+          foreach ($f in "eyepatch-agent-bridge.exe", "eyepatch-agent-bridge-uninstall.exe", "eyepatch.agent_bridge.json") {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "Setup didn't write $f" }
+          }
+          if ((Get-ItemProperty $chrome).'(default)' -ne (Join-Path $dir eyepatch.agent_bridge.json)) { throw "Setup didn't register with Chrome" }
+          $entry = Get-ItemProperty $key
+          $entry | Format-List DisplayName, DisplayVersion, Publisher, DisplayIcon, UninstallString, QuietUninstallString, EstimatedSize
+          $version = (Select-String -Path ../Cargo.toml -Pattern '^version = "(.*)"$' | Select-Object -First 1).Matches.Groups[1].Value
+          if ($entry.DisplayVersion -ne $version) { throw "Installed apps says $($entry.DisplayVersion), not $version" }
+
+          # Uninstall as Installed apps would, with its quiet command line.
+          $p = Start-Process cmd.exe -ArgumentList "/d /s /c `"$($entry.QuietUninstallString)`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Uninstall failed ($($p.ExitCode))" }
+          if (Test-Path $key) { throw "Uninstall left the Installed apps entry" }
+          if (Test-Path $chrome) { throw "Uninstall left the Chrome registration" }
+          # The folder goes a moment after the uninstaller exits.
+          for ($i = 0; $i -lt 30 -and (Test-Path $dir); $i++) { Start-Sleep 1 }
+          if (Test-Path $dir) { Get-ChildItem $dir; throw "Uninstall left $dir" }

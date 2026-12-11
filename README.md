@@ -35,8 +35,10 @@ messaging), and stops it when Chrome quits. Nothing listens on a port.
    Windows it's an **Install** button: it downloads a signed installer from
    the [release](https://github.com/kevinmarr/eyepatch/releases) (a
    notarized package on macOS, a setup `.exe` on Windows); open it from
-   Chrome's downloads. It installs for you only (no password). On Linux the
-   page shows a command to copy into a terminal.
+   Chrome's downloads. It installs for you only (no password). On Windows it
+   opens no console window, and adds Eyepatch Agent Bridge to Settings →
+   Apps → Installed apps, with an uninstaller. On Linux the page shows a
+   command to copy into a terminal.
 
    Either way, the page installs the exact version of Eyepatch Agent Bridge
    that the extension talks to. It goes in
@@ -77,14 +79,17 @@ They install the latest release; set `EYEPATCH_VERSION` (for example
 
 ### Uninstall
 
-Removing the extension leaves Eyepatch Agent Bridge behind. To remove it too, on macOS:
+Removing the extension leaves Eyepatch Agent Bridge behind. To remove it too,
+on Windows, uninstall **Eyepatch Agent Bridge** in Settings → Apps → Installed
+apps (if it isn't listed there, it came from `install.ps1`: run
+`%LOCALAPPDATA%\Eyepatch\eyepatch-agent-bridge.exe uninstall` and delete that
+folder). On macOS:
 
 ```bash
 ~/Library/Application\ Support/Eyepatch/eyepatch-agent-bridge uninstall && rm -rf ~/Library/Application\ Support/Eyepatch
 ```
 
-On Linux the folder is `~/.local/share/eyepatch`; on Windows,
-`%LOCALAPPDATA%\Eyepatch`. Delete `~/.eyepatch` as well to remove your mods,
+On Linux the folder is `~/.local/share/eyepatch`. Delete `~/.eyepatch` as well to remove your mods,
 chats and the agents Eyepatch installed (and any mods folder you chose in
 Settings).
 
@@ -381,7 +386,11 @@ git tag v0.2.2 && git push origin v0.2.2
 
 It builds every platform, signs and notarizes the macOS builds, signs the
 Windows build with Azure Artifact Signing, and publishes a GitHub release with
-`SHA256SUMS`. Running the workflow by hand only builds and signs.
+`SHA256SUMS`. On Windows, Settings' Install button downloads a setup program
+(`agent-bridge/setup`) that carries the signed Agent Bridge inside it, so the
+workflow builds it after signing Agent Bridge and then signs it too: approve
+the `release` environment twice for Windows. Running the workflow by hand only
+builds and signs.
 
 The Apple secrets and Azure variables the workflow lists live in a GitHub
 environment named `release` (Settings → Environments), set to require your
