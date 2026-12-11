@@ -7,9 +7,10 @@
 // in, and has embed-resource compile and link it (rc.exe with MSVC, windres
 // with MinGW). Other platforms skip it.
 
-/// Who Windows shows as the publisher (file details, Installed apps).
+/// Who Windows shows as the publisher (file details, Installed apps): the
+/// name on the Azure Artifact Signing certificate, so it matches the signature.
 #[allow(dead_code)]
-const PUBLISHER: &str = "Eyepatch";
+const PUBLISHER: &str = "Kevin Marr";
 
 /// `description` is what Task Manager and the Details tab show; `manifest`, if
 /// given, is an application manifest (a file in this folder) to embed too.
