@@ -3,10 +3,14 @@
 # code is behind #[cfg(target_os)] and only compiles there. Its build and
 # tests read nothing outside agent-bridge/, so other changes skip it.
 #
+# It can also be run by hand on any branch (Actions → CI → Run workflow, or
+# the API), to check a branch on every OS without a pull request.
+#
 # Like release.yml: no secrets, read-only token, actions pinned to commits.
 name: CI
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - "agent-bridge/**"
