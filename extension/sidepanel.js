@@ -28,6 +28,9 @@ let hasMessages = false;
 let openMenu = null; // "agent" | "more" | "model" | "mode"
 let varsOpen = null; // id of the mod whose @var settings are showing in the More menu
 let moreKey = ""; // what the More menu was last built from
+const SWITCH_MS = 200; // .switch's transition (.15s) and a little more
+let toggledAt = 0; // when a mod's switch was last flipped, so the menu isn't rebuilt mid-slide
+let moreTimer = 0;
 let attachments = []; // images for the next message: { mimeType, data, thumb }
 let picked = []; // elements picked on the page for the next message: { selector, label, html, text }
 let picking = false;
@@ -489,6 +492,11 @@ function renderMoreMenu() {
   // Not rebuilt for a changed @var value: the control that changed it may still be in use.
   const key = JSON.stringify([mods.map((m) => ({ ...m, vars: m.vars?.map(({ value, ...v }) => v) })), state?.menuCommands, history, varsOpen, tab.url]);
   if (key === moreKey) return;
+  // Turning a mod on can add rows (its settings, its commands), but a rebuild
+  // replaces the switch mid-slide: wait for the slide to finish.
+  clearTimeout(moreTimer);
+  const wait = toggledAt + SWITCH_MS - performance.now();
+  if (wait > 0) return void (moreTimer = setTimeout(renderMoreMenu, wait));
   moreKey = key;
   let html = `<div class="menu-group"><button type="button" class="menu-item" role="menuitem" data-action="settings">${icon("settings")}<span class="grow">Settings</span></button></div>`;
   if (mods.length) {
@@ -544,6 +552,7 @@ $("more-menu").addEventListener("click", (e) => {
     const enabled = sw.getAttribute("aria-checked") !== "true";
     sw.setAttribute("aria-checked", String(enabled));
     sw.closest(".menu-item").classList.toggle("off", !enabled);
+    toggledAt = performance.now();
     port.postMessage({ type: "mod_set_enabled", id: sw.dataset.mod, enabled });
     return;
   }

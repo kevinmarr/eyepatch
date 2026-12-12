@@ -21,7 +21,8 @@
     "contextMenus",
     "notifications",
     "nativeMessaging",
-    "declarativeNetRequestWithHostAccess"
+    "declarativeNetRequestWithHostAccess",
+    "favicon"
   ],
   "optional_permissions": [
     "downloads",

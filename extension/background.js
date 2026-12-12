@@ -1403,6 +1403,23 @@ function forgetModRan(tabId, modId) {
   updateBadge(tabId);
 }
 
+// Where each mod last ran (an origin, e.g. https://en.wikipedia.org), so
+// Settings can show the icon of a page it ran on: a mod's site is often a
+// bare domain (wikipedia.org) that Chrome has no icon for.
+const modPages = chrome.storage.local.get("modPages").then(({ modPages: saved }) => saved ?? {});
+async function rememberModPage(modId, url) {
+  let origin;
+  try {
+    origin = new URL(url).origin;
+  } catch {
+    return;
+  }
+  const pages = await modPages;
+  if (pages[modId] === origin) return;
+  pages[modId] = origin;
+  chrome.storage.local.set({ modPages: pages }).catch(() => {});
+}
+
 chrome.runtime.onUserScriptMessage?.addListener((msg, sender, sendResponse) => {
   if (msg?.type === "gm") return gm.onMessage(msg, sender, sendResponse);
   const tabId = sender.tab?.id;
@@ -1412,6 +1429,7 @@ chrome.runtime.onUserScriptMessage?.addListener((msg, sender, sendResponse) => {
     if (!r || r.documentId !== sender.documentId) modsRan.set(tabId, (r = { documentId: sender.documentId, ids: new Set() }));
     r.ids.add(msg.id);
     saveModsRan();
+    rememberModPage(msg.id, sender.url ?? sender.tab?.url);
     updateBadge(tabId);
   });
 });
