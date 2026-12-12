@@ -11,6 +11,7 @@ const BROWSER_TOOLS = {
   get_console_logs: { title: "Read the console", icon: "square-terminal" },
   reload_tab: { title: "Reload the page", icon: "refresh-cw" },
   navigate: { title: "Open a page", icon: "square-arrow-out-up-right" },
+  ask_user: { title: "Ask you a question", icon: "circle-help" },
 };
 
 /** The browser tool a call is for, if it's one of ours. */
@@ -25,4 +26,17 @@ export function toolTitle(call) {
   if (!tool) return call?.title ?? call?.kind ?? "Tool";
   const arg = call.rawInput?.selector ?? call.rawInput?.url;
   return typeof arg === "string" && arg && !arg.includes("`") ? `${tool.title} \`${arg}\`` : tool.title;
+}
+
+// Option names that make a permission request a yes / no decision.
+const PERMISSION_WORDS = /^(allow|always|approve|accept|yes|ok|proceed|continue|run|deny|reject|decline|no|cancel|don['’]?t|never|skip|stop)\b/i;
+
+/**
+ * Whether a permission request is really a question: some agents ask the user
+ * to choose between answers ("Compact", "Spacious", …) through ACP's
+ * permission request, since it's the only prompt ACP has.
+ */
+export function isQuestionRequest(e) {
+  if (browserTool(e.toolCall?.title) || typeof e.toolCall?.rawInput?.plan === "string") return false;
+  return (e.options ?? []).some((o) => !PERMISSION_WORDS.test(String(o.name ?? "").trim()));
 }

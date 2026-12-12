@@ -1,7 +1,7 @@
 import { modApplies } from "./match.js";
 import { fillIcons, icon, mark } from "./icons.js";
 import { codeBlock, esc, inline, markdown } from "./markdown.js";
-import { browserTool, toolTitle } from "./tool-names.js";
+import { browserTool, isQuestionRequest, toolTitle } from "./tool-names.js";
 import { varGrid, wireVars } from "./mod-vars.js";
 
 const params = new URLSearchParams(location.search);
@@ -799,6 +799,7 @@ let lastAt = 0;
 
 function resetThread() {
   thread.innerHTML = "";
+  stuck = true;
   queueEl.dataset.html = "";
   turn = text = thought = run = planEl = null;
   tools.clear();
@@ -807,11 +808,26 @@ function resetThread() {
   renderEmpty();
 }
 
-const nearBottom = () => thread.scrollHeight - thread.scrollTop - thread.clientHeight < 60;
+// Following the end of the thread. Whether the user is at the bottom is
+// decided when they scroll, not when something is added: most things grow
+// after they're added (text filled in, images loading, a card's questions),
+// and the thread shrinks when the message box grows with a long draft.
+let stuck = true;
+const atBottom = () => thread.scrollHeight - thread.scrollTop - thread.clientHeight < 60;
+const toBottom = () => stuck && (thread.scrollTop = thread.scrollHeight);
+thread.addEventListener("scroll", () => (stuck = atBottom()), { passive: true });
+const growth = new ResizeObserver(toBottom);
+growth.observe(thread);
+new MutationObserver((changes) => {
+  for (const c of changes) {
+    for (const n of c.addedNodes) if (n.nodeType === 1) growth.observe(n);
+    for (const n of c.removedNodes) if (n.nodeType === 1) growth.unobserve(n);
+  }
+  toBottom();
+}).observe(thread, { childList: true });
 
 /** Add to the thread, keeping the working line last and following along if at the bottom. */
 function append(el) {
-  const follow = nearBottom();
   if (!hasMessages) {
     hasMessages = true;
     renderEmpty();
@@ -819,13 +835,12 @@ function append(el) {
   const after = queueEl.isConnected ? queueEl : turn?.statusEl;
   if (after?.isConnected) thread.insertBefore(el, after);
   else thread.appendChild(el);
-  if (follow) thread.scrollTop = thread.scrollHeight;
+  toBottom();
   return el;
 }
 function keepAtBottom(fn) {
-  const follow = nearBottom();
   fn();
-  if (follow) thread.scrollTop = thread.scrollHeight;
+  toBottom();
 }
 
 function el(tag, cls, html) {
@@ -851,6 +866,7 @@ function render(e, { replay = false } = {}) {
   lastAt = e.at ?? (replay ? lastAt : Date.now());
   switch (e.type) {
     case "user_message":
+      stuck = true; // a message the user just sent is always shown
       breakRun();
       planEl = null;
       hasMessages = true;
@@ -883,10 +899,17 @@ function render(e, { replay = false } = {}) {
       renderUpdate(e.update);
       break;
     case "permission_request":
-      renderPermission(e);
+      if (isQuestionRequest(e)) renderPermissionQuestion(e);
+      else renderPermission(e);
       break;
     case "permission_resolved":
       settlePermission(e.id, e.option);
+      break;
+    case "question":
+      renderQuestion(e);
+      break;
+    case "question_resolved":
+      settleQuestion(e.id, e.answers);
       break;
     case "tab_request":
       renderTabRequest(e);
@@ -944,6 +967,8 @@ function renderUpdate(u) {
       break;
     }
     case "tool_call": {
+      // ask_user shows as its question card, not as a row that spins while the user decides.
+      if (browserTool(u.title)?.name === "ask_user") return;
       breakText();
       addTool(u);
       break;
@@ -1302,10 +1327,195 @@ function renderPermission(e) {
 function settlePermission(id, option) {
   const sec = requests.get(id);
   if (!sec || sec.classList.contains("settled")) return;
+  if (sec._questions) return settleQuestion(id, option ? [{ selected: [option.name] }] : null);
   sec.classList.add("settled");
   const allowed = option?.kind?.startsWith("allow");
   const outcome = option ? `${icon(allowed ? "check" : "x", { size: 14 })}${esc(allowed ? (option.kind === "allow_always" ? "Always allowed" : "Allowed") : "Denied")}` : "Cancelled";
   sec.innerHTML = `<div class="tools"><div class="tool">${icon(sec._kind, { size: 15 })}<span class="label">${inline(sec._title)}</span><span class="meta">${outcome}</span></div></div>`;
+}
+
+// ---------- questions ----------
+
+/**
+ * Questions the agent asked: with ask_user (one to four, each with options and
+ * a typed answer of its own), or as a permission request whose options are
+ * answers rather than allow / deny. A card shows one question at a time: a
+ * single answer moves on as soon as it's picked; several are sent with the arrow.
+ */
+function renderQuestion(e) {
+  questionCard(e.id, e.questions ?? [], {
+    other: true,
+    send: (answers) => port.postMessage({ type: "question_response", id: e.id, answers }),
+  });
+}
+
+function renderPermissionQuestion(e) {
+  const options = e.options ?? [];
+  const text = (e.toolCall?.content ?? []).filter((c) => c.type === "content" && c.content?.type === "text").map((c) => c.content.text).join("\n\n");
+  questionCard(e.id, [{ question: e.toolCall?.title ? toolTitle(e.toolCall) : "The agent has a question", text, options: options.map((o) => ({ label: o.name })) }], {
+    send: (answers) => {
+      const picked = answers && options.find((o) => o.name === answers[0].selected[0]);
+      port.postMessage({ type: "permission_response", id: e.id, optionId: picked?.optionId ?? null });
+    },
+  });
+}
+
+function questionCard(id, questions, { other = false, send }) {
+  breakRun();
+  const sec = append(el("section", "request ask"));
+  sec.setAttribute("aria-label", questions.length > 1 ? "Questions" : "Question");
+  sec._questions = questions;
+  requests.set(id, sec);
+  const multi = questions.length > 1;
+  // Each question's state: the options picked and the typed answer.
+  const state = questions.map(() => ({ picked: new Set(), typed: "" }));
+  const answersOf = () => state.map((s) => ({ selected: [...s.picked], ...(s.typed.trim() ? { other: s.typed.trim() } : {}) }));
+  const answered = (s) => s.picked.size > 0 || s.typed.trim() !== "";
+  let page = 0;
+  const finish = (answers) => {
+    send(answers);
+    settleQuestion(id, answers);
+  };
+  const next = () => {
+    if (page < questions.length - 1) show(page + 1);
+    else finish(answersOf());
+  };
+  const iconBtn = (name, label, onClick) => {
+    const b = el("button", "icon-btn", icon(name, { size: 16 }));
+    b.type = "button";
+    b.setAttribute("aria-label", label);
+    b.title = label;
+    b.addEventListener("click", onClick);
+    return b;
+  };
+  const skip = other ? iconBtn("x", "Skip", () => finish(null)) : null;
+
+  function show(n) {
+    page = n;
+    const q = questions[n];
+    const s = state[n];
+    const isMulti = Boolean(q.multiSelect);
+    const titleId = `${id}-q${n}`;
+    sec.replaceChildren();
+    if (multi) {
+      const head = el("div", "ask-head");
+      const back = iconBtn("chevron-left", "Previous question", () => show(page - 1));
+      back.disabled = n === 0;
+      head.append(back, el("span", "ask-count", `${n + 1} of ${questions.length}`), el("span", "spacer"));
+      if (skip) head.append(skip);
+      sec.append(head);
+    }
+    const title = el("div", "ask-title", `<h2 class="ask-question" id="${esc(titleId)}">${inline(q.question ?? "")}</h2>`);
+    if (!multi && skip) title.append(skip);
+    sec.append(title);
+    if (q.text) sec.append(el("div", "md ask-text", markdown(q.text)));
+    const choices = el("div", "choices");
+    choices.setAttribute("role", isMulti ? "group" : "radiogroup");
+    choices.setAttribute("aria-labelledby", titleId);
+    const rows = (q.options ?? []).map((opt, i) => {
+      const lead = isMulti ? `<span class="box">${icon("check", { size: 12, stroke: 3 })}</span>` : `<span class="key">${i + 1}</span>`;
+      const row = el("button", "choice", `${lead}<span class="main"><span class="name">${esc(opt.label)}</span>${opt.description ? `<span class="sub">${esc(opt.description)}</span>` : ""}</span>`);
+      row.type = "button";
+      row.setAttribute("role", isMulti ? "checkbox" : "radio");
+      row.setAttribute("aria-checked", String(s.picked.has(opt.label)));
+      row.addEventListener("click", () => {
+        if (isMulti) {
+          s.picked.has(opt.label) ? s.picked.delete(opt.label) : s.picked.add(opt.label);
+          row.setAttribute("aria-checked", String(s.picked.has(opt.label)));
+          sync();
+        } else {
+          s.picked = new Set([opt.label]);
+          s.typed = "";
+          next();
+        }
+      });
+      choices.append(row);
+      return row;
+    });
+    let input = null;
+    let go = null;
+    if (other) {
+      // A typed answer. In a multi-answer question it's ticked while it has text.
+      const row = el("div", "choice other", isMulti ? `<span class="box">${icon("check", { size: 12, stroke: 3 })}</span>` : `<span class="key blank"></span>`);
+      if (isMulti) row.setAttribute("role", "checkbox");
+      input = el("input", "other-input");
+      input.type = "text";
+      input.placeholder = "Something else";
+      input.setAttribute("aria-label", "Your own answer");
+      input.value = s.typed;
+      row.append(input);
+      if (!isMulti) {
+        // Also how to move on without answering this question.
+        go = iconBtn(n < questions.length - 1 ? "arrow-right" : "arrow-up", n < questions.length - 1 ? "Next question" : "Send answer", () => {
+          s.picked.clear();
+          next();
+        });
+        go.classList.add("ask-send");
+        row.append(go);
+      }
+      input.addEventListener("input", () => {
+        s.typed = input.value;
+        sync();
+      });
+      input.addEventListener("keydown", (ev) => {
+        if (ev.key !== "Enter" || ev.isComposing) return;
+        ev.preventDefault();
+        if (isMulti ? answered(s) : s.typed.trim()) {
+          if (!isMulti) s.picked.clear();
+          next();
+        }
+      });
+      row.addEventListener("click", (ev) => ev.target !== input && !go?.contains(ev.target) && input.focus());
+      choices.append(row);
+    }
+    sec.append(choices);
+    let count = null;
+    let submit = null;
+    if (isMulti) {
+      const foot = el("div", "ask-foot");
+      count = el("span", "ask-selected");
+      submit = iconBtn(n < questions.length - 1 ? "arrow-right" : "arrow-up", n < questions.length - 1 ? "Next question" : "Send answers", next);
+      submit.classList.add("ask-send");
+      foot.append(count, el("span", "spacer"), submit);
+      sec.append(foot);
+    }
+    function sync() {
+      if (isMulti) {
+        const typed = s.typed.trim() !== "";
+        input?.parentElement.setAttribute("aria-checked", String(typed));
+        count.textContent = `${s.picked.size + (typed ? 1 : 0)} selected`;
+      }
+    }
+    sync();
+    // Number keys pick a single answer while the card has focus.
+    sec.onkeydown = (ev) => {
+      if (isMulti || ev.target === input || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      const row = rows[Number(ev.key) - 1];
+      if (row) {
+        ev.preventDefault();
+        row.click();
+      }
+    };
+    syncModLinks(sec);
+    if (n > 0) (rows[0] ?? input)?.focus({ preventScroll: true });
+  }
+  show(0);
+}
+
+/** Answered questions collapse to a row each: the question, then the answer. */
+function settleQuestion(id, answers) {
+  const sec = requests.get(id);
+  if (!sec?._questions || sec.classList.contains("settled")) return;
+  sec.classList.add("settled");
+  sec.classList.remove("ask");
+  sec.onkeydown = null;
+  const qs = sec._questions;
+  const row = (q, answer) =>
+    `<div class="tool question-row">${icon(answer ? "circle-check" : "x", { size: 15 })}<span class="label">${inline(q.question ?? "")}</span><span class="meta" title="${esc(answer || "Skipped")}">${esc(answer || "Skipped")}</span></div>`;
+  const rows = answers
+    ? qs.map((q, i) => row(q, [...(answers[i]?.selected ?? []), ...(answers[i]?.other ? [`“${answers[i].other}”`] : [])].join(", ")))
+    : [row(qs.length > 1 ? { question: `${qs.length} questions` } : qs[0], "")];
+  sec.innerHTML = `<div class="tools">${rows.join("")}</div>`;
 }
 
 // ---------- asking for a rating ----------

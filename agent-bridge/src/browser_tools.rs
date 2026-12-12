@@ -94,6 +94,42 @@ fn tools() -> Value {
             "description": "Reload the tab (e.g. to see a JS mod run from a clean page).",
             "inputSchema": empty,
         },
+        {
+            "name": "ask_user",
+            "description": "Ask the user one to four multiple-choice questions in the side panel and wait for the answers. Use it when you need a decision only the user can make (which of several approaches, which element they meant, what to do in a case they didn't mention) instead of asking in your reply. Each question has 2-6 options; the user can also type an answer of their own, or skip. Use this rather than any built-in tool for asking the user questions.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "questions": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "question": { "type": "string", "minLength": 1, "description": "The question, ending with a question mark" },
+                                "options": {
+                                    "type": "array",
+                                    "minItems": 2,
+                                    "maxItems": 6,
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "label": { "type": "string", "minLength": 1, "description": "The choice, in 1-5 words" },
+                                            "description": { "type": "string", "description": "What choosing it means, if the label doesn't say" },
+                                        },
+                                        "required": ["label"],
+                                    },
+                                },
+                                "multiSelect": { "type": "boolean", "default": false, "description": "Let the user pick more than one option" },
+                            },
+                            "required": ["question", "options"],
+                        },
+                    },
+                },
+                "required": ["questions"],
+            },
+        },
     ])
 }
 
@@ -118,16 +154,19 @@ fn validate(schema: &Value, args: &Value) -> Result<Value, String> {
                 None => continue,
             },
         };
-        check(key, prop, &value)?;
-        out.insert(key.clone(), value);
+        out.insert(key.clone(), check(key, prop, &value)?);
     }
     Ok(Value::Object(out))
 }
 
-fn check(key: &str, prop: &Value, value: &Value) -> Result<(), String> {
+/// Check one value, returning it with any defaults inside it filled in.
+fn check(key: &str, prop: &Value, value: &Value) -> Result<Value, String> {
     match prop["type"].as_str() {
         Some("string") => {
             let s = value.as_str().ok_or_else(|| format!("{key}: expected a string"))?;
+            if prop["minLength"].as_u64().is_some_and(|m| (s.trim().chars().count() as u64) < m) {
+                return Err(format!("{key}: too short"));
+            }
             if let Some(options) = prop["enum"].as_array() {
                 if !options.iter().any(|o| o == s) {
                     return Err(format!("{key}: expected one of {}", options.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")));
@@ -140,15 +179,28 @@ fn check(key: &str, prop: &Value, value: &Value) -> Result<(), String> {
                 return Err(format!("{key}: out of range"));
             }
         }
+        Some("boolean") => {
+            value.as_bool().ok_or_else(|| format!("{key}: expected true or false"))?;
+        }
         Some("array") => {
             let items = value.as_array().ok_or_else(|| format!("{key}: expected an array"))?;
-            for item in items {
-                check(key, &prop["items"], item)?;
+            if prop["minItems"].as_u64().is_some_and(|m| (items.len() as u64) < m)
+                || prop["maxItems"].as_u64().is_some_and(|m| items.len() as u64 > m)
+            {
+                let (min, max) = (prop["minItems"].as_u64().unwrap_or(0), prop["maxItems"].as_u64());
+                return Err(format!("{key}: expected {}", max.map_or(format!("at least {min} items"), |max| format!("{min} to {max} items"))));
             }
+            return items
+                .iter()
+                .enumerate()
+                .map(|(i, item)| check(&format!("{key}[{i}]"), &prop["items"], item))
+                .collect::<Result<Vec<_>, _>>()
+                .map(Value::Array);
         }
+        Some("object") => return validate(prop, value).map_err(|e| format!("{key}.{e}")),
         _ => {}
     }
-    Ok(())
+    Ok(value.clone())
 }
 
 fn text_content(value: &Value) -> Value {
@@ -186,8 +238,8 @@ async fn call_tool(call: &BrowserCall, name: &str, args: &Value) -> Value {
         Err(e) => return error_result(&format!("Invalid arguments for tool {name}: {e}")),
     };
     let timeout = match name {
-        // May wait for the user to switch back to the tab, which has no time limit.
-        "screenshot" => None,
+        // Wait for the user (to switch back to the tab, to answer), which has no time limit.
+        "screenshot" | "ask_user" => None,
         _ => Some(DEFAULT_TIMEOUT),
     };
     match call(name.to_string(), args, timeout).await {
@@ -248,6 +300,24 @@ mod tests {
         assert!(validate(&schema("query_selector_all"), &json!({})).unwrap_err().contains("selector"));
         assert_eq!(validate(&schema("run_js"), &json!({ "code": "1" })).unwrap(), json!({ "code": "1", "world": "isolated" }));
         assert!(validate(&schema("get_console_logs"), &json!({ "levels": ["error", "nope"] })).is_err());
+    }
+
+    #[test]
+    fn questions_are_checked_all_the_way_down() {
+        let tools = tools();
+        let schema = tools.as_array().unwrap().iter().find(|t| t["name"] == "ask_user").unwrap()["inputSchema"].clone();
+        let q = |options: Value| json!({ "questions": [{ "question": "Which side?", "options": options }] });
+        let ok = validate(&schema, &q(json!([{ "label": "Left" }, { "label": "Right", "description": "Next to the scroll bar" }]))).unwrap();
+        assert_eq!(ok["questions"][0]["multiSelect"], json!(false));
+        assert!(validate(&schema, &q(json!([{ "label": "Left" }]))).unwrap_err().contains("2 to 6 items"));
+        assert!(validate(&schema, &q(json!([{ "label": "Left" }, { "label": " " }]))).unwrap_err().contains("label: too short"));
+        assert!(validate(&schema, &q(json!([{ "label": "Left" }, { "name": "Right" }]))).unwrap_err().contains("label: required"));
+        assert!(validate(&schema, &json!({ "questions": [] })).is_err());
+        assert!(validate(
+            &schema,
+            &json!({ "questions": [{ "question": "Q?", "options": [{ "label": "a" }, { "label": "b" }], "multiSelect": "yes" }] })
+        )
+        .is_err());
     }
 
     #[test]

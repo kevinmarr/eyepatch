@@ -19,7 +19,7 @@ use crate::agent_process::{AgentProcess, Reopen};
 use crate::agents::{AgentManager, SelectKind};
 use crate::auth::AUTH_REQUIRED;
 use crate::config::{home, mods_dir};
-use crate::extension::Extension;
+use crate::extension::{CallResult, Extension};
 use crate::files::write_atomic;
 use crate::matching::mod_applies;
 use crate::modfile::is_mod_file;
@@ -114,6 +114,33 @@ struct PendingPermission {
     tab_id: i64,
     options: Value,
     tx: oneshot::Sender<Option<String>>,
+}
+
+/// Questions the agent asked with ask_user, waiting for the user's answers.
+struct PendingQuestion {
+    tab_id: i64,
+    tx: oneshot::Sender<Option<Value>>,
+}
+
+/// The answers to ask_user for the agent, one line per question. `answers`
+/// holds { selected: [label…], other: text } per question; None means skipped.
+fn answer_text(questions: &Value, answers: Option<&Value>) -> String {
+    let Some(answers) = answers.and_then(Value::as_array) else {
+        return "The user skipped the question without answering.".into();
+    };
+    let qs = questions.as_array().cloned().unwrap_or_default();
+    qs.iter()
+        .zip(answers.iter().chain(std::iter::repeat(&Value::Null)))
+        .map(|(q, a)| {
+            let mut parts: Vec<String> = a["selected"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+            if let Some(other) = a["other"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
+                parts.push(format!("their own answer: \"{other}\""));
+            }
+            let answer = if parts.is_empty() { "(skipped)".to_string() } else { parts.join(", ") };
+            format!("{} → {answer}", q["question"].as_str().unwrap_or(""))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn attr(s: &str) -> String {
@@ -215,6 +242,20 @@ fn compact(events: &[Value]) -> Vec<Value> {
     out
 }
 
+/// A saved chat's events without the permission requests and questions that
+/// were never answered: nothing is waiting for them any more.
+fn without_unanswered(events: Vec<Value>) -> Vec<Value> {
+    let answered: HashSet<String> = events
+        .iter()
+        .filter(|e| e["type"] == "permission_resolved" || e["type"] == "question_resolved")
+        .filter_map(|e| e["id"].as_str().map(str::to_string))
+        .collect();
+    events
+        .into_iter()
+        .filter(|e| !(e["type"] == "permission_request" || e["type"] == "question") || e["id"].as_str().is_some_and(|id| answered.contains(id)))
+        .collect()
+}
+
 fn history_file(session_id: &str) -> PathBuf {
     let safe: String = session_id.chars().map(|c| if c.is_ascii_alphanumeric() || "_.-".contains(c) { c } else { '_' }).collect();
     sessions_dir().join(format!("{safe}.json"))
@@ -251,6 +292,7 @@ pub struct Chats {
     chats: RefCell<HashMap<i64, ChatRef>>,
     agents: RefCell<HashMap<String, Rc<AgentProcess>>>,
     permissions: RefCell<HashMap<String, PendingPermission>>,
+    questions: RefCell<HashMap<String, PendingQuestion>>,
     permission_seq: Cell<u64>,
     /// Saved chats' summaries by file, kept until the file changes.
     history_index: RefCell<HashMap<PathBuf, IndexEntry>>,
@@ -269,6 +311,7 @@ impl Chats {
             chats: RefCell::default(),
             agents: RefCell::default(),
             permissions: RefCell::default(),
+            questions: RefCell::default(),
             permission_seq: Cell::new(0),
             history_index: RefCell::default(),
             options_open: Cell::new(false),
@@ -352,6 +395,7 @@ impl Chats {
                 self.spawn(async move { me.restore(tab, &id).await });
             }
             "permission_response" => self.resolve_permission(&s("id"), msg["optionId"].as_str().map(str::to_string)),
+            "question_response" => self.resolve_question(&s("id"), msg.get("answers").filter(|a| a.is_array()).cloned()),
             kind @ ("set_model" | "set_effort" | "set_mode") => {
                 let kind = match kind {
                     "set_model" => SelectKind::Model,
@@ -774,6 +818,9 @@ impl Chats {
             let weak = weak.clone();
             Box::pin(async move {
                 let me = weak.upgrade().ok_or("Agent Bridge is stopping")?;
+                if method == "ask_user" {
+                    return me.ask_user(tab_id, args).await;
+                }
                 let mut params = args;
                 params["tabId"] = json!(tab_id);
                 me.extension.call(&method, params, timeout, false).await
@@ -1121,12 +1168,44 @@ impl Chats {
         let _ = p.tx.send(option_id);
     }
 
+    /// Cancel everything the chat's agent is waiting on the user for (permissions and questions).
     fn cancel_permissions(&self, chat: &ChatRef) {
         let tab = chat.borrow().tab_id;
         let ids: Vec<String> = self.permissions.borrow().iter().filter(|(_, p)| p.tab_id == tab).map(|(id, _)| id.clone()).collect();
         for id in ids {
             self.resolve_permission(&id, None);
         }
+        let ids: Vec<String> = self.questions.borrow().iter().filter(|(_, q)| q.tab_id == tab).map(|(id, _)| id.clone()).collect();
+        for id in ids {
+            self.resolve_question(&id, None);
+        }
+    }
+
+    // ---------- questions ----------
+
+    /// The agent called ask_user: show the questions and wait for the answers.
+    async fn ask_user(&self, tab_id: i64, args: Value) -> Result<CallResult, String> {
+        let chat = self.chats.borrow().get(&tab_id).cloned().ok_or("This conversation has ended")?;
+        if !self.extension.connected() {
+            return Err("Chrome isn't connected, so the user can't see the question".into());
+        }
+        let questions = args["questions"].clone();
+        let id = format!("q{}", self.next_permission_seq());
+        let (tx, rx) = oneshot::channel();
+        self.questions.borrow_mut().insert(id.clone(), PendingQuestion { tab_id, tx });
+        self.emit(&chat, json!({ "type": "question", "id": id, "questions": questions }));
+        let answers = rx.await.ok().flatten();
+        Ok(CallResult { result: json!(answer_text(&questions, answers.as_ref())), warning: None })
+    }
+
+    /// The user answered (or skipped: None) a question.
+    fn resolve_question(&self, id: &str, answers: Option<Value>) {
+        let Some(q) = self.questions.borrow_mut().remove(id) else { return };
+        let chat = self.chats.borrow().get(&q.tab_id).cloned();
+        if let Some(chat) = chat {
+            self.emit(&chat, json!({ "type": "question_resolved", "id": id, "answers": answers }));
+        }
+        let _ = q.tx.send(answers);
     }
 
     // ---------- history ----------
@@ -1215,7 +1294,7 @@ impl Chats {
             if let Some(a) = agent_id.as_ref().filter(|a| self.catalog.is_installed(a)) {
                 c.agent_id = Some(a.clone());
             }
-            c.events = record["events"].as_array().cloned().unwrap_or_default();
+            c.events = without_unanswered(record["events"].as_array().cloned().unwrap_or_default());
             c.saved = c.events.len();
             c.url = record["url"].as_str().map(str::to_string);
             c.created_at = record["createdAt"].as_str().and_then(parse_iso).unwrap_or_else(now_ms);
@@ -1289,6 +1368,31 @@ async fn apply_option(chat: &ChatRef, conn: &RpcConn, session_id: &str, kind: Se
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reopened_chats_drop_requests_nobody_answered() {
+        let events = vec![
+            json!({ "type": "question", "id": "q1" }),
+            json!({ "type": "question_resolved", "id": "q1", "answers": [] }),
+            json!({ "type": "permission_request", "id": "p2" }),
+            json!({ "type": "question", "id": "q3" }),
+            json!({ "type": "turn_end" }),
+        ];
+        let kept: Vec<_> =
+            without_unanswered(events).iter().map(|e| format!("{}{}", e["type"].as_str().unwrap(), e["id"].as_str().unwrap_or(""))).collect();
+        assert_eq!(kept, ["questionq1", "question_resolvedq1", "turn_end"]);
+    }
+
+    #[test]
+    fn answers_read_as_one_line_per_question() {
+        let qs = json!([{ "question": "Which side?" }, { "question": "Which pages?" }, { "question": "Numbered?" }]);
+        let answers = json!([{ "selected": ["Left"] }, { "selected": ["Posts", "Notes"], "other": " the archive " }, { "selected": [] }]);
+        assert_eq!(
+            answer_text(&qs, Some(&answers)),
+            "Which side? → Left\nWhich pages? → Posts, Notes, their own answer: \"the archive\"\nNumbered? → (skipped)"
+        );
+        assert_eq!(answer_text(&qs, None), "The user skipped the question without answering.");
+    }
+
     use super::*;
 
     #[test]

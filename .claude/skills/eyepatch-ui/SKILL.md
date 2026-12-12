@@ -106,6 +106,20 @@ at `--fs-meta` too.
 - **Permission request** (`.request`): title with icon, the code or command in
   a `.code-block`, then the agent's choices: first is `.btn.primary`, the rest
   `.btn`. Once answered it collapses to one tool row ending "✓ Allowed".
+- **Question** (`.request.ask`): the agent's `ask_user` tool, or a
+  permission request whose options are answers rather than allow / deny.
+  A card (hairline, `--shadow-box`), unlike other requests: it's a small
+  form. No icon. One question at a time: the question (15 px, 500), its
+  choices with hairlines between, then a "Something else" field for a typed
+  answer. One answer: numbered choices (`.key`; number keys pick them while
+  the card has focus) that move on as soon as one is picked, and a round
+  arrow in the field for a typed answer. Several: checkboxes (`.box`) and a
+  footer with "2 selected" and the arrow. Several questions add a head:
+  back chevron, "1 of 3", ×. Otherwise × sits by the question. × is Skip.
+  The arrow is `arrow-right` before the last question, `arrow-up` on it,
+  and always enabled: moving on with nothing picked skips that question.
+  Once answered, a tool row per question (`circle-check`) with the answer
+  at the right. The `ask_user` tool call itself never shows as a row.
 - **Screenshots of a background tab:** no card. The screenshot row waits; a
   notification and the "!" badge bring the user back; then a faint line under
   the row says "Waited 12s for you to come back to this tab".

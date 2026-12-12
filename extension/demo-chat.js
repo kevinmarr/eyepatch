@@ -1,6 +1,8 @@
 // A canned chat for checking the side panel without Chrome or Agent Bridge:
 // every Markdown element, tool calls with details, thinking, a plan and a
 // permission request. Open sidepanel.html?demo (serve extension/ over HTTP).
+// ?demo&ask ends on two questions from ask_user, ?demo&ask=one on one, and
+// ?demo&ask=perm on a question an agent asked as a permission request.
 // Send any message to watch a reply stream in; "slow" streams word by word,
 // anything else streams a paragraph at a time.
 
@@ -118,6 +120,48 @@ const TRANSCRIPT = [
   ...(new URLSearchParams(location.search).has("rate") ? [{ type: "rate_prompt", at: at(73), id: "r1" }] : []),
 ];
 
+// The agent asking the user: ?demo&ask, ?demo&ask=one, ?demo&ask=perm.
+const ASK = new URLSearchParams(location.search).get("ask");
+const PLACEMENT = {
+  question: "Where should the reading time go?",
+  options: [
+    { label: "Under the title", description: "Next to the date and author" },
+    { label: "Above the title", description: "Small and muted, like a kicker" },
+    { label: "In the margin", description: "Beside the table of contents" },
+  ],
+};
+const ASKING = [
+  { type: "user_message", at: at(0), text: "Show how long each post takes to read" },
+  chunk("Reading time depends on words per minute and whether to count code blocks and images.", 2, "agent_thought_chunk"),
+  ...tool("a1", "mcp__eyepatch__get_page_content", "other", 4),
+  ...(ASK === "perm"
+    ? [
+        { type: "permission_request", at: at(8), id: "p9", toolCall: { title: "Which reading speed should I use?", content: [{ type: "content", content: { type: "text", text: "Most sites use 200–250 words per minute. Substack's own estimate uses 265." } }] }, options: [
+          { optionId: "o1", name: "200 words per minute", kind: "allow_once" },
+          { optionId: "o2", name: "238 words per minute", kind: "allow_once" },
+          { optionId: "o3", name: "265, like Substack", kind: "allow_once" },
+          { optionId: "o4", name: "Let me set it", kind: "allow_once" },
+          { optionId: "o5", name: "Cancel", kind: "reject_once" },
+        ] },
+      ]
+    : ASK === "one"
+      ? [{ type: "session_update", at: at(8), update: { sessionUpdate: "tool_call", toolCallId: "a2", title: "mcp__eyepatch__ask_user", kind: "other", status: "in_progress" } }, { type: "question", at: at(8), id: "q1", questions: [PLACEMENT] }]
+      : [
+          { type: "session_update", at: at(7), update: { sessionUpdate: "tool_call", toolCallId: "a2", title: "mcp__eyepatch__ask_user", kind: "other", status: "in_progress" } },
+          { type: "question", at: at(7), id: "q0", questions: [{ question: "Which reading speed should I use?", options: [{ label: "200 wpm" }, { label: "238 wpm" }, { label: "265 wpm" }] }] },
+          { type: "question_resolved", at: at(12), id: "q0", answers: [{ selected: ["238 wpm"] }] },
+          ...tool("a3", "mcp__eyepatch__query_selector_all", "other", 14, { rawInput: { selector: "article .body" } }),
+          { type: "session_update", at: at(17), update: { sessionUpdate: "tool_call", toolCallId: "a4", title: "mcp__eyepatch__ask_user", kind: "other", status: "in_progress" } },
+          { type: "question", at: at(17), id: "q1", questions: [PLACEMENT, { question: "What should count toward it?", multiSelect: true, options: [{ label: "Body text" }, { label: "Code blocks", description: "Read slower, at half speed" }, { label: "Image captions" }, { label: "Footnotes" }] }, { question: "Show it on short posts?", options: [{ label: "On every post" }, { label: "Only over 3 minutes", description: "Short notes stay as they are" }] }] },
+        ]),
+];
+// The open question arrives a moment after the chat loads, as it would live.
+const LATER = ASK != null ? ASKING.splice(-1) : [];
+if (ASK != null) {
+  TRANSCRIPT.splice(0, TRANSCRIPT.length, ...ASKING);
+  state.bridge.busy = true;
+}
+
 const HISTORY = [
   ["Add Wine-Searcher links next to each bottle", "https://www.klwines.com/Products?filters=sv2_206", 3],
   ["Hide the subscribe prompts", "https://thequietreader.substack.com/p/notes", 50],
@@ -180,11 +224,23 @@ export function connect() {
     });
   }
 
+  // After the user answers the demo's question: a short reply ends the turn.
+  function finishAsking() {
+    later(600, () => event({ type: "session_update", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Got it. The reading time is in `substack-reading-time.user.js`." } } }));
+    later(900, () => {
+      event({ type: "turn_end", stopReason: "end_turn" });
+      setBusy(false);
+    });
+  }
+
   const port = {
     onMessage: {
       addListener(l) {
         listeners.push(l);
-        if (listeners.length === 1) emit({ type: "init", state, transcript: TRANSCRIPT });
+        if (listeners.length === 1) {
+          emit({ type: "init", state, transcript: TRANSCRIPT });
+          for (const e of LATER) later(1200, () => event(e));
+        }
       },
     },
     onDisconnect: { addListener() {} },
@@ -228,7 +284,11 @@ export function connect() {
           state.mods.find((m) => m.id === msg.id).enabled = msg.enabled;
           return emit({ type: "state", state });
         case "permission_response":
-          return event({ type: "permission_resolved", id: msg.id });
+          event({ type: "permission_resolved", id: msg.id });
+          return ASK === "perm" && finishAsking();
+        case "question_response":
+          event({ type: "question_resolved", id: msg.id, answers: msg.answers });
+          return finishAsking();
       }
     },
   };

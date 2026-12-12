@@ -6,7 +6,7 @@
 // FAKE_TABS='[{"tab":1,"agent":"claude-acp","prompt":"..."},{"tab":2,...}]'
 // runs several tabs at once, each with its own chat.
 // Answers browser tool calls with canned data for https://example.com and
-// auto-approves permission requests.
+// auto-approves permission requests (and answers questions with their first option).
 import { spawn } from "node:child_process";
 import { buildBridge, Decoder, encode } from "./bridge.mjs";
 
@@ -109,6 +109,13 @@ function onMessage(msg) {
       const allow = msg.options.find((o) => o.kind === "allow_once") ?? msg.options[0];
       console.log(`\n${label(msg.tabId)}[permission] ${msg.toolCall?.title} -> ${allow.name}`);
       link.send(JSON.stringify({ type: "permission_response", id: msg.id, optionId: allow.optionId }));
+      break;
+    }
+    case "question": {
+      // Answer ask_user with each question's first option.
+      const answers = msg.questions.map((q) => ({ selected: [q.options[0].label] }));
+      for (const [i, q] of msg.questions.entries()) console.log(`\n${label(msg.tabId)}[question] ${q.question} -> ${answers[i].selected[0]}`);
+      link.send(JSON.stringify({ type: "question_response", id: msg.id, answers }));
       break;
     }
     case "error":

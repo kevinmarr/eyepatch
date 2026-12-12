@@ -356,6 +356,55 @@ button.tool:hover { background: var(--surface); }
 .request { display: flex; flex-direction: column; gap: 12px; }
 .request-title { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 15px; line-height: 1.4; font-weight: 600; }
 .request .answers { display: flex; flex-wrap: wrap; gap: 8px; }
+/* A question the agent asked, in a card: one question at a time, numbered
+   choices for one answer, checkboxes for several, then a typed answer. */
+.request.ask { gap: 10px; padding: 12px 14px 8px; border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--bg); box-shadow: var(--shadow-box); }
+.ask-head { display: flex; align-items: center; gap: 4px; margin: -4px -6px -4px -8px; }
+.ask-head .spacer { flex: 1; }
+.ask-count { font-size: var(--fs-meta); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.ask-head .icon-btn:disabled { opacity: .35; }
+.ask-title { display: flex; align-items: flex-start; gap: 8px; }
+.ask-title .icon-btn { margin: -4px -6px 0 auto; }
+.ask-question { flex: 1; margin: 0; font-size: var(--fs-body); line-height: 1.45; font-weight: 500; }
+.ask-text { color: var(--text-muted); font-size: var(--fs-ui); }
+.choices { display: flex; flex-direction: column; margin: 0 -8px; }
+.choice {
+  position: relative; display: flex; align-items: flex-start; gap: 12px; width: 100%; min-height: 44px; padding: 10px 8px;
+  border: 0; border-radius: var(--r-md); background: transparent; text-align: left;
+  font-size: var(--fs-ui); line-height: var(--lh-ui); color: var(--text); cursor: pointer;
+}
+.choice + .choice::before { content: ""; position: absolute; top: 0; left: 8px; right: 8px; border-top: 1px solid var(--line); }
+.choice:hover { background: var(--surface); }
+.choice:hover::before, .choice:hover + .choice::before { border-color: transparent; }
+.choice .key {
+  flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-top: -1px;
+  border-radius: 50%; background: var(--surface); font-size: 12px; font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums;
+}
+.choice:hover .key { background: var(--bg); }
+.choice .key.blank { background: transparent; }
+.choice[aria-checked="true"] .key { background: var(--inverse); color: var(--on-inverse); }
+.choice .box {
+  flex: none; display: grid; place-items: center; width: 17px; height: 17px; margin: 1px 2px 0;
+  border-radius: var(--r-xs); box-shadow: inset 0 0 0 1.5px var(--text-faint); color: var(--on-inverse);
+}
+.choice .box .icon { visibility: hidden; }
+.choice[aria-checked="true"] .box { background: var(--inverse); box-shadow: none; }
+.choice[aria-checked="true"] .box .icon { visibility: visible; }
+.choice .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.choice .sub { font-size: var(--fs-meta); line-height: 1.45; color: var(--text-muted); }
+.choice.other { align-items: center; padding-top: 4px; padding-bottom: 4px; cursor: text; }
+.choice.other .key, .choice.other .box { margin-top: 0; }
+.choice.other:hover { background: transparent; }
+.other-input { flex: 1; min-width: 0; height: 36px; padding: 0; border: 0; background: transparent; outline: none; font: inherit; color: var(--text); }
+.other-input::placeholder { color: var(--text-faint); }
+.ask-send.icon-btn { width: 30px; height: 30px; border-radius: 50%; background: var(--inverse); color: var(--on-inverse); }
+.ask-send.icon-btn:hover { background: var(--inverse); color: var(--on-inverse); }
+.ask-foot { display: flex; align-items: center; gap: 8px; padding: 6px 0 4px; border-top: 1px solid var(--line); }
+.ask-foot .spacer { flex: 1; }
+.ask-selected { font-size: var(--fs-meta); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+/* Answered: one row per question, the answer at the right. */
+.question-row .label { display: block; text-overflow: ellipsis; }
+.question-row .meta { flex: 0 1 auto; max-width: 55%; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
 
 /* Small informational line ("Stopped.") and errors in the thread. */
 /* Eyepatch asking for a review, tucked under the turn it follows. */
