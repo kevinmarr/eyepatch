@@ -46,6 +46,12 @@ Workers Builds deploys this Worker when a commit to `main` changes
 | Build watch paths | include `site/*` |
 | Preview builds | off |
 
+A redirect rule on the `eyepatch.dev` zone (**Rules** > **Redirect Rules**)
+sends every other path to the GitHub repository. Redirect rules run before
+Workers, so it has to skip `/feedback` and `/uninstalled`: a path routed
+here that it doesn't skip goes to GitHub, and one it skips that isn't routed
+here times out.
+
 The Worker's runtime secrets live under **Settings** > **Variables & Secrets**
 (not the build variables), and deploys leave them alone:
 
