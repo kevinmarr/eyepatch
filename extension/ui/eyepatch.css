@@ -57,7 +57,7 @@
   /* The Settings page and its dialogs: four levels, then the UI sizes above. */
   --fs-title: 34px;    /* the page's title (Settings, the welcome page) */
   --fs-section: 22px;  /* a section, a dialog's title, a setup step */
-  --fs-group: 16px;    /* a group in a section (a site), an empty state's heading, a mod in the install dialog */
+  --fs-group: 16px;    /* an empty state's heading, a mod in the install dialog */
   --fs-item: 15px;     /* one thing: an agent, a mod, a setting, an option (500) */
   --lh-body: 1.6;
   --lh-ui: 1.4;
@@ -433,15 +433,39 @@ button.tool:hover { background: var(--surface); }
 .page-title h1 { margin: 0; font-size: var(--fs-title); line-height: 1.2; font-weight: 600; letter-spacing: -0.025em; }
 .section { display: flex; flex-direction: column; gap: 8px; }
 .section > h2 { margin: 0; font-size: var(--fs-section); line-height: 1.3; font-weight: 600; letter-spacing: -0.015em; }
-.group-title { margin: 0; display: flex; align-items: center; gap: 8px; font-size: var(--fs-group); line-height: 1.4; font-weight: 600; }
-.group-title .icon { color: var(--text-muted); }
-.group-title.danger { color: var(--danger); }
-.group-items { display: flex; flex-direction: column; padding-left: 24px; }
+/* A section heading with controls at its right (Mods: filter, folder menu). */
+.section-head { display: flex; align-items: center; gap: 12px; }
+.section-head h2 { margin: 0; flex: 1; font-size: var(--fs-section); line-height: 1.3; font-weight: 600; letter-spacing: -0.015em; }
+.mods-filter { width: 200px; height: 34px; }
+/* A ⋮ menu under its button at the end of a row. */
+.menu-anchor { position: relative; display: flex; }
+.row-menu { top: 42px; right: 0; width: 200px; gap: 2px; }
+.folder-menu { width: auto; min-width: 220px; max-width: 360px; }
+.folder-menu .path { font-family: var(--mono); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Mods by site: the site in a quiet gutter that stays in view while its mods
+   scroll past, the mods beside it. Hairlines between sites. */
+.site-group { display: grid; grid-template-columns: 148px minmax(0, 1fr); column-gap: 20px; padding: 6px 0; }
+.site-group + .site-group { border-top: 1px solid var(--line); }
+.site-label {
+  position: sticky; top: 16px; align-self: start; min-width: 0; margin: 0; padding-top: 10px;
+  display: flex; align-items: center; gap: 8px;
+  font-size: var(--fs-ui); line-height: 21px; font-weight: 400; color: var(--text-muted);
+}
+.site-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.site-label .icon, .site-label .favicon { flex: none; width: 16px; height: 16px; }
+.site-label .icon { color: var(--text-faint); }
+.site-label .favicon { border-radius: 3px; }
+.site-items { display: flex; flex-direction: column; min-width: 0; }
 /* Mod rows pad instead of using a min-height, so a wrapped description doesn't eat the space between rows. */
-.group-items .row { min-height: 0; padding: 10px 0; } /* 16px icon + 8px gap: mods line up with the site name */
+.site-items .row { min-height: 0; padding: 10px 0; }
+/* A description wraps to a second line before it truncates (all of it on hover). */
+.site-items .row .sub:not(.danger) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.site-items .mod-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.site-items .mod-actions .btn { height: 32px; padding: 0 12px; font-size: var(--fs-meta); }
+.site-items .row.off .name, .site-items .row.off .sub:not(.danger) { color: var(--text-faint); }
 /* The mod a link in the side panel opened, until the next click or key. */
-.group-items .row[aria-current="true"] { background: var(--surface); margin: 0 -12px; padding: 10px 12px; border-radius: var(--r-md); }
-.group-items .row[aria-current="true"]:focus { outline: none; }
+.site-items .row[aria-current="true"] { background: var(--surface); margin: 0 -12px; padding: 10px 12px; border-radius: var(--r-md); }
+.site-items .row[aria-current="true"]:focus { outline: none; }
 .row { display: flex; align-items: center; gap: 16px; min-height: 64px; }
 .row.agent { min-height: 72px; }
 .row .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }

@@ -71,7 +71,7 @@ them rather than a new size:
 |---|---|---|---|
 | Title | `--fs-title` | 34 / 600 | "Settings" |
 | Section | `--fs-section` | 22 / 600 | a section (`h2`), a dialog's title, a setup step's title |
-| Group | `--fs-group` | 16 / 600 | a site group, an empty state's heading, the mod in the install dialog |
+| Group | `--fs-group` | 16 / 600 | an empty state's heading, the mod in the install dialog |
 | Item | `--fs-item` | 15 / 500 | one thing: an agent, a mod, a setting, an option |
 
 The welcome page's heading uses the title size and each setup step's the
@@ -157,19 +157,21 @@ at `--fs-meta` too.
 ## Settings page
 
 - `.page` column (720 px) with the mark beside the "Settings" title (title
-  case). Sections `.section` > `h2`, in order: General, Agents, Mods. Keep
+  case). Sections `.section` > `h2`, in order: Agents, Mods. Keep
   the depth at section > group > item; a setting that would need a heading
-  of its own inside a section belongs in General (or a new section) instead.
+  of its own inside a section belongs in a new section instead.
 - **Settings** (`.setting`): name (15 px, 500, like a row's name; never
   styled as a heading) with its current value as a muted sub line, and what changes it
   on the right (`.btn`, a switch, a dropdown). A value that's a path is mono
   (`.path`). Hairlines between settings in a run.
-- **General:** "Mods folder": the folder's path, then an icon button that
-  opens it (`folder-open`, "Open folder"), a quiet "Use default" for a
-  chosen folder, and "Change…", which opens the system's folder dialog
-  (Eyepatch Agent Bridge shows it) and moves the mods into the folder
-  chosen, without asking. A missing folder: red "Not found:" and the path,
-  "Change…" primary, and no open button. Shows once Eyepatch Agent Bridge runs.
+- **Mods folder:** no setting of its own. A `folder` icon button at the
+  right of the Mods heading (`.section-head`) opens a menu: the folder's
+  path as its mono label, "Open folder", "Change folder…" (the system's
+  folder dialog, which Eyepatch Agent Bridge shows; the mods move into the
+  folder chosen, without asking) and, for a chosen folder, "Use default
+  folder". A missing folder replaces the list with a `.setting` "Mods
+  folder not found" and its path, a quiet "Use default" for a chosen
+  folder, and a primary "Change…". Shows once Eyepatch Agent Bridge runs.
   Every browser and profile on the computer shares the mods folder.
 - **Setup:** first-run setup lives on the welcome page (`welcome.html`).
   Until it's finished once (`onboarded` in storage), Settings shows only
@@ -200,24 +202,33 @@ at `--fs-meta` too.
   only once the command asks for one. Failure: red reason (with the
   command's last lines) and "Try again". Closing cancels it; the dialog
   closes by itself once the agent is authenticated.
-- **Mods:** grouped by site (`.group-title`, globe icon) with
-  `.group-items` indented under the name; mods for several sites or every
-  site go last under "Other mods", each with a globe after its name that
-  lists its sites on hover or focus. Each mod: name, one-line description,
-  `.switch.lg`, then icon buttons for open the file to edit (`file-code`,
-  "Open file": the app the system opens its file type with, or the
-  text editor when that's a browser, nothing, or a script host) and delete (`trash-2`). Opening the folder
-  is the Mods folder setting's, not each mod's. Updates are per mod and need no button: Eyepatch
+- **Mods:** grouped by site (`.site-group`): the site in a quiet 148 px
+  gutter (`.site-label`: the site's favicon from Chrome's own cache,
+  `/_favicon/`, or the globe when Chrome has none; 14.5 px, 400, muted, so
+  it never outweighs the mods) that stays in view while its mods scroll
+  past, and the mods beside it (`.site-items`); hairlines between sites.
+  Sites go alphabetically; mods for several sites or every site go last
+  under "Other mods", each with a globe after its name that lists its
+  sites on hover or focus. From 6 mods, a `.search` "Filter" field sits by
+  the heading and matches names, descriptions and sites ("No mods match").
+  Each mod: name, description (up to two lines, then truncated; an off
+  mod's name and description both faint),
+  `.switch.lg`, then a ⋮ menu (`ellipsis-vertical`) with "Open file" (the
+  app the system opens its file type with, or the text editor when that's a
+  browser, nothing, or a script host) and "Delete" (red). A UserCSS mod's
+  `@var` settings are only in the side panel's "Mods on this page", never
+  here. Opening the folder is the folder menu's, not each mod's. Updates are per mod and need no button: Eyepatch
   Agent Bridge checks once a day and when Settings opens (if the last check
   is over an hour old); a mod with a newer version gets an "Update to 2.2.0"
-  button, and one whose check failed a muted "Couldn’t check for updates"
-  line (the reason on hover). No export: mods are already files. Broken mods are listed
-  first under a red "Not running" group with their error. No import button:
+  button under its description (`.mod-actions`, with "Allow downloads" and
+  the like, so they never squeeze the text), and one whose check failed a muted "Couldn’t check for updates"
+  line (the reason on hover). No export: mods are already files. A broken mod stays
+  in its site, first, with its error as a red sub line and no switch. No import button:
   mods come from chats, and files can be dropped into the mods folder.
   The section shows once Eyepatch Agent Bridge runs, agent or not. No mods yet: a
   dashed panel where the mods will go, centered: a line drawing of a page
   with part of it struck out and "No mods yet" (group level). A missing
-  mods folder: a muted "Mods folder not found" and no list.
+  mods folder: see Mods folder.
   With an agent installed, it adds "Start with one of these" and
   example `.chip`s that open their site with the side panel and the request
   typed in.

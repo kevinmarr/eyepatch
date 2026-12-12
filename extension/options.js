@@ -4,7 +4,6 @@
 
 import { fillIcons, icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
-import { varGrid, wireVars } from "./mod-vars.js";
 import {
   AgentFlow, DEMO, EXAMPLES, accountLine, agentChoices, agentOption, bridgeStep, copyFrom, installProgress, installedAgents,
   openExtensionSettings, openWithPanel, tile,
@@ -21,7 +20,7 @@ const $ = (id) => document.getElementById(id);
 
 let state = null;
 let port;
-let menuFor = null; // agent id whose ⋮ menu is open
+let menuFor = null; // whose ⋮ menu is open: an agent id, or "mod:" and a mod id
 let confirming = null; // "agent:<id>" or "mod:<id>" awaiting confirmation
 // From the side panel's Authenticate button: options.html#signin=<agent id>
 let signinFromLink = null;
@@ -379,7 +378,6 @@ $("add-flow").addEventListener("submit", (e) => agentFlow.submit(e));
 
 // ---------- mods ----------
 
-const NOT_RUNNING = "Not running";
 const OTHER_MODS = "Other mods";
 
 /** The sites a mod runs on (empty: every site), as Agent Bridge worked them out. */
@@ -388,9 +386,13 @@ const sitesOf = (mod) => mod.sites ?? [];
 /** The group a mod is listed under: its one site, or "Other mods" for every site or several. */
 function groupOf(mod) {
   const sites = sitesOf(mod);
-  if (mod.error) return NOT_RUNNING;
   return sites.length === 1 ? sites[0] : OTHER_MODS;
 }
+
+// More mods than this: a filter field by the "Mods" heading.
+const FILTER_FROM = 6;
+let modsQuery = "";
+const matches = (m, q) => [m.name, m.description, ...sitesOf(m)].some((x) => x?.toLowerCase().includes(q));
 
 /** For a mod in "Other mods": an icon that shows where it runs on hover or focus. */
 function sitesIcon(sites) {
@@ -402,11 +404,40 @@ function sitesIcon(sites) {
   );
 }
 
+// A site's favicon, from Chrome's own cache of the sites you've visited (no
+// network). Chrome answers a site it has no icon for with its default icon,
+// which we tell apart and replace with our globe.
+const favicons = new Map(); // site -> object URL, or null for none (yet)
+const faviconBytes = (pageUrl) =>
+  fetch(chrome.runtime.getURL(`/_favicon/?pageUrl=${encodeURIComponent(pageUrl)}&size=32`)).then((r) => (r.ok ? r.arrayBuffer() : null));
+const sameBytes = (a, b) => a.byteLength === b.byteLength && new Uint8Array(a).every((x, i) => x === new Uint8Array(b)[i]);
+let defaultFavicon = null;
+
+async function loadFavicon(site) {
+  favicons.set(site, null);
+  if (DEMO) return;
+  try {
+    defaultFavicon ??= faviconBytes("https://eyepatch.invalid/");
+    const none = await defaultFavicon;
+    for (const url of [`https://${site}/`, `https://www.${site}/`]) {
+      const bytes = await faviconBytes(url);
+      if (!bytes || (none && sameBytes(bytes, none))) continue;
+      favicons.set(site, URL.createObjectURL(new Blob([bytes], { type: "image/png" })));
+      return rerender();
+    }
+  } catch {} // no icon: the globe stays
+}
+
+function favicon(site) {
+  if (!favicons.has(site)) loadFavicon(site);
+  const src = favicons.get(site);
+  return src ? `<img class="favicon" src="${src}" alt="" width="16" height="16">` : icon("globe", { size: 16 });
+}
+
 /** "google.com, bing.com and 14 more". */
 const siteList = (sites, n = 2) => sites.slice(0, n).join(", ") + (sites.length > n ? ` and ${sites.length - n} more` : "");
 
 let modsKey = "";
-let editingVars = null; // the UserCSS mod whose @var settings are open
 let updatingMod = null; // the mod whose update was asked for, until it arrives
 
 // GM_download and GM_cookie need permissions Eyepatch asks for only when a
@@ -428,12 +459,21 @@ if (!DEMO) {
 }
 const missingPermissions = (mod) => (mod.error ? [] : OPTIONAL.filter((o) => mod.grants?.includes(o.grant) && !permitted.has(o.permission)));
 
+/** A mod's own actions (update, permissions), under its description so it keeps the row's width. */
+function modButtons(m, update) {
+  const buttons =
+    (update?.version
+      ? `<button type="button" class="btn" data-do="update"${updatingMod === m.id ? " disabled" : ""}>${updatingMod === m.id ? "Updating…" : `Update to ${esc(update.version)}`}</button>`
+      : "") +
+    missingPermissions(m).map((o) => `<button type="button" class="btn" data-do="permit" data-permission="${o.permission}">${o.label}</button>`).join("");
+  return buttons && `<span class="mod-actions">${buttons}</span>`;
+}
+
 function renderMods(s) {
   const mods = s.mods ?? [];
   $("mods-section").hidden = !s.connected && !mods.length;
   // A chosen folder that's missing has no mods to list, not "No mods yet".
   const missing = Boolean(s.modsFolder?.missing);
-  $("mods-missing").hidden = !missing;
   $("mods").hidden = missing;
   $("mods-empty").hidden = missing || Boolean(mods.length);
   // No mods yet: examples to start from, once there's an agent to make them.
@@ -454,51 +494,51 @@ function renderMods(s) {
     modFromLink = null;
     clearTimeout(modLinkTimer);
   }
-  // While a mod's settings are open, its own values changing doesn't rebuild
-  // the list (the controls already show them, and a slider keeps its drag).
-  const keyed = mods.map((m) => (m.id === editingVars ? { ...m, vars: m.vars?.map(({ value, ...v }) => v) } : m));
+  // A mod's @var values are set in the side panel, not here.
+  const keyed = mods.map(({ vars, ...m }) => m);
   const updates = s.modUpdates?.mods ?? {};
-  const key = JSON.stringify([keyed, confirming, currentMod, [...permitted], editingVars, updates, updatingMod]);
+  const filtering = mods.length >= FILTER_FROM;
+  $("mods-filter").hidden = !filtering || missing;
+  if (!filtering) modsQuery = $("mods-filter-input").value = "";
+  const q = modsQuery.trim().toLowerCase();
+  const shown = q ? mods.filter((m) => matches(m, q)) : mods;
+  const key = JSON.stringify([keyed, confirming, currentMod, [...permitted], updates, updatingMod, menuFor, [...favicons], q]);
   if (key === modsKey) return arrived && showCurrentMod();
   modsKey = key;
   const bySite = new Map();
-  for (const m of mods) {
+  for (const m of shown) {
     const group = groupOf(m);
     if (!bySite.has(group)) bySite.set(group, []);
     bySite.get(group).push(m);
   }
-  // Broken mods first, then sites alphabetically, then other mods.
-  const rank = (g) => (g === NOT_RUNNING ? 0 : g === OTHER_MODS ? 2 : 1);
-  const sites = [...bySite.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-  $("mods").innerHTML = sites
+  // Sites alphabetically, then other mods; in each, broken mods first.
+  const sites = [...bySite.keys()].sort((a, b) => (a === OTHER_MODS) - (b === OTHER_MODS) || a.localeCompare(b));
+  if (!sites.length) $("mods").innerHTML = `<p class="mods-none">No mods match</p>`;
+  else $("mods").innerHTML = sites
     .map((site) => {
-      const broken = site === NOT_RUNNING;
-      const title = broken ? `<h3 class="group-title danger">${icon("circle-alert", { size: 16 })}${site}</h3>` : `<h3 class="group-title">${icon("globe", { size: 16 })}${esc(site)}</h3>`;
+      const title = `<h3 class="site-label" title="${esc(site)}">${site === OTHER_MODS ? icon("globe", { size: 16 }) : favicon(site)}<span>${esc(site)}</span></h3>`;
       const rows = bySite
         .get(site)
-        .sort((a, b) => a.name.localeCompare(b.name))
+        .sort((a, b) => !a.error - !b.error || a.name.localeCompare(b.name))
         .map((m) =>
           confirming === `mod:${m.id}`
             ? `<div class="confirm" data-mod="${esc(m.id)}"><div class="main"><span class="name">Delete “${esc(m.name)}”?</span><span class="sub">It stops running on ${sitesOf(m).length ? esc(siteList(sitesOf(m))) : "every site"}.</span></div>` +
               `<div class="actions"><button type="button" class="btn quiet" data-do="confirm-cancel">Cancel</button><button type="button" class="btn danger" data-do="delete">Delete</button></div></div>`
-            : `<div class="row" data-mod="${esc(m.id)}"${m.id === currentMod ? ` aria-current="true" tabindex="-1"` : ""}><div class="main"><span class="name">${esc(m.name)}${site === OTHER_MODS ? sitesIcon(sitesOf(m)) : ""}</span>` +
+            : `<div class="row${m.enabled || m.error ? "" : " off"}" data-mod="${esc(m.id)}"${m.id === currentMod ? ` aria-current="true" tabindex="-1"` : ""}><div class="main"><span class="name">${esc(m.name)}${site === OTHER_MODS ? sitesIcon(sitesOf(m)) : ""}</span>` +
               `<span class="sub${m.error ? " danger" : ""}" title="${esc([m.error ?? m.description, ...(m.warnings ?? []), m.id].filter(Boolean).join("\n"))}">${esc(m.error ?? m.description ?? m.id)}</span>` +
               (updates[m.id]?.error ? `<span class="sub" title="${esc(updates[m.id].error)}">Couldn’t check for updates</span>` : "") +
+              modButtons(m, updates[m.id]) +
               `</div>` +
-              (updates[m.id]?.version
-                ? `<button type="button" class="btn" data-do="update"${updatingMod === m.id ? " disabled" : ""}>${updatingMod === m.id ? "Updating…" : `Update to ${esc(updates[m.id].version)}`}</button>`
-                : "") +
-              missingPermissions(m).map((o) => `<button type="button" class="btn" data-do="permit" data-permission="${o.permission}">${o.label}</button>`).join("") +
               (m.error ? "" : `<button type="button" class="switch lg" role="switch" aria-checked="${m.enabled}" aria-label="${esc(m.name)}" data-do="toggle"></button>`) +
-              (m.vars?.length && !m.error
-                ? `<button type="button" class="icon-btn lg" data-do="vars" aria-label="Settings for ${esc(m.name)}" aria-expanded="${editingVars === m.id}" title="Settings">${icon(editingVars === m.id ? "x" : "sliders-horizontal")}</button>`
+              `<div class="menu-anchor"><button type="button" class="icon-btn lg" data-do="menu" aria-label="More actions for ${esc(m.name)}" aria-haspopup="menu" aria-expanded="${menuFor === `mod:${m.id}`}">${icon("ellipsis-vertical")}</button>` +
+              (menuFor === `mod:${m.id}`
+                ? `<div class="menu row-menu" role="menu"><button type="button" class="menu-item" role="menuitem" data-do="open">Open file</button>` +
+                  `<button type="button" class="menu-item danger" role="menuitem" data-do="ask-delete">Delete</button></div>`
                 : "") +
-              `<button type="button" class="icon-btn lg" data-do="open" aria-label="Open ${esc(m.name)}" title="Open file">${icon("file-code")}</button>` +
-              `<button type="button" class="icon-btn lg" data-do="ask-delete" aria-label="Delete ${esc(m.name)}" title="Delete">${icon("trash-2")}</button></div>` +
-              (editingVars === m.id && m.vars?.length ? varsBox(m) : ""),
+              `</div></div>`,
         )
         .join("");
-      return `<div class="mod-group">${title}<div class="group-items">${rows}</div></div>`;
+      return `<div class="site-group">${title}<div class="site-items">${rows}</div></div>`;
     })
     .join("");
   if (arrived) showCurrentMod();
@@ -513,22 +553,35 @@ let folderBusy = false; // the folder dialog is open, or the mods are moving
 let folderError = null;
 
 function renderModsFolder(s) {
-  const box = $("mods-folder");
   const f = s.modsFolder;
-  $("general-section").hidden = !s.connected || !f;
-  if (!s.connected || !f) return;
+  const known = Boolean(s.connected && f);
+  // The folder's menu, by the "Mods" heading: where the mods are, and how to move them.
   const off = folderBusy ? " disabled" : "";
-  const sub = f.missing
-    ? `<span class="sub danger">Not found: <span class="path">${esc(f.display)}</span></span>`
-    : `<span class="sub path" title="${esc(f.path)}">${esc(f.display)}</span>`;
-  const html =
-    `<div class="main"><span class="name">Mods folder</span>${sub}` +
-    (folderError ? `<span class="sub danger">${esc(folderError)}</span>` : "") +
-    `</div><div class="actions">` +
-    (f.missing ? "" : `<button type="button" class="icon-btn lg" data-do="folder-open" aria-label="Open mods folder" title="Open folder"${off}>${icon("folder-open")}</button>`) +
-    (f.custom ? `<button type="button" class="btn quiet" data-do="folder-default"${off}>Use default</button>` : "") +
-    `<button type="button" class="btn${f.missing ? " primary" : ""}" data-do="folder-change"${off}>Change…</button></div>`;
-  if (box.dataset.html !== html) box.innerHTML = box.dataset.html = html;
+  const open = menuFor === "folder";
+  const button =
+    known && !f.missing
+      ? `<div class="menu-anchor"><button type="button" class="icon-btn lg" data-do="folder-menu" aria-label="Mods folder" title="Mods folder" aria-haspopup="menu" aria-expanded="${open}"${off}>${icon("folder")}</button>` +
+        (open
+          ? `<div class="menu row-menu folder-menu" role="menu"><p class="menu-label path" title="${esc(f.path)}">${esc(f.display)}</p>` +
+            `<button type="button" class="menu-item" role="menuitem" data-do="folder-open">Open folder</button>` +
+            `<button type="button" class="menu-item" role="menuitem" data-do="folder-change">Change folder…</button>` +
+            (f.custom ? `<button type="button" class="menu-item" role="menuitem" data-do="folder-default">Use default folder</button>` : "") +
+            `</div>`
+          : "") +
+        `</div>`
+      : "";
+  const box = $("mods-folder");
+  if (box.dataset.html !== button) box.innerHTML = box.dataset.html = button;
+  // A chosen folder that's gone: say so in place of the list, with what fixes it.
+  const missing =
+    (known && f.missing
+      ? `<div class="setting"><div class="main"><span class="name">Mods folder not found</span><span class="sub path" title="${esc(f.path)}">${esc(f.display)}</span></div><div class="actions">` +
+        (f.custom ? `<button type="button" class="btn quiet" data-do="folder-default"${off}>Use default</button>` : "") +
+        `<button type="button" class="btn primary" data-do="folder-change"${off}>Change…</button></div></div>`
+      : "") + (folderError ? `<p class="error-text">${esc(folderError)}</p>` : "");
+  const note = $("mods-missing");
+  note.hidden = !missing;
+  if (note.dataset.html !== missing) note.innerHTML = note.dataset.html = missing;
 }
 
 function folderEvent(msg) {
@@ -537,29 +590,30 @@ function folderEvent(msg) {
   if (state) rerender();
 }
 
-$("mods-folder").addEventListener("click", (e) => {
+function folderClick(e) {
   const what = e.target.closest("[data-do]")?.dataset.do;
   if (!what) return;
-  if (what === "folder-open") return post({ type: "mods_folder_open" });
+  e.stopPropagation(); // the document's click would close the menu
+  if (what === "folder-menu") {
+    menuFor = menuFor === "folder" ? null : "folder";
+    return rerender();
+  }
+  menuFor = null;
+  if (what === "folder-open") {
+    post({ type: "mods_folder_open" });
+    return rerender();
+  }
   folderError = null;
   folderBusy = true;
   post({ type: what === "folder-change" ? "mods_folder_choose" : "mods_folder_default" });
   rerender();
-});
-
-/** A UserCSS mod's @var settings, in an inset box under its row. */
-function varsBox(m) {
-  // Always there: the box isn't rebuilt while you change values (see renderMods).
-  return (
-    `<div class="inset-box vars" data-mod="${esc(m.id)}">${varGrid(m)}` +
-    `<div class="var-actions"><button type="button" class="btn quiet" data-do="vars-reset">Reset to defaults</button></div>` +
-    `</div>`
-  );
 }
+$("mods-folder").addEventListener("click", folderClick);
+$("mods-missing").addEventListener("click", folderClick);
 
-wireVars($("mods"), {
-  getVar: (id, name) => state.mods.find((m) => m.id === id)?.vars?.find((x) => x.name === name),
-  send: (id, name, value) => post({ type: "mod_set_vars", id, values: { [name]: value } }),
+$("mods-filter-input").addEventListener("input", (e) => {
+  modsQuery = e.target.value;
+  rerender();
 });
 
 /** Bring the linked mod into view and focus; it's let go on the next click or key. */
@@ -587,26 +641,28 @@ $("mods").addEventListener("click", (e) => {
   const what = e.target.closest("[data-do]")?.dataset.do;
   const id = e.target.closest("[data-mod]")?.dataset.mod;
   if (!what || !id) return;
+  e.stopPropagation(); // the document's click would close the menu
+  if (what === "menu") {
+    menuFor = menuFor === `mod:${id}` ? null : `mod:${id}`;
+    return rerender();
+  }
+  menuFor = null;
   if (what === "toggle") {
     const sw = e.target.closest("[data-do=toggle]");
     const enabled = sw.getAttribute("aria-checked") !== "true";
     sw.setAttribute("aria-checked", String(enabled));
     return post({ type: "mod_set_enabled", id, enabled });
   }
-  if (what === "open") return post({ type: "mod_open", id });
+  if (what === "open") {
+    post({ type: "mod_open", id });
+    return rerender();
+  }
   if (what === "update") {
     updatingMod = id;
     showModsStatus([]);
     post({ type: "mod_update", id });
     return rerender();
   }
-  if (what === "vars") editingVars = editingVars === id ? null : id;
-  else if (what === "vars-reset") {
-    post({ type: "mod_set_vars", id, values: null });
-    modsKey = ""; // show the defaults once they're back
-    return;
-  }
-
   if (what === "permit") {
     const permission = e.target.closest("[data-permission]").dataset.permission;
     if (DEMO) return console.log("request", permission);
