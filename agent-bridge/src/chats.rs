@@ -1377,7 +1377,8 @@ mod tests {
             json!({ "type": "question", "id": "q3" }),
             json!({ "type": "turn_end" }),
         ];
-        let kept: Vec<_> = without_unanswered(events).iter().map(|e| format!("{}{}", e["type"].as_str().unwrap(), e["id"].as_str().unwrap_or(""))).collect();
+        let kept: Vec<_> =
+            without_unanswered(events).iter().map(|e| format!("{}{}", e["type"].as_str().unwrap(), e["id"].as_str().unwrap_or(""))).collect();
         assert_eq!(kept, ["questionq1", "question_resolvedq1", "turn_end"]);
     }
 

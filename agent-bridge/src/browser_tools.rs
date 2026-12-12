@@ -184,11 +184,18 @@ fn check(key: &str, prop: &Value, value: &Value) -> Result<Value, String> {
         }
         Some("array") => {
             let items = value.as_array().ok_or_else(|| format!("{key}: expected an array"))?;
-            if prop["minItems"].as_u64().is_some_and(|m| (items.len() as u64) < m) || prop["maxItems"].as_u64().is_some_and(|m| items.len() as u64 > m) {
+            if prop["minItems"].as_u64().is_some_and(|m| (items.len() as u64) < m)
+                || prop["maxItems"].as_u64().is_some_and(|m| items.len() as u64 > m)
+            {
                 let (min, max) = (prop["minItems"].as_u64().unwrap_or(0), prop["maxItems"].as_u64());
                 return Err(format!("{key}: expected {}", max.map_or(format!("at least {min} items"), |max| format!("{min} to {max} items"))));
             }
-            return items.iter().enumerate().map(|(i, item)| check(&format!("{key}[{i}]"), &prop["items"], item)).collect::<Result<Vec<_>, _>>().map(Value::Array);
+            return items
+                .iter()
+                .enumerate()
+                .map(|(i, item)| check(&format!("{key}[{i}]"), &prop["items"], item))
+                .collect::<Result<Vec<_>, _>>()
+                .map(Value::Array);
         }
         Some("object") => return validate(prop, value).map_err(|e| format!("{key}.{e}")),
         _ => {}
@@ -306,7 +313,11 @@ mod tests {
         assert!(validate(&schema, &q(json!([{ "label": "Left" }, { "label": " " }]))).unwrap_err().contains("label: too short"));
         assert!(validate(&schema, &q(json!([{ "label": "Left" }, { "name": "Right" }]))).unwrap_err().contains("label: required"));
         assert!(validate(&schema, &json!({ "questions": [] })).is_err());
-        assert!(validate(&schema, &json!({ "questions": [{ "question": "Q?", "options": [{ "label": "a" }, { "label": "b" }], "multiSelect": "yes" }] })).is_err());
+        assert!(validate(
+            &schema,
+            &json!({ "questions": [{ "question": "Q?", "options": [{ "label": "a" }, { "label": "b" }], "multiSelect": "yes" }] })
+        )
+        .is_err());
     }
 
     #[test]
