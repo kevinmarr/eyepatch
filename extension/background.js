@@ -1,7 +1,7 @@
 import { createGmHost } from "./gm.js";
 import { modApplies } from "./match.js";
 import * as rating from "./rating.js";
-import { toolTitle } from "./tool-names.js";
+import { isQuestionRequest, toolTitle } from "./tool-names.js";
 import { cssCode, removeCssCode, reportCode, scriptsFor, usesStorage, worldIdOf } from "./userscripts.js";
 
 // Eyepatch service worker: owns the connection to Agent Bridge (the local
@@ -348,7 +348,9 @@ async function onBridgeMessage(msg) {
     case "error":
     case "user_message":
     case "permission_request":
-    case "permission_resolved": {
+    case "permission_resolved":
+    case "question":
+    case "question_resolved": {
       const { tabId, ...event } = msg;
       if (msg.type === "error") sendingQueued.delete(tabId);
       return record(tabId, event);
@@ -588,6 +590,9 @@ chrome.runtime.onConnect.addListener((port) => {
         break;
       case "permission_response":
         send({ type: "permission_response", id: msg.id, optionId: msg.optionId });
+        break;
+      case "question_response":
+        send({ type: "question_response", id: msg.id, answers: msg.answers });
         break;
       case "rate_response":
         answerRatePrompt(tabId, msg);
@@ -1301,14 +1306,18 @@ async function attend(tabId, event) {
     }
     case "permission_request": {
       a.permissions.add(event.id);
-      await notify(tabId, `perm:${event.id}`, {
-        title: "Eyepatch needs your permission",
-        message: clip(event.toolCall?.title ? toolTitle(event.toolCall).replace(/`/g, "") : "The agent wants to run a tool"),
-        sticky: true,
-      });
+      const title = event.toolCall?.title ? toolTitle(event.toolCall).replace(/`/g, "") : "";
+      await notify(tabId, `perm:${event.id}`, isQuestionRequest(event)
+        ? { title: "The agent has a question", message: clip(title), sticky: true }
+        : { title: "Eyepatch needs your permission", message: clip(title || "The agent wants to run a tool"), sticky: true });
       break;
     }
+    case "question":
+      a.permissions.add(event.id);
+      await notify(tabId, `perm:${event.id}`, { title: "The agent has a question", message: clip(event.questions?.[0]?.question), sticky: true });
+      break;
     case "permission_resolved":
+    case "question_resolved":
       a.permissions.delete(event.id);
       clearNotification(`perm:${event.id}`);
       break;

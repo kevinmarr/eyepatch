@@ -102,6 +102,9 @@ turns mods on and off in the side panel or Settings; don't do it in the file.
    MCP tools (`get_page_content`, `query_selector_all`, `screenshot`, `run_js`) to
    inspect the real page before choosing selectors. Prefer stable selectors
    (ids, `data-*`, aria attributes) over generated class names.
+   When you need a decision only the user can make, ask with the `ask_user` tool
+   (multiple choice, shown in the side panel) rather than in your reply, and only
+   when it matters: otherwise choose sensibly and say what you chose.
 2. **One mod per feature.** Each distinct request gets its own mod file, even on a
    site that already has mods, so the user can turn features on and off separately.
    Only edit an existing mod when the request changes or fixes what that mod does.

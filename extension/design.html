@@ -128,6 +128,25 @@
           <div class="code-block"><div class="code-head"><span class="lang">js · klwines.com</span><button class="icon-btn" aria-label="Copy code"><svg data-icon="copy" data-size="14"></svg></button></div><pre><span class="k">return</span> document.title;</pre></div>
           <div class="answers"><button class="btn primary">Allow</button><button class="btn">Always allow in this chat</button><button class="btn">Deny</button></div>
         </section>
+        <section class="request ask" aria-label="Questions">
+          <div class="ask-head"><button class="icon-btn" aria-label="Previous question" disabled><svg data-icon="chevron-left" data-size="16"></svg></button><span class="ask-count">1 of 3</span><span class="spacer"></span><button class="icon-btn" aria-label="Skip"><svg data-icon="x" data-size="16"></svg></button></div>
+          <div class="ask-title"><h2 class="ask-question" id="dq1">Where should the reading time go?</h2></div>
+          <div class="choices" role="radiogroup" aria-labelledby="dq1">
+            <button class="choice" role="radio" aria-checked="false"><span class="key">1</span><span class="main"><span class="name">Under the title</span><span class="sub">Next to the date and author</span></span></button>
+            <button class="choice" role="radio" aria-checked="false"><span class="key">2</span><span class="main"><span class="name">In the margin</span></span></button>
+            <div class="choice other"><span class="key blank"></span><input class="other-input" type="text" placeholder="Something else" aria-label="Your own answer"><button class="icon-btn ask-send" aria-label="Next question" disabled><svg data-icon="arrow-right" data-size="16"></svg></button></div>
+          </div>
+        </section>
+        <section class="request ask" aria-label="Question">
+          <div class="ask-title"><h2 class="ask-question" id="dq2">What should count toward it?</h2><button class="icon-btn" aria-label="Skip"><svg data-icon="x" data-size="16"></svg></button></div>
+          <div class="choices" role="group" aria-labelledby="dq2">
+            <button class="choice" role="checkbox" aria-checked="true"><span class="box"><svg data-icon="check" data-size="12" data-stroke="3"></svg></span><span class="main"><span class="name">Body text</span></span></button>
+            <button class="choice" role="checkbox" aria-checked="false"><span class="box"><svg data-icon="check" data-size="12" data-stroke="3"></svg></span><span class="main"><span class="name">Code blocks</span><span class="sub">Read slower, at half speed</span></span></button>
+            <div class="choice other" role="checkbox" aria-checked="false"><span class="box"><svg data-icon="check" data-size="12" data-stroke="3"></svg></span><input class="other-input" type="text" placeholder="Something else" aria-label="Your own answer"></div>
+          </div>
+          <div class="ask-foot"><span class="ask-selected">1 selected</span><span class="spacer"></span><button class="icon-btn ask-send" aria-label="Send answers"><svg data-icon="arrow-up" data-size="16"></svg></button></div>
+        </section>
+        <section class="request settled" aria-label="Question"><div class="tools"><div class="tool question-row"><svg data-icon="circle-check" data-size="15"></svg><span class="label">Which reading speed should I use?</span><span class="meta">238 wpm</span></div></div></section>
         <div class="note"><svg data-icon="circle-alert" data-size="14"></svg><span>Stopped.</span></div>
         <div class="turn-status" role="status"><span class="breathe"><svg data-icon="code" data-size="17"></svg></span><span>0:14</span></div>
       </div>
