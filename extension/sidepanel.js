@@ -1445,8 +1445,8 @@ function questionCard(id, questions, { other = false, send }) {
       input.value = s.typed;
       row.append(input);
       if (!isMulti) {
+        // Also how to move on without answering this question.
         go = iconBtn(n < questions.length - 1 ? "arrow-right" : "arrow-up", n < questions.length - 1 ? "Next question" : "Send answer", () => {
-          if (!s.typed.trim()) return;
           s.picked.clear();
           next();
         });
@@ -1484,9 +1484,7 @@ function questionCard(id, questions, { other = false, send }) {
         const typed = s.typed.trim() !== "";
         input?.parentElement.setAttribute("aria-checked", String(typed));
         count.textContent = `${s.picked.size + (typed ? 1 : 0)} selected`;
-        submit.disabled = !answered(s);
       }
-      if (go) go.disabled = !s.typed.trim();
     }
     sync();
     // Number keys pick a single answer while the card has focus.
@@ -1513,10 +1511,10 @@ function settleQuestion(id, answers) {
   sec.onkeydown = null;
   const qs = sec._questions;
   const row = (q, answer) =>
-    `<div class="tool question-row">${icon(answers ? "circle-check" : "x", { size: 15 })}<span class="label">${inline(q.question ?? "")}</span><span class="meta" title="${esc(answer)}">${esc(answer)}</span></div>`;
+    `<div class="tool question-row">${icon(answer ? "circle-check" : "x", { size: 15 })}<span class="label">${inline(q.question ?? "")}</span><span class="meta" title="${esc(answer || "Skipped")}">${esc(answer || "Skipped")}</span></div>`;
   const rows = answers
-    ? qs.map((q, i) => row(q, [...(answers[i]?.selected ?? []), ...(answers[i]?.other ? [`“${answers[i].other}”`] : [])].join(", ") || "No answer"))
-    : [row(qs.length > 1 ? { question: `${qs.length} questions` } : qs[0], "Skipped")];
+    ? qs.map((q, i) => row(q, [...(answers[i]?.selected ?? []), ...(answers[i]?.other ? [`“${answers[i].other}”`] : [])].join(", ")))
+    : [row(qs.length > 1 ? { question: `${qs.length} questions` } : qs[0], "")];
   sec.innerHTML = `<div class="tools">${rows.join("")}</div>`;
 }
 

@@ -116,7 +116,8 @@ at `--fs-meta` too.
   arrow in the field for a typed answer. Several: checkboxes (`.box`) and a
   footer with "2 selected" and the arrow. Several questions add a head:
   back chevron, "1 of 3", ×. Otherwise × sits by the question. × is Skip.
-  The arrow is `arrow-right` before the last question, `arrow-up` on it.
+  The arrow is `arrow-right` before the last question, `arrow-up` on it,
+  and always enabled: moving on with nothing picked skips that question.
   Once answered, a tool row per question (`circle-check`) with the answer
   at the right. The `ask_user` tool call itself never shows as a row.
 - **Screenshots of a background tab:** no card. The screenshot row waits; a

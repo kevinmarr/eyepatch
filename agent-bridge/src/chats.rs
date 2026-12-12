@@ -136,7 +136,7 @@ fn answer_text(questions: &Value, answers: Option<&Value>) -> String {
             if let Some(other) = a["other"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
                 parts.push(format!("their own answer: \"{other}\""));
             }
-            let answer = if parts.is_empty() { "(no answer)".to_string() } else { parts.join(", ") };
+            let answer = if parts.is_empty() { "(skipped)".to_string() } else { parts.join(", ") };
             format!("{} → {answer}", q["question"].as_str().unwrap_or(""))
         })
         .collect::<Vec<_>>()
@@ -240,6 +240,20 @@ fn compact(events: &[Value]) -> Vec<Value> {
         out.push(e.clone());
     }
     out
+}
+
+/// A saved chat's events without the permission requests and questions that
+/// were never answered: nothing is waiting for them any more.
+fn without_unanswered(events: Vec<Value>) -> Vec<Value> {
+    let answered: HashSet<String> = events
+        .iter()
+        .filter(|e| e["type"] == "permission_resolved" || e["type"] == "question_resolved")
+        .filter_map(|e| e["id"].as_str().map(str::to_string))
+        .collect();
+    events
+        .into_iter()
+        .filter(|e| !(e["type"] == "permission_request" || e["type"] == "question") || e["id"].as_str().is_some_and(|id| answered.contains(id)))
+        .collect()
 }
 
 fn history_file(session_id: &str) -> PathBuf {
@@ -1280,7 +1294,7 @@ impl Chats {
             if let Some(a) = agent_id.as_ref().filter(|a| self.catalog.is_installed(a)) {
                 c.agent_id = Some(a.clone());
             }
-            c.events = record["events"].as_array().cloned().unwrap_or_default();
+            c.events = without_unanswered(record["events"].as_array().cloned().unwrap_or_default());
             c.saved = c.events.len();
             c.url = record["url"].as_str().map(str::to_string);
             c.created_at = record["createdAt"].as_str().and_then(parse_iso).unwrap_or_else(now_ms);
@@ -1355,12 +1369,25 @@ async fn apply_option(chat: &ChatRef, conn: &RpcConn, session_id: &str, kind: Se
 #[cfg(test)]
 mod tests {
     #[test]
+    fn reopened_chats_drop_requests_nobody_answered() {
+        let events = vec![
+            json!({ "type": "question", "id": "q1" }),
+            json!({ "type": "question_resolved", "id": "q1", "answers": [] }),
+            json!({ "type": "permission_request", "id": "p2" }),
+            json!({ "type": "question", "id": "q3" }),
+            json!({ "type": "turn_end" }),
+        ];
+        let kept: Vec<_> = without_unanswered(events).iter().map(|e| format!("{}{}", e["type"].as_str().unwrap(), e["id"].as_str().unwrap_or(""))).collect();
+        assert_eq!(kept, ["questionq1", "question_resolvedq1", "turn_end"]);
+    }
+
+    #[test]
     fn answers_read_as_one_line_per_question() {
         let qs = json!([{ "question": "Which side?" }, { "question": "Which pages?" }, { "question": "Numbered?" }]);
         let answers = json!([{ "selected": ["Left"] }, { "selected": ["Posts", "Notes"], "other": " the archive " }, { "selected": [] }]);
         assert_eq!(
             answer_text(&qs, Some(&answers)),
-            "Which side? → Left\nWhich pages? → Posts, Notes, their own answer: \"the archive\"\nNumbered? → (no answer)"
+            "Which side? → Left\nWhich pages? → Posts, Notes, their own answer: \"the archive\"\nNumbered? → (skipped)"
         );
         assert_eq!(answer_text(&qs, None), "The user skipped the question without answering.");
     }

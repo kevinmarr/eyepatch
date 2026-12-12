@@ -399,7 +399,6 @@ button.tool:hover { background: var(--surface); }
 .other-input::placeholder { color: var(--text-faint); }
 .ask-send.icon-btn { width: 30px; height: 30px; border-radius: 50%; background: var(--inverse); color: var(--on-inverse); }
 .ask-send.icon-btn:hover { background: var(--inverse); color: var(--on-inverse); }
-.ask-send.icon-btn:disabled { background: var(--surface); color: var(--text-faint); }
 .ask-foot { display: flex; align-items: center; gap: 8px; padding: 6px 0 4px; border-top: 1px solid var(--line); }
 .ask-foot .spacer { flex: 1; }
 .ask-selected { font-size: var(--fs-meta); color: var(--text-faint); font-variant-numeric: tabular-nums; }
