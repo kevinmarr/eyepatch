@@ -10,7 +10,7 @@ Eyepatch does _not_ collect any information about you: your identity, browsing a
 
 ## Data stored on your computer
 
-Eyepatch writes your mods, saved chats, installed agents, and logs inside `~/.eyepatch` on your computer (mods go in another folder instead if you choose one in Settings). Values your mods save are kept in Chrome's storage for the extension. Settings' "Delete all mods" deletes your mods, and uninstalling Eyepatch Agent Bridge (in Settings) deletes everything else it wrote; removing the extension deletes what Chrome kept for it. See the README's Uninstall section.
+Eyepatch writes your mods, saved chats, installed agents, and logs inside `~/.eyepatch` on your computer (mods go in another folder instead if you choose one in Settings). Values your mods save are kept in Chrome's storage for the extension. Uninstalling Eyepatch Agent Bridge deletes what it wrote except your mods, their settings and your chats, which stay in `~/.eyepatch` until you delete that folder; removing the extension deletes what Chrome kept for it. See the README's Uninstall section.
 
 ## Data sent to your AI provider
 
@@ -27,7 +27,7 @@ Eyepatch makes requests to the following services:
 
 ## After removing Eyepatch
 
-If Eyepatch Agent Bridge is still installed when you remove Eyepatch from the last browser profile that has it, Chrome opens eyepatch.dev/uninstall-agent-bridge, which says how to uninstall it too. The only thing in that link is your operating system (Windows, macOS or Linux), so the page can show the right steps.
+When you remove Eyepatch, Chrome opens eyepatch.dev/uninstalled, which asks why and says how to uninstall Eyepatch Agent Bridge too. The link has your operating system (Windows, macOS or Linux), so the page can show the right steps, and the Eyepatch version. Its form works like the feedback form below: only what you send reaches us.
 
 ## Feedback
 

@@ -20,6 +20,7 @@ mod chats;
 mod config;
 mod dev;
 mod extension;
+mod files;
 mod git_shim;
 mod http;
 mod ipc;
@@ -27,10 +28,10 @@ mod log;
 mod matching;
 mod modfile;
 mod mods;
+mod mods_folder;
 mod native_messaging;
 mod node;
 mod proc;
-mod profile;
 mod register;
 mod rpc;
 #[cfg(test)]
@@ -104,7 +105,11 @@ Data lives in {}.",
 /// Run `fut` on a single thread (everything in Agent Bridge is on one).
 fn block_on(fut: impl Future<Output = i32>) -> i32 {
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
-    tokio::task::LocalSet::new().block_on(&rt, fut)
+    let code = tokio::task::LocalSet::new().block_on(&rt, fut);
+    // Without waiting for blocking reads: a read of stdin only ends when the
+    // browser closes it, so a stop signal would otherwise leave us running.
+    rt.shutdown_background();
+    code
 }
 
 fn main() {

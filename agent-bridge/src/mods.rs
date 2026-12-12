@@ -1,4 +1,4 @@
-//! The profile's mods directory (see profile.rs): loading mods (with their @require and @resource files),
+//! The mods folder (see mods_folder.rs): loading mods (with their @require and @resource files),
 //! their on/off state and @var values, importing, deleting, watching for
 //! changes, and the guide that tells agents how to write mods.
 
@@ -15,13 +15,14 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256, Sha384, Sha512};
 use tokio::sync::mpsc;
 
-use crate::config::{home, mods_dir, profile_dir};
+use crate::config::{home, mods_dir};
+use crate::files::{locked, write_atomic};
 use crate::http::{hex, sha256_hex};
 pub use crate::modfile::Mod;
 use crate::modfile::{parse_mod_file, parse_user_css_meta, parse_user_script_meta, CSS_EXT, JS_EXT};
 
 fn state_file() -> PathBuf {
-    profile_dir().join("mods-state.json")
+    home().join("mods-state.json")
 }
 
 fn cache_dir() -> PathBuf {
@@ -88,55 +89,70 @@ fn write_state(state: &State) -> Result<(), String> {
     if !vars.is_empty() {
         out["vars"] = Value::Object(vars);
     }
-    std::fs::write(state_file(), serde_json::to_string_pretty(&out).unwrap() + "\n").map_err(|e| e.to_string())
+    write_atomic(&state_file(), (serde_json::to_string_pretty(&out).unwrap() + "\n").as_bytes()).map_err(|e| e.to_string())
+}
+
+/// Change the state: `f` says whether it changed anything worth saving.
+/// Other Agent Bridges sharing the file wait meanwhile (see files.rs).
+fn change_state(f: impl FnOnce(&mut State) -> bool) -> Result<(), String> {
+    locked(&state_file(), || {
+        let mut state = read_state();
+        if f(&mut state) {
+            write_state(&state)?;
+        }
+        Ok(())
+    })
 }
 
 /// Set a UserCSS mod's @var values (by name); None resets them all to the file's defaults.
 pub fn set_mod_vars(id: &str, values: Option<HashMap<String, String>>) -> Result<(), String> {
     mod_path(id)?;
-    let mut state = read_state();
-    match values {
-        Some(values) => {
-            let mut current = state.vars.get(id).and_then(Value::as_object).cloned().unwrap_or_default();
-            for (k, v) in values {
-                current.insert(k, Value::String(v));
+    change_state(|state| {
+        match values {
+            Some(values) => {
+                let mut current = state.vars.get(id).and_then(Value::as_object).cloned().unwrap_or_default();
+                for (k, v) in values {
+                    current.insert(k, Value::String(v));
+                }
+                state.vars.insert(id.to_string(), Value::Object(current));
             }
-            state.vars.insert(id.to_string(), Value::Object(current));
+            None => {
+                state.vars.remove(id);
+            }
         }
-        None => {
-            state.vars.remove(id);
-        }
-    }
-    write_state(&state)
+        true
+    })
 }
 
 /// A mod's file was renamed (moving it into a folder that had one by its name):
 /// its on/off state and @var values go with it.
 pub fn rename_mod_state(from: &str, to: &str) -> Result<(), String> {
-    let mut state = read_state();
-    let disabled = state.disabled.iter().any(|d| d == from);
-    let vars = state.vars.remove(from);
-    if !disabled && vars.is_none() {
-        return Ok(());
-    }
-    if disabled {
-        state.disabled.retain(|d| d != from);
-        state.disabled.push(to.to_string());
-    }
-    if let Some(v) = vars {
-        state.vars.insert(to.to_string(), v);
-    }
-    write_state(&state)
+    change_state(|state| {
+        let disabled = state.disabled.iter().any(|d| d == from);
+        let vars = state.vars.remove(from);
+        if !disabled && vars.is_none() {
+            return false;
+        }
+        if disabled {
+            state.disabled.retain(|d| d != from);
+            state.disabled.push(to.to_string());
+        }
+        if let Some(v) = vars {
+            state.vars.insert(to.to_string(), v);
+        }
+        true
+    })
 }
 
 pub fn set_mod_enabled(id: &str, enabled: bool) -> Result<(), String> {
     mod_path(id)?;
-    let mut state = read_state();
-    state.disabled.retain(|d| d != id);
-    if !enabled {
-        state.disabled.push(id.to_string());
-    }
-    write_state(&state)
+    change_state(|state| {
+        state.disabled.retain(|d| d != id);
+        if !enabled {
+            state.disabled.push(id.to_string());
+        }
+        true
+    })
 }
 
 // ---------- loading ----------
@@ -447,13 +463,12 @@ pub fn delete_mod(id: &str) -> Result<(), String> {
     std::fs::create_dir_all(trash_dir()).map_err(|e| e.to_string())?;
     let (base, ext) = split_id(id);
     move_file(&file, &trash_dir().join(format!("{base}-{}{ext}", now_ms()))).map_err(|e| e.to_string())?;
-    let mut state = read_state();
-    if state.disabled.iter().any(|d| d == id) || state.vars.contains_key(id) {
+    change_state(|state| {
+        let had = state.disabled.iter().any(|d| d == id) || state.vars.contains_key(id);
         state.vars.remove(id);
         state.disabled.retain(|d| d != id);
-        write_state(&state)?;
-    }
-    Ok(())
+        had
+    })
 }
 
 fn slug(s: &str) -> String {

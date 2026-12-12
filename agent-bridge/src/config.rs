@@ -54,60 +54,32 @@ pub fn home() -> &'static PathBuf {
     })
 }
 
-// ---------- the profile ----------
-// Each Chrome profile (or browser) has its own mods, their on/off state and
-// @var values, mod updates and chats, under ~/.eyepatch/profiles/<id>. The
-// extension makes up the id and sends it in its hello; until then there's no
-// profile, and nothing reads or writes mods. Agents, their sign-in, Node and
-// the download cache stay shared.
+// ---------- the mods ----------
+// Every browser and profile with Eyepatch shares one Agent Bridge install and
+// one set of mods: their on/off state and @var values, mod updates and chats
+// all live in ~/.eyepatch. Each browser profile runs its own copy of Agent
+// Bridge, so files they change go through files.rs.
 
-/// The profile this Agent Bridge serves.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Profile {
-    pub id: String,
-    /// Where its mods are: the folder the user chose, or `profile_dir/mods`.
-    pub mods_dir: PathBuf,
-    /// Whether the user chose `mods_dir` (it isn't the default).
-    pub custom: bool,
+/// The mods folder the user chose in Settings: mods-folder.json { modsFolder }.
+pub fn mods_folder_file() -> PathBuf {
+    home().join("mods-folder.json")
 }
 
-static PROFILE: std::sync::Mutex<Option<Profile>> = std::sync::Mutex::new(None);
-
-/// A profile id as the extension makes them (random letters, digits and dashes).
-pub fn is_profile_id(id: &str) -> bool {
-    (8..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+pub fn default_mods_dir() -> PathBuf {
+    home().join("mods")
 }
 
-pub fn profile_dir_of(id: &str) -> PathBuf {
-    home().join("profiles").join(id)
+/// The folder the user chose for their mods, if they did. Read each time,
+/// since another browser's Agent Bridge may have changed it.
+pub fn chosen_mods_dir() -> Option<PathBuf> {
+    let text = std::fs::read_to_string(mods_folder_file()).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+    v["modsFolder"].as_str().map(PathBuf::from).filter(|p| p.is_absolute())
 }
 
-pub fn profile() -> Option<Profile> {
-    let p = PROFILE.lock().unwrap().clone();
-    if p.is_none() && cfg!(test) {
-        return Some(Profile { id: "test-profile".into(), mods_dir: profile_dir_of("test-profile").join("mods"), custom: false });
-    }
-    p
-}
-
-pub fn set_profile(p: Profile) {
-    *PROFILE.lock().unwrap() = Some(p);
-}
-
-/// The profile's own folder. Before the extension says which profile it is,
-/// a folder that's never created, so nothing lands anywhere by mistake.
-pub fn profile_dir() -> PathBuf {
-    match profile() {
-        Some(p) => profile_dir_of(&p.id),
-        None => home().join("profiles").join(".none"),
-    }
-}
-
+/// Where the mods are: the folder the user chose, or ~/.eyepatch/mods.
 pub fn mods_dir() -> PathBuf {
-    match profile() {
-        Some(p) => p.mods_dir,
-        None => profile_dir().join("mods"),
-    }
+    chosen_mods_dir().unwrap_or_else(default_mods_dir)
 }
 
 pub fn log_dir() -> PathBuf {

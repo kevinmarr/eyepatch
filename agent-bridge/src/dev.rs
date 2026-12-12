@@ -30,12 +30,12 @@ pub async fn run_dev_server() -> i32 {
         "Eyepatch Agent Bridge (dev)
   socket     {}
   home       {}
-  profiles   {}
+  mods       {}
   extension  {} (reloads on change)
 Chrome reaches this through the dev host (eyepatch-agent-bridge install --dev, once).",
         socket.display(),
         home().display(),
-        home().join("profiles").display(),
+        crate::config::mods_dir().display(),
         extension_dir().display()
     );
     let extension = bridge.extension.clone();

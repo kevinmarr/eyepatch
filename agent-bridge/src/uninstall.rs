@@ -1,18 +1,15 @@
-//! Uninstalling Agent Bridge: Settings' "Uninstall" button, the `uninstall`
-//! command of an installed copy, and Windows' Installed apps (through the
-//! setup program, which runs that command).
+//! Uninstalling Agent Bridge: the `uninstall` command of an installed copy,
+//! which Windows' Installed apps runs too (through the setup program).
 //!
-//! It removes the browsers' registrations, Agent Bridge's own folder, and
-//! everything it keeps in ~/.eyepatch (agents, Node, caches, logs, deleted
-//! mods), except each profile's mods and chats. Those stay for a reinstall;
-//! Settings' "Delete all mods" is how they go. A profile that has no mods
-//! left has nothing worth keeping, so it goes too, and so does ~/.eyepatch
-//! once it's empty.
+//! It removes the browsers' registrations, Agent Bridge's own folder, and what
+//! it can make again from ~/.eyepatch: agents, Node, caches, logs, deleted
+//! mods. The mods, their settings and the chats stay, for a reinstall or to
+//! keep (they're the user's); deleting ~/.eyepatch removes them too. Nothing
+//! else in ~/.eyepatch is touched, so nothing the user put there is lost.
 
 use std::path::{Path, PathBuf};
 
-use crate::config::{home, self_exe, user_home};
-use crate::mods::mod_ids_in;
+use crate::config::{home, mods_dir, self_exe, tilde, user_home};
 
 /// The macOS installer package's id (scripts/macos-pkg.sh).
 const PKG_ID: &str = "eyepatch.agent-bridge";
@@ -39,33 +36,23 @@ fn own_folder() -> Option<PathBuf> {
     (install_dir().canonicalize().ok()? == dir).then_some(dir)
 }
 
-/// Whether a profile folder holds mods: in its own mods folder, or the
-/// folder it chose (profile.json).
-fn has_mods(profile_dir: &Path) -> bool {
-    let has = |dir: &Path| mod_ids_in(dir).is_ok_and(|ids| !ids.is_empty());
-    let chosen = std::fs::read_to_string(profile_dir.join("profile.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-        .and_then(|v| v["modsFolder"].as_str().map(PathBuf::from));
-    has(&profile_dir.join("mods")) || chosen.is_some_and(|d| has(&d))
-}
+/// What Agent Bridge keeps in ~/.eyepatch that it can make again.
+const DISPOSABLE: &[&str] = &["agents", "cache", "dev.sock", "hosts", "logs", "registry.json", "runtime", "settings.json", "shims", "trash"];
 
-/// What to delete from ~/.eyepatch: everything but the profiles that have mods.
+/// What to delete from ~/.eyepatch: the DISPOSABLE things, the browser
+/// tools' sockets (tools-<id>.sock), and files.rs's locks and temporary files.
 fn leftovers(home: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(home) else { return vec![] };
-    let mut out = Vec::new();
-    for e in entries.flatten() {
-        let path = e.path();
-        if e.file_name() != "profiles" {
-            out.push(path);
-            continue;
-        }
-        for p in std::fs::read_dir(&path).into_iter().flatten().flatten() {
-            if !has_mods(&p.path()) {
-                out.push(p.path());
-            }
-        }
-    }
+    let mut out: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            DISPOSABLE.contains(&name.as_str())
+                || (name.starts_with("tools-") && name.ends_with(".sock"))
+                || (name.starts_with('.') && (name.ends_with(".lock") || name.ends_with(".tmp")))
+        })
+        .map(|e| e.path())
+        .collect();
     out.sort();
     out
 }
@@ -84,13 +71,27 @@ fn remove(path: &Path) {
 /// Windows this happens after we exit (see `finish_on_windows`).
 #[cfg(unix)]
 fn stop_other_copies() {
-    let me = std::process::id().to_string();
-    let Ok(out) = std::process::Command::new("pgrep").args(["-x", "eyepatch-agent-bridge"]).output() else { return };
-    for pid in String::from_utf8_lossy(&out.stdout).split_whitespace().filter(|p| *p != me) {
-        if let Ok(pid) = pid.parse::<i32>() {
-            unsafe { libc::kill(pid, libc::SIGTERM) };
-        }
+    // By the whole command line: process names are cut to 15 or 16
+    // characters, shorter than "eyepatch-agent-bridge".
+    let uid = unsafe { libc::getuid() }.to_string();
+    let Ok(out) = std::process::Command::new("ps").args(["-U", &uid, "-o", "pid=,args="]).output() else { return };
+    for pid in copies_of(&self_exe(), &String::from_utf8_lossy(&out.stdout)) {
+        unsafe { libc::kill(pid, libc::SIGTERM) };
     }
+}
+
+/// The processes in `ps` output (pid, then command line) running `exe`, but this one.
+#[cfg(unix)]
+fn copies_of(exe: &Path, ps: &str) -> Vec<i32> {
+    let exe = exe.to_string_lossy();
+    ps.lines()
+        .filter_map(|line| {
+            let (pid, args) = line.trim_start().split_once(' ')?;
+            let rest = args.trim_start().strip_prefix(exe.as_ref())?;
+            (rest.is_empty() || rest.starts_with(' ')).then(|| pid.parse().ok()).flatten()
+        })
+        .filter(|&pid| pid != std::process::id() as i32)
+        .collect()
 }
 
 /// Uninstall. Returns once everything that can be deleted now is; on
@@ -108,7 +109,7 @@ pub fn uninstall() {
     for p in &paths {
         remove(p);
     }
-    let _ = std::fs::remove_dir(home().join("profiles")); // only if empty
+    let _ = std::fs::remove_dir(home().join("mods")); // only if empty
     let _ = std::fs::remove_dir(home());
     if cfg!(target_os = "macos") {
         // The package's receipt, so macOS doesn't think it's still installed.
@@ -119,6 +120,20 @@ pub fn uninstall() {
             .status();
     }
     println!("Uninstalled Eyepatch Agent Bridge.");
+    say_what_was_kept();
+}
+
+/// Where the mods and chats still are, if they are.
+fn say_what_was_kept() {
+    let mods = mods_dir();
+    let elsewhere = !mods.starts_with(home());
+    if home().exists() {
+        let what = if elsewhere { "chats and your mods' settings" } else { "mods and chats" };
+        println!("Your {what} are still in {}. Delete that folder to remove them too.", tilde(home()));
+    }
+    if elsewhere && mods.is_dir() {
+        println!("Your mods are in {}.", tilde(&mods));
+    }
 }
 
 /// A running program's files can't be deleted on Windows, so a hidden
@@ -139,9 +154,10 @@ fn finish_on_windows(paths: &[PathBuf]) {
             script.push_str(&format!(" & del /f /q {}", quote(p)));
         }
     }
-    script.push_str(&format!(" & rd {} & rd {}", quote(&home().join("profiles")), quote(home())));
+    script.push_str(&format!(" & rd {} & rd {}", quote(&home().join("mods")), quote(home())));
     spawn_hidden_cmd(&script);
     println!("Uninstalled Eyepatch Agent Bridge.");
+    say_what_was_kept();
 }
 
 #[cfg(windows)]
@@ -164,24 +180,45 @@ fn spawn_hidden_cmd(_script: &str) {}
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
-    fn keeps_only_profiles_with_mods() {
-        let root = std::env::temp_dir().join(format!("eyepatch-uninstall-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let chosen = root.join("chosen");
-        for dir in ["agents/x", "logs", "trash", "profiles/withmods/mods", "profiles/empty/mods", "profiles/chose/sessions"] {
-            std::fs::create_dir_all(root.join("home").join(dir)).unwrap();
-        }
-        std::fs::create_dir_all(&chosen).unwrap();
-        let home = root.join("home");
-        std::fs::write(home.join("settings.json"), "{}").unwrap();
-        std::fs::write(home.join("profiles/withmods/mods/a.user.js"), "x").unwrap();
-        std::fs::write(home.join("profiles/empty/mods/notes.txt"), "x").unwrap();
-        std::fs::write(chosen.join("b.user.css"), "x").unwrap();
-        std::fs::write(home.join("profiles/chose/profile.json"), serde_json::json!({ "modsFolder": chosen }).to_string()).unwrap();
+    fn finds_other_copies_by_their_command_line() {
+        let exe = Path::new("/Users/me/Library/Application Support/Eyepatch/eyepatch-agent-bridge");
+        let ps = format!(
+            "  101 /Users/me/Library/Application Support/Eyepatch/eyepatch-agent-bridge chrome-extension://ilbbppjdddgjalodmdcmgdigaakgblpe/\n\
+             \x20 102 /Users/me/Library/Application Support/Eyepatch/eyepatch-agent-bridge mcp\n\
+             \x20 103 /Users/me/Library/Application Support/Eyepatch/eyepatch-agent-bridge\n\
+             \x20 104 vim /Users/me/Library/Application Support/Eyepatch/eyepatch-agent-bridge\n\
+             \x20 105 /Users/me/Library/Application Support/Eyepatch/eyepatch-agent-bridge-old host\n\
+             \x20 {} /Users/me/Library/Application Support/Eyepatch/eyepatch-agent-bridge uninstall\n",
+            std::process::id()
+        );
+        assert_eq!(copies_of(exe, &ps), [101, 102, 103]);
+    }
 
-        let names: Vec<String> = leftovers(&home).iter().map(|p| p.strip_prefix(&home).unwrap().to_string_lossy().replace('\\', "/")).collect();
-        assert_eq!(names, ["agents", "logs", "profiles/empty", "settings.json", "trash"]);
-        let _ = std::fs::remove_dir_all(&root);
+    #[test]
+    fn deletes_only_what_it_can_make_again() {
+        let home = std::env::temp_dir().join(format!("eyepatch-uninstall-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        for dir in ["agents/x", "logs", "trash", "mods", "sessions", "profiles/old/mods", "notes"] {
+            std::fs::create_dir_all(home.join(dir)).unwrap();
+        }
+        for file in [
+            "settings.json",
+            "registry.json",
+            "tools-42.sock",
+            ".mods-state.json.lock",
+            "mods/a.user.js",
+            "mods-state.json",
+            "mod-updates.json",
+            "sessions/s.json",
+            "profiles/old/mods/b.user.js",
+            "notes.txt",
+        ] {
+            std::fs::write(home.join(file), "x").unwrap();
+        }
+        let names: Vec<String> = leftovers(&home).iter().map(|p| p.strip_prefix(&home).unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, [".mods-state.json.lock", "agents", "logs", "registry.json", "settings.json", "tools-42.sock", "trash"]);
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

@@ -170,9 +170,7 @@ at `--fs-meta` too.
   (Eyepatch Agent Bridge shows it) and moves the mods into the folder
   chosen, without asking. A missing folder: red "Not found:" and the path,
   "Change…" primary, and no open button. Shows once Eyepatch Agent Bridge runs.
-  Then "Eyepatch Agent Bridge": its version, and "Uninstall", confirmed
-  inline ("Eyepatch stops working in every browser on this computer. Your
-  mods are kept."). Once it's gone, the "isn't installed" alert takes over.
+  Every browser and profile on the computer shares the mods folder.
 - **Setup:** first-run setup lives on the welcome page (`welcome.html`).
   Until it's finished once (`onboarded` in storage), Settings shows only
   "Finish setting up Eyepatch" and a "Continue setup" button back to it.
@@ -222,8 +220,7 @@ at `--fs-meta` too.
   mods folder: a muted "Mods folder not found" and no list.
   With an agent installed, it adds "Start with one of these" and
   example `.chip`s that open their site with the side panel and the request
-  typed in. Under the list, a plain "Delete all mods" button, confirmed inline
-  like deleting one.
+  typed in.
 - **Install dialog** (opening a `.user.js`/`.user.css` URL): a `.dialog` with
   the mod's name, description, a `dl` of Version / Runs on / Uses / Can reach / From, then a quiet "Cancel" and a primary "Install".
 - **Confirmations are inline:** the row becomes a `.confirm` band with the
@@ -232,7 +229,7 @@ at `--fs-meta` too.
 ## Words
 
 - "Authenticate" / "Reauthenticate" / "Not authenticated", never "sign in".
-- "Uninstall" an agent or Eyepatch Agent Bridge; "Delete" a mod.
+- "Uninstall" an agent; "Delete" a mod.
 - "Mods on this page", "Recent chats", "All chats", "Add more agents",
   "Settings".
 - Sentence case everywhere except the "Settings" title.

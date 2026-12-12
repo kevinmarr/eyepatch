@@ -11,10 +11,10 @@ use tokio::sync::mpsc;
 
 use crate::agents::AgentManager;
 use crate::chats::Chats;
-use crate::config::{extension_dir, is_profile_id, mods_dir, profile, set_profile};
+use crate::config::{extension_dir, mods_dir};
 use crate::extension::{Event, Extension};
 use crate::mods::{delete_mod, import_mod, load_mods, open_mod, open_mods_folder, set_mod_enabled, set_mod_vars, watch_dir, watch_mods, ModsWatcher};
-use crate::profile::{change_folder, folder_view, pick_folder};
+use crate::mods_folder::{change_folder, folder_view, pick_folder};
 use crate::tools::ToolServer;
 use crate::update::{clean_up_after_update, self_update, UpdateOptions};
 use crate::updates::{apply_update, check_for_updates, check_is_due, forget_installed, record_installed, schedule_update_checks, updates_view};
@@ -83,32 +83,42 @@ thread_local! {
     static WATCHING: Cell<u64> = const { Cell::new(0) };
 }
 
-/// Watch the profile's mods folder, instead of whichever one was watched. A
-/// folder that's missing (a disk that isn't plugged in) is checked for every
-/// few seconds, and used once it's back.
+/// Watch the mods folder, instead of whichever one was watched. Every few
+/// seconds, also check whether it moved: another browser's Agent Bridge chose
+/// another folder (see mods_folder.rs), or a folder that was missing (a disk
+/// that wasn't plugged in) is back. Either way, watch that one instead.
 fn watch_folder(extension: &Rc<Extension>, chats: &Rc<Chats>) {
     let generation = WATCHING.get() + 1;
     WATCHING.set(generation);
     WATCHER.take();
     let dir = mods_dir();
-    if !dir.is_dir() {
-        crate::warn!("[mods] {} isn't there; waiting for it", dir.display());
-        let (ext, ch) = (extension.clone(), chats.clone());
+    let there = dir.is_dir();
+    {
+        let (ext, ch, dir) = (extension.clone(), chats.clone(), dir.clone());
         tokio::task::spawn_local(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(5)).await;
                 if WATCHING.get() != generation {
                     return;
                 }
-                if dir.is_dir() {
+                let now = mods_dir();
+                if now != dir {
+                    crate::info!("[mods] another browser moved the mods to {}", now.display());
+                } else if !there && dir.is_dir() {
                     crate::info!("[mods] {} is back", dir.display());
-                    watch_folder(&ext, &ch);
-                    push_all_mods(&ext);
-                    send_folder(&ext);
-                    return;
+                } else {
+                    continue;
                 }
+                watch_folder(&ext, &ch);
+                push_all_mods(&ext);
+                send_updates(&ext);
+                send_folder(&ext);
+                return;
             }
         });
+    }
+    if !there {
+        crate::warn!("[mods] {} isn't there; waiting for it", dir.display());
         return;
     }
     let (ext, ch) = (extension.clone(), chats.clone());
@@ -153,25 +163,11 @@ async fn use_folder(ext: &Rc<Extension>, chats: &Rc<Chats>, to: Option<PathBuf>)
     ext.send(json!({ "type": "options_event", "event": event }));
 }
 
-/// The extension said which profile it is (its hello): serve that profile's
-/// mods. The same profile again (dev mode's extension reloading) carries on.
-/// Also tells it whether Eyepatch is in other browser profiles: if not, its
-/// removal should offer to uninstall Agent Bridge too, and a profile seen for
-/// the first time is a reinstall, which gets the earlier mods back.
-fn use_profile(extension: &Rc<Extension>, chats: &Rc<Chats>, msg: &Value) {
-    // From the Web Store, this profile is one of those counted.
-    let from_store = msg["installType"] == "normal";
-    let others = crate::register::profiles_with_eyepatch().saturating_sub(usize::from(from_store));
-    extension.send(json!({ "type": "installs", "others": others }));
-    let id = match msg["profileId"].as_str() {
-        Some(id) if is_profile_id(id) => id.to_string(),
-        _ => {
-            crate::warn!("[profile] the extension sent no profile id; using \"default\"");
-            "default".to_string()
-        }
-    };
-    if profile().map(|p| p.id) != Some(id.clone()) {
-        set_profile(crate::profile::open(&id, from_store && others == 0));
+/// The extension's hello: send it the mods (watching their folder first, the
+/// first time), their updates and where they are.
+fn on_hello(extension: &Rc<Extension>, chats: &Rc<Chats>) {
+    if WATCHING.get() == 0 {
+        crate::mods_folder::prepare();
         watch_folder(extension, chats);
     }
     push_mods(extension, vec![], None);
@@ -208,7 +204,8 @@ pub fn start(dev: bool) -> std::io::Result<Bridge> {
 async fn handle_events(extension: Rc<Extension>, chats: Rc<Chats>, mut events: mpsc::UnboundedReceiver<Event>) {
     while let Some(event) = events.recv().await {
         match event {
-            // Mods wait for the hello, which says whose they are.
+            // Mods wait for the hello, which comes once the extension has
+            // checked this Agent Bridge's version.
             Event::Connected => chats.on_connect(),
             Event::Message(msg) => {
                 on_message(&extension, &chats, &msg);
@@ -224,13 +221,8 @@ fn on_message(extension: &Rc<Extension>, chats: &Rc<Chats>, msg: &Value) {
     let fail = |id: &str, e: String| crate::error!("[mods] {id}: {e}");
     let ext = extension.clone();
     let kind = msg["type"].as_str().unwrap_or_default();
-    match kind {
-        "hello" => return use_profile(extension, chats, msg),
-        // Comes before the hello (see checkBridge in extension/background.js).
-        "bridge_update" => {}
-        // Nothing about mods makes sense before the hello says whose they are.
-        _ if profile().is_none() => return,
-        _ => {}
+    if kind == "hello" {
+        return on_hello(extension, chats);
     }
     match kind {
         // The extension wants another version: replace this executable, then it restarts us.
@@ -278,33 +270,6 @@ fn on_message(extension: &Rc<Extension>, chats: &Rc<Chats>, msg: &Value) {
                 Ok(()) => push_mods(extension, vec![id], None),
                 Err(e) => fail(&id, e),
             }
-        }
-        // Settings' "Delete all mods": into the trash, like deleting one.
-        "mods_delete_all" => {
-            let ids = crate::mods::mod_ids_in(&mods_dir()).unwrap_or_default();
-            for id in &ids {
-                if let Err(e) = delete_mod(id) {
-                    fail(id, e);
-                }
-            }
-            tokio::task::spawn_local(async move {
-                for id in ids {
-                    let _ = forget_installed(&id).await;
-                }
-                send_updates(&ext);
-            });
-        }
-        // Settings' "Uninstall": stop the agents, uninstall, and exit, which
-        // Settings sees as Agent Bridge no longer being installed.
-        "bridge_uninstall" => {
-            let chats = chats.clone();
-            tokio::task::spawn_local(async move {
-                crate::warn!("[uninstall] uninstalling Eyepatch Agent Bridge");
-                chats.shutdown().await;
-                WATCHER.take();
-                crate::uninstall::uninstall();
-                std::process::exit(0);
-            });
         }
         "mod_delete" => match delete_mod(&id) {
             Ok(()) => {
