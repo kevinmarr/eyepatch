@@ -346,7 +346,7 @@ and preprocessors (`@preprocessor stylus`/`less`) aren't supported.
   in Playwright's Chromium, which starts a real Agent Bridge (registered as
   the test profile's native messaging host), and checks that mods run: styles,
   hot swap, userscripts and their GM functions, menu commands, install from a
-  URL, and import. `npm run test:gm` runs `scripts/gm/suite.user.js` and
+  URL, and import; CI runs it on Linux (`.github/workflows/e2e.yml`). `npm run test:gm` runs `scripts/gm/suite.user.js` and
   compares every result with `scripts/gm/reference.json`, recorded from
   Violentmonkey (`npm run test:gm -- --reference <unpacked Violentmonkey MV3>`
   records it again). Differences on purpose are in

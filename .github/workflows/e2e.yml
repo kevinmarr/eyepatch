@@ -1,0 +1,58 @@
+# Runs the end-to-end test (scripts/test-e2e.mjs) on pull requests and pushes
+# to main that change the extension, Agent Bridge or the scripts: Playwright's
+# headless Chromium with the extension loaded, a real Agent Bridge built from
+# source and registered in the test's own browser profile, and test pages on
+# 127.0.0.1:8123. Linux only: the test checks the extension, which is the same
+# everywhere; ci.yml checks Agent Bridge on each OS.
+#
+# It can also be run by hand on any branch (Actions → E2E → Run workflow).
+#
+# Like ci.yml: no secrets, read-only token, actions pinned to commits.
+name: E2E
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "extension/**"
+      - "agent-bridge/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/e2e.yml"
+  push:
+    branches: [main]
+    paths:
+      - "extension/**"
+      - "agent-bridge/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/e2e.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Same as ci.yml and release.yml.
+  RUST_VERSION: "1.97.0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+      # The runner's own Node; Playwright's Chromium and the libraries it needs.
+      - run: node --version && npm ci
+      - run: npx playwright install --with-deps chromium
+      # Builds Agent Bridge itself (debug), then runs the test.
+      - run: npm run test:e2e
