@@ -1149,7 +1149,10 @@ async function tabsMatching(mod) {
  */
 async function syncMods(mods, changed, reloadTabs = null) {
   modList = mods.map(({ js, sections, requires, resources, info, ...m }) => m);
-  if (!userScriptsAvailable()) {
+  // Registered here if they're on, so checkUserScripts needn't ask for the
+  // mods again (that would reload every tab they run in).
+  userScriptsOn = userScriptsAvailable();
+  if (!userScriptsOn) {
     broadcastState();
     return;
   }
