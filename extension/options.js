@@ -405,21 +405,35 @@ function sitesIcon(sites) {
 }
 
 // A site's favicon, from Chrome's own cache of the sites you've visited (no
-// network). Chrome answers a site it has no icon for with its default icon,
+// network). First from a page its mods ran on (the background remembers one
+// per mod: a site like wikipedia.org is visited as en.wikipedia.org), then the
+// site itself. Chrome answers a page it has no icon for with its default icon,
 // which we tell apart and replace with our globe.
 const favicons = new Map(); // site -> object URL, or null for none (yet)
 const faviconBytes = (pageUrl) =>
   fetch(chrome.runtime.getURL(`/_favicon/?pageUrl=${encodeURIComponent(pageUrl)}&size=32`)).then((r) => (r.ok ? r.arrayBuffer() : null));
 const sameBytes = (a, b) => a.byteLength === b.byteLength && new Uint8Array(a).every((x, i) => x === new Uint8Array(b)[i]);
 let defaultFavicon = null;
+let modPages = {}; // mod id -> origin it last ran on
+if (!DEMO) {
+  const pagesChanged = (pages) => {
+    modPages = pages ?? {};
+    // Try again for sites that had no icon.
+    for (const [site, src] of favicons) if (!src) favicons.delete(site);
+    if (state) rerender();
+  };
+  chrome.storage.local.get("modPages").then(({ modPages: p }) => pagesChanged(p));
+  chrome.storage.onChanged.addListener((c, area) => area === "local" && c.modPages && pagesChanged(c.modPages.newValue));
+}
 
-async function loadFavicon(site) {
+async function loadFavicon(site, mods) {
   favicons.set(site, null);
   if (DEMO) return;
   try {
     defaultFavicon ??= faviconBytes("https://eyepatch.invalid/");
     const none = await defaultFavicon;
-    for (const url of [`https://${site}/`, `https://www.${site}/`]) {
+    const ran = mods.map((m) => modPages[m.id]).filter(Boolean).map((o) => `${o}/`);
+    for (const url of new Set([...ran, `https://${site}/`, `https://www.${site}/`])) {
       const bytes = await faviconBytes(url);
       if (!bytes || (none && sameBytes(bytes, none))) continue;
       favicons.set(site, URL.createObjectURL(new Blob([bytes], { type: "image/png" })));
@@ -428,8 +442,8 @@ async function loadFavicon(site) {
   } catch {} // no icon: the globe stays
 }
 
-function favicon(site) {
-  if (!favicons.has(site)) loadFavicon(site);
+function favicon(site, mods) {
+  if (!favicons.has(site)) loadFavicon(site, mods);
   const src = favicons.get(site);
   return src ? `<img class="favicon" src="${src}" alt="" width="16" height="16">` : icon("globe", { size: 16 });
 }
@@ -530,7 +544,7 @@ function renderMods(s) {
   if (!sites.length) $("mods").innerHTML = `<p class="mods-none">No mods match</p>`;
   else $("mods").innerHTML = sites
     .map((site) => {
-      const title = `<h3 class="site-label" title="${esc(site)}">${site === OTHER_MODS ? icon("globe", { size: 16 }) : favicon(site)}<span>${esc(site)}</span></h3>`;
+      const title = `<h3 class="site-label" title="${esc(site)}">${site === OTHER_MODS ? icon("globe", { size: 16 }) : favicon(site, bySite.get(site))}<span>${esc(site)}</span></h3>`;
       const rows = bySite
         .get(site)
         .sort((a, b) => !a.error - !b.error || a.name.localeCompare(b.name))
