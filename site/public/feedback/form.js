@@ -15,6 +15,14 @@ function showError(text) {
   error.hidden = false;
 }
 
+// On the uninstalled page, "Other" opens a box for the reason.
+const other = form.querySelector(".other");
+if (other) form.addEventListener("change", (e) => {
+  if (e.target.name !== "reason") return;
+  other.hidden = e.target.value !== "other";
+  if (!other.hidden) other.focus();
+});
+
 // Turnstile runs only when Send is pressed, and shows itself, just above
 // Send, only when it needs a click. Its script loads first (both are defer).
 let challenge = null;
@@ -45,7 +53,11 @@ function verify() {
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   error.hidden = true;
-  if (!form.elements.message.value.trim()) return showError("Write a message first.");
+  const reason = form.elements.reason;
+  if (reason && !reason.value) return showError("Pick one first.");
+  if ((!reason || reason.value === "other") && !form.elements.message.value.trim()) {
+    return showError(reason ? "Say a little more first." : "Write a message first.");
+  }
   button.disabled = true;
   button.textContent = "Sending…";
   try {

@@ -5,9 +5,9 @@ The Cloudflare Worker behind two pages on eyepatch.dev. Only `/feedback*` and
 
 - `/feedback`, where the extension's "Send feedback" menu item goes. It
   serves a one-field form and emails each message to us.
-- `/uninstalled`, which Chrome opens whenever Eyepatch is removed: the same
-  form, asking why (its emails' subject starts "Uninstall feedback"), then how
-  to uninstall Eyepatch Agent Bridge too. The link's `?os=` (`mac`, `win` or
+- `/uninstalled`, which Chrome opens whenever Eyepatch is removed: asks why,
+  with a few choices and "Other" (its emails' subject starts "Uninstall
+  feedback"), then says how to uninstall Eyepatch Agent Bridge too. The link's `?os=` (`mac`, `win` or
   `linux`) keeps only that system's steps; without one, all three show. It
   borrows the feedback page's styles, script, fonts and icon.
 

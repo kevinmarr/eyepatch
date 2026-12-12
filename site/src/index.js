@@ -97,11 +97,20 @@ export async function submit(request, env, url) {
   } catch {
     return json({ error: FALLBACK }, 400);
   }
-  const message = String(form.get("message") ?? "").replace(/\r\n?/g, "\n").trim();
+  let message = String(form.get("message") ?? "").replace(/\r\n?/g, "\n").trim();
   const email = String(form.get("email") ?? "").trim();
   const version = String(form.get("version") ?? "");
   // Which page sent it: the uninstalled page says so; the feedback page doesn't.
   const uninstalled = form.get("from") === "uninstalled";
+  // The uninstalled page asks for one of REASONS, and only "other" comes with text.
+  const reason = String(form.get("reason") ?? "");
+  if (uninstalled && reason) {
+    if (!Object.hasOwn(REASONS, reason)) return json({ error: "Pick one first." }, 400);
+    if (reason === "other") {
+      if (!message) return json({ error: "Say a little more first." }, 400);
+      message = `Other: ${message}`;
+    } else message = REASONS[reason];
+  }
   if (!message) return json({ error: "Write a message first." }, 400);
   if (message.length > MAX_MESSAGE) return json({ error: `Keep it under ${MAX_MESSAGE} characters.` }, 400);
   if (email && (email.length > 254 || !/^[^\s@<>",]+@[^\s@<>",]+\.[^\s@<>",]+$/.test(email))) {
@@ -126,6 +135,15 @@ export async function submit(request, env, url) {
   });
   return json({ ok: true });
 }
+
+/** The uninstalled page's choices, as its emails say them. */
+const REASONS = {
+  "no-mods": "I don't need to mod anything",
+  "no-subscription": "I don't have an AI subscription to use",
+  "no-bridge": "I didn't want to install Eyepatch Agent Bridge",
+  trying: "I was just checking it out",
+  other: "Other",
+};
 
 /** Turnstile's verdict on the form's token. */
 async function isHuman(token, ip, env) {
