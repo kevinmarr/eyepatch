@@ -34,6 +34,13 @@ assert.match(sent.text, /^Love it\nmore\n\n--\nEyepatch: 0\.2\.1\nBrowser: TestB
 r = await post({ message: "Too slow", from: "uninstalled" });
 assert.equal(r.status, 200);
 assert.equal(sent.subject, "Uninstall feedback: Too slow");
+r = await post({ reason: "no-bridge", from: "uninstalled" });
+assert.equal(r.status, 200);
+assert.equal(sent.subject, "Uninstall feedback: I didn't want to install Eyepatch Agent Bridge");
+r = await post({ reason: "other", message: "Too slow", from: "uninstalled" });
+assert.equal(sent.subject, "Uninstall feedback: Other: Too slow");
+assert.equal((await post({ reason: "other", message: " ", from: "uninstalled" })).status, 400);
+assert.equal((await post({ reason: "toString", from: "uninstalled" })).status, 400);
 
 r = await post({ message: "no reply wanted", version: "<script>" });
 assert.equal(r.status, 200);
@@ -71,6 +78,7 @@ for (const os of ["mac", "win", "linux", "cros", ""]) {
   const html = await page(os ? `?os=${os}&v=0.2.2` : "");
   assert.match(html, /data-sitekey="site-key"/);
   assert.match(html, /name="from" value="uninstalled"/);
+  assert.equal(html.match(/name="reason"/g).length, 5);
   assert.doesNotMatch(html, /<!--\/?os:/);
   for (const [system, re] of Object.entries(steps)) {
     if (!(os in steps) || system === os) assert.match(html, re, `${os || "no os"}: ${system}`);

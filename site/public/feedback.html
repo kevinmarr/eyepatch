@@ -7,7 +7,7 @@
 <title>Send feedback · Eyepatch</title>
 <link rel="icon" href="/feedback/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/feedback/style.css">
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
 <script src="/feedback/form.js" defer></script>
 </head>
 <body>
@@ -24,9 +24,9 @@
     </label>
     <input type="hidden" name="version">
     <p class="error" id="error" role="alert" hidden></p>
+    <!-- Runs when Send is pressed, and shows only if Turnstile needs a click. -->
+    <div class="cf-turnstile" data-sitekey="{{TURNSTILE_SITE_KEY}}"></div>
     <div class="actions"><button class="btn primary" type="submit">Send</button></div>
-    <!-- Invisible unless Turnstile needs a click. -->
-    <div class="cf-turnstile" data-sitekey="{{TURNSTILE_SITE_KEY}}" data-appearance="interaction-only" data-size="flexible"></div>
   </form>
   <p class="done" id="done" role="status" hidden>Thanks for the feedback.</p>
   <p class="alt" id="alt">Or email <a href="mailto:support@eyepatch.dev">support@eyepatch.dev</a></p>

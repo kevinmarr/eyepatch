@@ -48,7 +48,7 @@ h1 { display: flex; align-items: center; gap: 14px; margin: 0; font-size: 34px; 
 .mark { flex: none; }
 
 form { display: flex; flex-direction: column; gap: 20px; }
-.cf-turnstile { margin-top: -20px; } /* no gap for it while it's invisible */
+.cf-turnstile:not(.shown) { margin-top: -20px; } /* no gap for it while it's invisible */
 .field { display: flex; flex-direction: column; gap: 8px; }
 .label { font-size: 14.5px; font-weight: 500; }
 .hint { font-weight: 400; color: var(--text-faint); }
