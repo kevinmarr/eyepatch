@@ -459,6 +459,16 @@ if (!DEMO) {
 }
 const missingPermissions = (mod) => (mod.error ? [] : OPTIONAL.filter((o) => mod.grants?.includes(o.grant) && !permitted.has(o.permission)));
 
+/** Each mod's switch and faded look, from its state, without rebuilding the list. */
+function syncSwitches(mods) {
+  for (const m of mods) {
+    const row = $("mods").querySelector(`.row[data-mod="${CSS.escape(m.id)}"]`);
+    if (!row || m.error) continue;
+    row.classList.toggle("off", !m.enabled);
+    row.querySelector("[data-do=toggle]")?.setAttribute("aria-checked", String(m.enabled));
+  }
+}
+
 /** A mod's own actions (update, permissions), under its description so it keeps the row's width. */
 function modButtons(m, update) {
   const buttons =
@@ -494,8 +504,9 @@ function renderMods(s) {
     modFromLink = null;
     clearTimeout(modLinkTimer);
   }
-  // A mod's @var values are set in the side panel, not here.
-  const keyed = mods.map(({ vars, ...m }) => m);
+  // A mod's @var values are set in the side panel, not here; on/off is
+  // synced in place (below), so a switch isn't swapped out mid-animation.
+  const keyed = mods.map(({ vars, enabled, ...m }) => m);
   const updates = s.modUpdates?.mods ?? {};
   const filtering = mods.length >= FILTER_FROM;
   $("mods-filter").hidden = !filtering || missing;
@@ -503,7 +514,10 @@ function renderMods(s) {
   const q = modsQuery.trim().toLowerCase();
   const shown = q ? mods.filter((m) => matches(m, q)) : mods;
   const key = JSON.stringify([keyed, confirming, currentMod, [...permitted], updates, updatingMod, menuFor, [...favicons], q]);
-  if (key === modsKey) return arrived && showCurrentMod();
+  if (key === modsKey) {
+    syncSwitches(mods);
+    return arrived && showCurrentMod();
+  }
   modsKey = key;
   const bySite = new Map();
   for (const m of shown) {
@@ -646,13 +660,19 @@ $("mods").addEventListener("click", (e) => {
     menuFor = menuFor === `mod:${id}` ? null : `mod:${id}`;
     return rerender();
   }
-  menuFor = null;
   if (what === "toggle") {
     const sw = e.target.closest("[data-do=toggle]");
     const enabled = sw.getAttribute("aria-checked") !== "true";
     sw.setAttribute("aria-checked", String(enabled));
-    return post({ type: "mod_set_enabled", id, enabled });
+    sw.closest(".row").classList.toggle("off", !enabled);
+    post({ type: "mod_set_enabled", id, enabled });
+    if (menuFor) {
+      menuFor = null;
+      rerender();
+    }
+    return;
   }
+  menuFor = null;
   if (what === "open") {
     post({ type: "mod_open", id });
     return rerender();
