@@ -1,6 +1,6 @@
 // eyepatch.dev/feedback: a form whose messages are emailed to us.
-// eyepatch.dev/uninstall-agent-bridge: what Chrome opens after Eyepatch is
-// removed, saying how to uninstall Eyepatch Agent Bridge too.
+// eyepatch.dev/uninstalled: what Chrome opens after Eyepatch is removed. The
+// same form, asking why, then how to uninstall Eyepatch Agent Bridge too.
 
 const MAX_MESSAGE = 5000;
 const FALLBACK = "Couldn't send it. Try again, or email support@eyepatch.dev.";
@@ -16,8 +16,8 @@ export default {
       if (request.method === "GET" || request.method === "HEAD") return page(request, env, url);
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD, POST" } });
     }
-    if (url.pathname === "/uninstall-agent-bridge" || url.pathname === "/uninstall-agent-bridge/") {
-      if (request.method === "GET" || request.method === "HEAD") return uninstallPage(request, env, url);
+    if (url.pathname === "/uninstalled" || url.pathname === "/uninstalled/") {
+      if (request.method === "GET" || request.method === "HEAD") return uninstalledPage(request, env, url);
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
     }
     const res = await env.ASSETS.fetch(request);
@@ -47,24 +47,37 @@ function withHeaders(res, extra = {}) {
   return out;
 }
 
-/** The form, with Turnstile's public key filled in. */
-async function page(request, env, url) {
-  const asset = await env.ASSETS.fetch(new Request(new URL("/feedback.html", url), { method: "GET" }));
-  const html = (await asset.text()).replace("{{TURNSTILE_SITE_KEY}}", escapeAttr(env.TURNSTILE_SITE_KEY ?? ""));
+/** A page with the form, with Turnstile's public key filled in. */
+async function formPage(env, url, file) {
+  const asset = await env.ASSETS.fetch(new Request(new URL(file, url), { method: "GET" }));
+  return (await asset.text()).replace("{{TURNSTILE_SITE_KEY}}", escapeAttr(env.TURNSTILE_SITE_KEY ?? ""));
+}
+
+function htmlResponse(request, html) {
   return withHeaders(new Response(request.method === "HEAD" ? null : html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } }));
 }
 
+async function page(request, env, url) {
+  return htmlResponse(request, await formPage(env, url, "/feedback.html"));
+}
+
+/** Systems the uninstalled page has steps for, as chrome.runtime.getPlatformInfo names them. */
+const SYSTEMS = ["mac", "win", "linux"];
+
 /**
- * The uninstall page. The extension's link says which system it's on
- * (?os=win, mac, linux or cros: chrome.runtime.getPlatformInfo), and only
- * Windows has another way to uninstall.
+ * The uninstalled page. The extension's link says which system it's on
+ * (?os=), and the page keeps only that one's steps for uninstalling
+ * Eyepatch Agent Bridge. Without one it knows (cros, or no link), all of them.
  */
-export async function uninstallPage(request, env, url) {
-  const asset = await env.ASSETS.fetch(new Request(new URL("/uninstall-agent-bridge.html", url), { method: "GET" }));
-  let html = await asset.text();
-  if (url.searchParams.get("os") === "win") html = html.replace(/<!--\/?windows-->/g, "");
-  else html = html.replace(/<!--windows-->[\s\S]*?<!--\/windows-->\s*/g, "");
-  return withHeaders(new Response(request.method === "HEAD" ? null : html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" } }));
+export async function uninstalledPage(request, env, url) {
+  let html = await formPage(env, url, "/uninstalled.html");
+  const os = url.searchParams.get("os");
+  if (SYSTEMS.includes(os)) {
+    for (const other of SYSTEMS.filter((s) => s !== os)) html = html.replace(new RegExp(`\\s*<!--os:${other}-->[\\s\\S]*?<!--/os:${other}-->`), "");
+    html = html.replace("<body>", '<body class="one-os">');
+  }
+  html = html.replace(/<!--\/?os:\w+-->/g, "");
+  return htmlResponse(request, html);
 }
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -87,6 +100,8 @@ export async function submit(request, env, url) {
   const message = String(form.get("message") ?? "").replace(/\r\n?/g, "\n").trim();
   const email = String(form.get("email") ?? "").trim();
   const version = String(form.get("version") ?? "");
+  // Which page sent it: the uninstalled page says so; the feedback page doesn't.
+  const uninstalled = form.get("from") === "uninstalled";
   if (!message) return json({ error: "Write a message first." }, 400);
   if (message.length > MAX_MESSAGE) return json({ error: `Keep it under ${MAX_MESSAGE} characters.` }, 400);
   if (email && (email.length > 254 || !/^[^\s@<>",]+@[^\s@<>",]+\.[^\s@<>",]+$/.test(email))) {
@@ -106,7 +121,7 @@ export async function submit(request, env, url) {
     from: { email: env.FEEDBACK_FROM, name: "Eyepatch feedback" },
     to: env.FEEDBACK_TO,
     ...(email && { replyTo: email }),
-    subject: `Feedback: ${subjectLine(message)}`,
+    subject: `${uninstalled ? "Uninstall feedback" : "Feedback"}: ${subjectLine(message)}`,
     text: `${message}\n\n--\n${details.join("\n")}\n`,
   });
   return json({ ok: true });

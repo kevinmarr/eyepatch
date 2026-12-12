@@ -50,7 +50,7 @@ const turnOutcomes = new Map(); // tab id -> how its chat's last turns went, new
 // the user's own mods.
 const WORLD_CSP = "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; object-src 'self'";
 let modUpdates = null; // newer versions of mods from the web, from Agent Bridge (see agent-bridge/src/updates.rs)
-let modsFolder = null; // { path, display, custom, missing }: where this profile's mods are, from Agent Bridge
+let modsFolder = null; // { path, display, custom, missing }: where the mods are, from Agent Bridge
 let tokenFor = () => undefined; // mod id -> its GM API token (see gm.js)
 const gm = createGmHost({ onMenusChanged: (tabId) => broadcastState(tabId), onValuesChanged: updateModValues });
 const panels = new Map(); // tab id -> Set of ports (that tab's side panel)
@@ -137,10 +137,7 @@ function connect({ force = false } = {}) {
     // Reading lastError also keeps Chrome from logging it as an uncaught error.
     const error = chrome.runtime.lastError?.message ?? "";
     if (bridge !== port) return;
-    if (/not found/i.test(error)) {
-      bridgeProblem = "missing";
-      setUninstallPage(false);
-    }
+    if (/not found/i.test(error)) bridgeProblem = "missing";
     else if (bridgeProblem !== "dev_down") bridgeProblem = error || "Eyepatch Agent Bridge stopped";
     if (connected) console.warn("[eyepatch] Agent Bridge disconnected:", error || "exited");
     bridgeGone();
@@ -177,16 +174,16 @@ function checkBridge(port, msg, accept) {
 function start(accept) {
   accept();
   const port = bridge;
-  // The hello goes first: it says which profile's mods and chats to use.
-  Promise.all([chrome.tabs.query({}), profileId(), chrome.management.getSelf()]).then(
-    ([tabs, id, { installType }]) => {
+  // The hello goes first: Agent Bridge sends the mods once it has it.
+  chrome.tabs.query({}).then(
+    (tabs) => {
       if (bridge !== port) return;
       connected = true;
       bridgeProblem = bridgeDetail = null;
       holdUntil = 0;
       updatedTo = null;
       broadcastState();
-      send({ type: "hello", extensionVersion: chrome.runtime.getManifest().version, tabs: tabs.map((t) => t.id), profileId: id, installType });
+      send({ type: "hello", extensionVersion: chrome.runtime.getManifest().version, tabs: tabs.map((t) => t.id) });
       // Panels that are already open get their chat back.
       for (const tabId of panels.keys()) send({ type: "open_chat", tabId });
       if (optionsPages.size) {
@@ -246,33 +243,15 @@ function bridgeGone() {
   broadcastState();
 }
 
-// This Chrome profile's id, made up once: 8 random hex digits, plenty for
-// the few profiles one computer has. Agent Bridge keeps each profile's mods
-// and chats apart by it (~/.eyepatch/profiles/<id>).
-let profileIdLoaded = null;
-function profileId() {
-  profileIdLoaded ??= chrome.storage.local.get("profileId").then(async ({ profileId: id }) => {
-    if (id) return id;
-    id = [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    await chrome.storage.local.set({ profileId: id });
-    return id;
-  });
-  return profileIdLoaded;
-}
-
-// Removing Eyepatch leaves Eyepatch Agent Bridge installed. So while it is,
-// and no other browser profile on this computer has Eyepatch (Agent Bridge
-// counts them in its hello), Chrome opens a page saying how to uninstall it
-// too once Eyepatch is removed. Only the system is in the link.
-const UNINSTALL_PAGE = "https://eyepatch.dev/uninstall-agent-bridge";
-async function setUninstallPage(show) {
-  let url = "";
-  if (show) {
-    const { os } = await chrome.runtime.getPlatformInfo();
-    url = `${UNINSTALL_PAGE}?os=${encodeURIComponent(os)}`;
-  }
-  await chrome.runtime.setUninstallURL(url).catch((e) => console.warn("[eyepatch] uninstall page:", e));
-}
+// Removing Eyepatch leaves Eyepatch Agent Bridge installed, since other
+// browsers and profiles may use it. So Chrome opens a page that asks why
+// Eyepatch was removed and says how to uninstall Eyepatch Agent Bridge too.
+// The link has the system (for the right steps) and Eyepatch's version.
+const UNINSTALL_PAGE = "https://eyepatch.dev/uninstalled";
+chrome.runtime.getPlatformInfo().then(({ os }) => {
+  const url = `${UNINSTALL_PAGE}?os=${encodeURIComponent(os)}&v=${chrome.runtime.getManifest().version}`;
+  return chrome.runtime.setUninstallURL(url);
+}).catch((e) => console.warn("[eyepatch] uninstall page:", e));
 
 /** Stop Agent Bridge and start it again, to run the version it just installed. */
 function restartBridge() {
@@ -391,8 +370,6 @@ async function onBridgeMessage(msg) {
     case "history":
       for (const p of panels.get(msg.tabId) ?? []) p.postMessage({ type: "history", items: msg.items });
       return;
-    case "installs":
-      return setUninstallPage(!msg.others);
     case "options_event":
       for (const p of optionsPages) p.postMessage(msg.event);
       return;
@@ -511,9 +488,7 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onMessage.addListener((msg) => {
     if (msg.type === "color_scheme") return setToolbarIcon(msg.dark);
     if (msg.type === "mod_delete") gm.forget(msg.id);
-    if (msg.type === "mods_delete_all") for (const m of modList) gm.forget(m.id);
-    if (msg.type === "bridge_uninstall") setUninstallPage(false);
-    if (["agent_install", "agent_remove", "agents_refresh", "auth_start", "auth_input", "auth_cancel", "auth_recheck", "mod_set_enabled", "mod_set_vars", "mod_delete", "mod_open", "mod_import", "mod_update", "mods_folder_choose", "mods_folder_default", "mods_folder_open", "mods_delete_all", "bridge_uninstall"].includes(msg.type)) send(msg);
+    if (["agent_install", "agent_remove", "agents_refresh", "auth_start", "auth_input", "auth_cancel", "auth_recheck", "mod_set_enabled", "mod_set_vars", "mod_delete", "mod_open", "mod_import", "mod_update", "mods_folder_choose", "mods_folder_default", "mods_folder_open"].includes(msg.type)) send(msg);
   });
 });
 

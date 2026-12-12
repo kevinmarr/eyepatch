@@ -1,7 +1,7 @@
 // The feedback form's server side, with Turnstile, email and the rate limiter faked.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { submit, subjectLine, uninstallPage } from "./src/index.js";
+import { submit, subjectLine, uninstalledPage } from "./src/index.js";
 
 const url = new URL("https://eyepatch.dev/feedback");
 let sent, humans, allowed;
@@ -30,6 +30,11 @@ assert.equal(sent.replyTo, "me@example.com");
 assert.equal(sent.subject, "Feedback: Love it");
 assert.match(sent.text, /^Love it\nmore\n\n--\nEyepatch: 0\.2\.1\nBrowser: TestBrowser\/1\nReply to: me@example\.com\n$/);
 
+// From the page Chrome opens after Eyepatch is removed.
+r = await post({ message: "Too slow", from: "uninstalled" });
+assert.equal(r.status, 200);
+assert.equal(sent.subject, "Uninstall feedback: Too slow");
+
 r = await post({ message: "no reply wanted", version: "<script>" });
 assert.equal(r.status, 200);
 assert.equal(sent.replyTo, undefined);
@@ -52,23 +57,27 @@ assert.equal(subjectLine("a".repeat(80)).length, 60);
 
 console.log("feedback: ok");
 
-// The uninstall page: the Windows line only on Windows.
+// The uninstalled page: the form, with Turnstile's key, then the steps for
+// the system in the link, or for every system without one.
 const assets = { fetch: async (req) => new Response(await readFile(new URL(`./public${new URL(req.url).pathname}`, import.meta.url))) };
 const page = async (query) => {
-  const u = new URL(`https://eyepatch.dev/uninstall-agent-bridge${query}`);
-  const res = await uninstallPage(new Request(u), { ASSETS: assets }, u);
+  const u = new URL(`https://eyepatch.dev/uninstalled${query}`);
+  const res = await uninstalledPage(new Request(u), { ASSETS: assets, TURNSTILE_SITE_KEY: "site-key" }, u);
   assert.equal(res.headers.get("Content-Type"), "text/html; charset=utf-8");
   return res.text();
 };
-const win = await page("?os=win");
-assert.match(win, /Installed apps/);
-assert.doesNotMatch(win, /<!--\/?windows-->/);
-for (const q of ["?os=mac", "?os=linux", ""]) {
-  const html = await page(q);
-  assert.doesNotMatch(html, /Installed apps|windows-->/);
-  assert.match(html, /Delete all mods/);
-  // A web page can't open Eyepatch's Settings, so the page doesn't link to it.
-  assert.doesNotMatch(html, /chrome-extension:/);
+const steps = { mac: /Library\/Application\\ Support\/Eyepatch/, win: /Installed apps/, linux: /\.local\/share\/eyepatch/ };
+for (const os of ["mac", "win", "linux", "cros", ""]) {
+  const html = await page(os ? `?os=${os}&v=0.2.2` : "");
+  assert.match(html, /data-sitekey="site-key"/);
+  assert.match(html, /name="from" value="uninstalled"/);
+  assert.doesNotMatch(html, /<!--\/?os:/);
+  for (const [system, re] of Object.entries(steps)) {
+    if (!(os in steps) || system === os) assert.match(html, re, `${os || "no os"}: ${system}`);
+    else assert.doesNotMatch(html, re, `${os}: ${system}`);
+  }
+  // The system's name is only a heading when there's more than one.
+  assert.equal(html.includes('<body class="one-os">'), os in steps);
 }
 
-console.log("uninstall page: ok");
+console.log("uninstalled page: ok");

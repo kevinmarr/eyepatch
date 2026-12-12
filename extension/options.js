@@ -22,7 +22,7 @@ const $ = (id) => document.getElementById(id);
 let state = null;
 let port;
 let menuFor = null; // agent id whose ⋮ menu is open
-let confirming = null; // "agent:<id>", "mod:<id>", "all-mods" or "bridge" awaiting confirmation
+let confirming = null; // "agent:<id>" or "mod:<id>" awaiting confirmation
 // From the side panel's Authenticate button: options.html#signin=<agent id>
 let signinFromLink = null;
 // From a mod named in a chat: options.html#mod=<mod id>
@@ -76,8 +76,6 @@ function render(s) {
   renderAddStatus(s);
   renderMods(s);
   renderModsFolder(s);
-  renderBridgeSetting(s);
-  renderDeleteAll(s);
   renderAddDialog();
 }
 
@@ -507,8 +505,9 @@ function renderMods(s) {
 }
 
 // ---------- the mods folder ----------
-// This profile's own folder, or one the user chose with the system's folder
-// dialog (Eyepatch Agent Bridge shows it). The mods always move along.
+// ~/.eyepatch/mods, or one the user chose with the system's folder dialog
+// (Eyepatch Agent Bridge shows it), for every browser and profile. The mods
+// always move along.
 
 let folderBusy = false; // the folder dialog is open, or the mods are moving
 let folderError = null;
@@ -545,66 +544,6 @@ $("mods-folder").addEventListener("click", (e) => {
   folderError = null;
   folderBusy = true;
   post({ type: what === "folder-change" ? "mods_folder_choose" : "mods_folder_default" });
-  rerender();
-});
-
-// ---------- uninstalling Eyepatch Agent Bridge ----------
-// It's shared by every browser and profile on the computer, and removing the
-// extension leaves it behind; this is where it's uninstalled (the page Chrome
-// opens after removing Eyepatch sends people here). Mods are kept.
-
-let uninstalling = false;
-
-function renderBridgeSetting(s) {
-  const box = $("bridge-setting");
-  if (s.connected) uninstalling = false;
-  const html =
-    confirming === "bridge"
-      ? `<div class="confirm"><div class="main"><span class="name">Uninstall Eyepatch Agent Bridge?</span><span class="sub">Eyepatch stops working in every browser on this computer. Your mods are kept.</span></div>` +
-        `<div class="actions"><button type="button" class="btn quiet" data-do="confirm-cancel">Cancel</button><button type="button" class="btn danger" data-do="bridge-uninstall">Uninstall</button></div></div>`
-      : `<div class="main"><span class="name">Eyepatch Agent Bridge</span><span class="sub">${s.bridgeVersion ? `Version ${esc(s.bridgeVersion)}` : ""}</span></div>` +
-        `<div class="actions"><button type="button" class="btn" data-do="ask-bridge-uninstall"${uninstalling ? " disabled" : ""}>${uninstalling ? "Uninstalling…" : "Uninstall"}</button></div>`;
-  if (box.dataset.html !== html) box.innerHTML = box.dataset.html = html;
-}
-
-$("bridge-setting").addEventListener("click", (e) => {
-  const what = e.target.closest("[data-do]")?.dataset.do;
-  if (what === "ask-bridge-uninstall") confirming = "bridge";
-  else if (what === "confirm-cancel") confirming = null;
-  else if (what === "bridge-uninstall") {
-    confirming = null;
-    uninstalling = true;
-    post({ type: "bridge_uninstall" });
-  } else return;
-  rerender();
-});
-
-// ---------- deleting every mod ----------
-
-function renderDeleteAll(s) {
-  const box = $("mods-delete-all");
-  const mods = s.mods ?? [];
-  box.hidden = !s.connected || !mods.length || Boolean(s.modsFolder?.missing);
-  if (box.hidden) {
-    if (confirming === "all-mods") confirming = null;
-    return;
-  }
-  const html =
-    confirming === "all-mods"
-      ? `<div class="confirm"><div class="main"><span class="name">Delete all ${mods.length === 1 ? "1 mod" : `${mods.length} mods`}?</span><span class="sub">They stop running on every site.</span></div>` +
-        `<div class="actions"><button type="button" class="btn quiet" data-do="confirm-cancel">Cancel</button><button type="button" class="btn danger" data-do="delete-all">Delete</button></div></div>`
-      : `<button type="button" class="btn" data-do="ask-delete-all">Delete all mods</button>`;
-  if (box.dataset.html !== html) box.innerHTML = box.dataset.html = html;
-}
-
-$("mods-delete-all").addEventListener("click", (e) => {
-  const what = e.target.closest("[data-do]")?.dataset.do;
-  if (what === "ask-delete-all") confirming = "all-mods";
-  else if (what === "confirm-cancel") confirming = null;
-  else if (what === "delete-all") {
-    confirming = null;
-    post({ type: "mods_delete_all" });
-  } else return;
   rerender();
 });
 

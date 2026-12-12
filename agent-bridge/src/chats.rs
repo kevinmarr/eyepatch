@@ -1,7 +1,7 @@
 //! One chat per browser tab. Each chat has its own agent (tabs can use
 //! different agents) and its own ACP session; tabs using the same agent share
-//! one agent process. Chats are saved in the profile's sessions folder so they can be
-//! restored later.
+//! one agent process. Chats are saved in ~/.eyepatch/sessions, which every
+//! browser and profile shares, so they can be restored later.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -18,8 +18,9 @@ use tokio::sync::{oneshot, OnceCell};
 use crate::agent_process::{AgentProcess, Reopen};
 use crate::agents::{AgentManager, SelectKind};
 use crate::auth::AUTH_REQUIRED;
-use crate::config::{mods_dir, profile_dir};
+use crate::config::{home, mods_dir};
 use crate::extension::Extension;
+use crate::files::write_atomic;
 use crate::matching::mod_applies;
 use crate::modfile::is_mod_file;
 use crate::mods::{load_mods, AGENT_GUIDE};
@@ -27,7 +28,7 @@ use crate::rpc::{RpcConn, RpcError};
 use crate::tools::{BrowserCall, ToolRoute, ToolServer};
 
 fn sessions_dir() -> PathBuf {
-    profile_dir().join("sessions")
+    home().join("sessions")
 }
 const MAX_EVENTS: usize = 2000;
 /// How long after an agent edits a mod its tab counts as the one that changed it.
@@ -1130,7 +1131,7 @@ impl Chats {
 
     // ---------- history ----------
 
-    /// Save a chat to ~/.eyepatch/profiles/<id>/sessions/<session id>.json.
+    /// Save a chat to ~/.eyepatch/sessions/<session id>.json.
     fn save_history(&self, chat: &ChatRef) {
         let record = {
             let mut c = chat.borrow_mut();
@@ -1159,7 +1160,7 @@ impl Chats {
         };
         let session_id = record["sessionId"].as_str().unwrap_or_default().to_string();
         let _ = std::fs::create_dir_all(sessions_dir());
-        if let Err(e) = std::fs::write(history_file(&session_id), record.to_string()) {
+        if let Err(e) = write_atomic(&history_file(&session_id), record.to_string().as_bytes()) {
             crate::warn!("[chats] couldn't save history: {e}");
         }
         // A restored chat that went on in a new session replaces its old copy.

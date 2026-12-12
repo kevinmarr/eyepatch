@@ -14,7 +14,7 @@ shorten it.
 side panel ⇄ service worker ⇄ native messaging ⇄ Agent Bridge ⇄ ACP (stdio) ⇄ agent
                     │                          │
             runs browser tools ◀── MCP (stdio) ┘
-            registers mods as user scripts ◀── watches the profile's mods folder
+            registers mods as user scripts ◀── watches the mods folder
 ```
 
 ## Install
@@ -53,9 +53,8 @@ messaging), and stops it when Chrome quits. Nothing listens on a port.
 
 Eyepatch Agent Bridge shows up as `eyepatch-agent-bridge` in Activity Monitor or Task
 Manager while Chrome runs it. Each Chrome profile (or browser) with Eyepatch
-runs its own Eyepatch Agent Bridge. Each profile has its own mods and chats, in
-`~/.eyepatch/profiles/<id>/` (the extension makes up the id); installed agents,
-and how they're authenticated, are shared.
+runs its own Eyepatch Agent Bridge, and they all share one set of mods, chats,
+installed agents and agent authentication, in `~/.eyepatch`.
 
 ### Installing Eyepatch Agent Bridge by hand
 
@@ -79,31 +78,30 @@ They install the latest release; set `EYEPATCH_VERSION` (for example
 
 ### Uninstall
 
-Removing the extension leaves Eyepatch Agent Bridge behind, since every
-browser and profile with Eyepatch shares it. To uninstall it, open Settings
-and click **Uninstall** next to Eyepatch Agent Bridge (under General). On
-Windows you can also uninstall it in Settings → Apps → Installed apps. Either
-way it removes itself, its registrations with the browsers, and what it keeps
-in `~/.eyepatch` (agents, Node, logs, caches), but not your mods and chats. To
-delete those, click **Delete all mods** at the end of Mods first.
+Removing the extension leaves Eyepatch Agent Bridge behind, since other
+browsers and profiles may use it. It does nothing without Eyepatch: it only
+runs while a browser with Eyepatch starts it. Chrome opens
+[eyepatch.dev/uninstalled](https://eyepatch.dev/uninstalled) after Eyepatch is
+removed, which asks why and says how to uninstall Eyepatch Agent Bridge too.
 
-Once Eyepatch is removed from the last browser profile that had it, Chrome
-opens [eyepatch.dev/uninstall-agent-bridge](https://eyepatch.dev/uninstall-agent-bridge),
-which says how to do that: reinstall Eyepatch for a moment (it picks up its
-mods again by itself), then use those buttons. The extension sets that page
-only while Eyepatch Agent Bridge is installed and finds no other browser
-profile with Eyepatch (it looks for each profile's `Extensions/<id>` folder),
-and sends nothing but the system (`?os=mac`).
+On Windows, uninstall **Eyepatch Agent Bridge** in Settings → Apps → Installed
+apps. Otherwise run `eyepatch-agent-bridge uninstall` in its folder:
 
-From a terminal, `eyepatch-agent-bridge uninstall` in Eyepatch Agent Bridge's
-folder (`~/Library/Application Support/Eyepatch` on macOS,
-`~/.local/share/eyepatch` on Linux, `%LOCALAPPDATA%\Eyepatch` on Windows) does
-the same. Run from source, it only removes the registrations.
+```bash
+~/Library/Application\ Support/Eyepatch/eyepatch-agent-bridge uninstall   # macOS
+~/.local/share/eyepatch/eyepatch-agent-bridge uninstall                    # Linux
+```
 
-Reinstalling Eyepatch gives it a new profile id (the old one went with the
-extension's storage). If it's the only browser profile with Eyepatch from the
-Web Store, it takes over the earlier profiles' mods and chats, and the welcome
-page doesn't open when Eyepatch Agent Bridge is already running.
+(On Windows without an Installed apps entry, which means it came from
+`install.ps1`, run `%LOCALAPPDATA%\Eyepatch\eyepatch-agent-bridge.exe uninstall`.)
+It removes itself, its registrations with the browsers, and what it can
+download or make again in `~/.eyepatch` (agents, Node, logs, caches, deleted
+mods). Your mods, their settings and your chats stay in `~/.eyepatch` (and
+your mods in the folder you chose, if you chose one); delete it to remove them
+too. Run from source, `uninstall` only removes the registrations.
+
+Reinstalling Eyepatch picks up the same mods and chats, and the welcome page
+doesn't open when Eyepatch Agent Bridge is already running.
 
 ### From source
 
@@ -130,7 +128,7 @@ panel, and switching back shows it again with the conversation intact.
 Several tabs can have chats going at once, each with its own agent and model,
 and each agent's browser tools act only on its own tab. A chat continues if
 the tab navigates to another page. Closing the tab ends the chat; it's saved
-in the profile's folder (`~/.eyepatch/profiles/<id>/sessions/`).
+in `~/.eyepatch/sessions/`.
 
 Tabs using the same agent share one copy of it running in Agent Bridge. An
 agent that no open tab uses is stopped.
@@ -225,7 +223,7 @@ Notifications → Google Chrome).
 
 ## Mods
 
-Each mod is one file in the profile's mods folder, in a format that userscript
+Each mod is one file in the mods folder, in a format that userscript
 managers already use, so mods move between Eyepatch and those managers
 unchanged:
 
@@ -236,19 +234,20 @@ unchanged:
   Greasemonkey use: a `// ==UserScript==` header (`@match`, `@grant`, …),
   then the script.
 
-The mods folder is `~/.eyepatch/profiles/<id>/mods` unless you choose another
-in Settings (**Change…** under the mods; Eyepatch Agent Bridge shows the
-system's folder dialog), for example one in a git repository or a synced
-folder. The mods move into the folder you choose (and back, with **Use default**). Two profiles can
-use the same folder; each still keeps its own on/off state and chats. A chosen
-folder that isn't there (a disk that isn't plugged in) shows as not found, and
-is used again once it's back; Eyepatch never creates it.
+The mods folder is `~/.eyepatch/mods` unless you choose another in Settings
+(**Change…** under the mods; Eyepatch Agent Bridge shows the system's folder
+dialog), for example one in a git repository or a synced folder. The mods move
+into the folder you choose (and back, with **Use default**). Every browser and
+profile with Eyepatch uses the same mods folder, and follows within a few
+seconds when another changes it. A chosen folder that isn't there (a disk
+that isn't plugged in) shows as not found, and is used again once it's back;
+Eyepatch never creates it.
 
 The agent's working directory is the mods folder. Eyepatch's guide to the
 formats ([agent-guide.md](agent-bridge/src/agent-guide.md)) is the agent's system
 prompt, or the start of a chat's first message for agents that don't take one, so
 `CLAUDE.md`/`AGENTS.md` there are yours for extra instructions. Whether each mod is on is kept in
-`~/.eyepatch/profiles/<id>/mods-state.json`, not in the file.
+`~/.eyepatch/mods-state.json`, not in the file.
 
 The Options page lists every mod by site (mods for several sites or every
 site under **Other mods**), with an on/off switch, show-in-folder and delete (deleted mods move to `~/.eyepatch/trash/`).
@@ -438,7 +437,7 @@ links to.
 
 | Var | Default | |
 | --- | --- | --- |
-| `EYEPATCH_HOME` | `~/.eyepatch` | Each profile's mods live in `$EYEPATCH_HOME/profiles/<id>/mods`, unless it chose another folder |
+| `EYEPATCH_HOME` | `~/.eyepatch` | The mods live in `$EYEPATCH_HOME/mods`, unless you chose another folder |
 | `EYEPATCH_AGENT` | the agent picked in the side panel | Run this ACP agent command instead, e.g. `gemini --acp` |
 
 ## Security notes

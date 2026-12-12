@@ -51,49 +51,6 @@ fn browser_dirs() -> Vec<PathBuf> {
     .collect()
 }
 
-/// Every Chromium-based browser's user data folder, which holds its profiles.
-fn user_data_dirs() -> Vec<PathBuf> {
-    if !cfg!(windows) {
-        return browser_dirs();
-    }
-    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| user_home().join("AppData").join("Local"));
-    [
-        r"Google\Chrome",
-        r"Google\Chrome Beta",
-        r"Google\Chrome Dev",
-        r"Google\Chrome SxS",
-        "Chromium",
-        r"BraveSoftware\Brave-Browser",
-        r"Microsoft\Edge",
-        r"Microsoft\Edge Beta",
-        r"Microsoft\Edge Dev",
-        r"Microsoft\Edge SxS",
-        "Vivaldi",
-    ]
-    .iter()
-    .map(|d| local.join(d).join("User Data"))
-    .collect()
-}
-
-/// How many browser profiles on this computer have Eyepatch installed from
-/// the Chrome Web Store. Chrome keeps an installed extension's files in the
-/// profile's Extensions/<id> and deletes them when it's removed. An unpacked
-/// copy (development) isn't counted: its files are wherever it was loaded from.
-pub fn profiles_with_eyepatch() -> usize {
-    profiles_with_extension(&user_data_dirs())
-}
-
-fn profiles_with_extension(user_data: &[PathBuf]) -> usize {
-    user_data
-        .iter()
-        .filter_map(|d| std::fs::read_dir(d).ok())
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.join("Preferences").is_file() && p.join("Extensions").join(EXTENSION_ID).is_dir())
-        .count()
-}
-
 /// Windows registry keys (under HKCU) whose NativeMessagingHosts subkey browsers read.
 const WINDOWS_KEYS: &[&str] =
     &[r"Software\Google\Chrome", r"Software\Chromium", r"Software\BraveSoftware\Brave-Browser", r"Software\Microsoft\Edge", r"Software\Vivaldi"];
@@ -280,25 +237,4 @@ pub fn uninstall() {
     }
     let _ = std::fs::remove_dir_all(home().join("hosts"));
     println!("Unregistered {HOST_NAME}.");
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn counts_profiles_that_have_the_extension() {
-        let root = std::env::temp_dir().join(format!("eyepatch-profiles-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let chrome = root.join("chrome");
-        for (profile, has) in [("Default", true), ("Profile 1", false), ("Profile 2", true)] {
-            let dir = chrome.join(profile);
-            std::fs::create_dir_all(dir.join("Extensions").join(if has { EXTENSION_ID } else { "other" })).unwrap();
-            std::fs::write(dir.join("Preferences"), "{}").unwrap();
-        }
-        // Not a profile: no Preferences.
-        std::fs::create_dir_all(chrome.join("System Profile").join("Extensions").join(EXTENSION_ID)).unwrap();
-        assert_eq!(profiles_with_extension(&[chrome, root.join("missing")]), 2);
-        let _ = std::fs::remove_dir_all(&root);
-    }
 }
