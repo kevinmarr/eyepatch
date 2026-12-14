@@ -17,21 +17,13 @@
 .preview li {
   min-height: 132px; box-sizing: border-box; padding: 16px;
   display: flex; flex-direction: column; justify-content: space-between; gap: 16px;
-  border-radius: var(--r-xl); background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--r-xl);
   font-size: var(--fs-body); font-weight: 500; line-height: 1.35;
 }
-.preview .step { width: 22px; height: 22px; border-radius: 11px; font-size: var(--fs-meta); background: var(--bg); color: var(--text); }
-/* The payoff: the one card that isn't a chore. */
-.preview .last {
-  background: var(--inverse); color: var(--on-inverse);
-  transform: rotate(2.5deg); transition: transform .3s var(--ease, ease);
-}
-.preview .last:hover { transform: rotate(0); }
-@media (prefers-reduced-motion: reduce) { .preview .last { transition: none; } }
-@media (max-width: 680px) {
-  .preview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .preview .last { transform: rotate(1.5deg); }
-}
+.preview .step { width: 22px; height: 22px; border-radius: 11px; font-size: var(--fs-meta); color: var(--text); }
+/* The payoff: outlined in the text color instead of a hairline. */
+.preview .last { border: 1.5px solid var(--text); }
+@media (max-width: 680px) { .preview { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .go { height: 42px; padding: 0 22px; font-size: var(--fs-body); }
 
 /* ---------- Setup: one step at a time ---------- */
