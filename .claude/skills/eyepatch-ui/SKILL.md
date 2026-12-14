@@ -174,7 +174,7 @@ at `--fs-meta` too.
   folder, and a primary "Change…". Shows once Eyepatch Agent Bridge runs.
   Every browser and profile on the computer shares the mods folder.
 - **Setup:** first-run setup lives on the welcome page (`welcome.html`).
-  Its first screen is "Let’s set up Eyepatch", "Takes about 2 minutes",
+  Its first screen is "Let’s set up Eyepatch", "Setup takes about 2 minutes.",
   one card per step in a row (like the progress bar that follows: names
   only, their explanations wait for the step itself) and "Let’s go".
   Cards are hairline outlines on the page background, not gray fills, so
