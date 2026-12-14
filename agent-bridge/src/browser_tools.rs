@@ -62,8 +62,19 @@ fn tools() -> Value {
         },
         {
             "name": "screenshot",
-            "description": "Capture the visible part of the tab as a PNG, scaled to CSS pixels (so image coordinates match getBoundingClientRect / elementFromPoint unless a scale factor is reported). If the user has switched to another tab, they're asked to switch back and this waits until they do (or decline, in which case verify with the other tools instead).",
-            "inputSchema": empty,
+            "description": "Capture the visible part of the tab as a PNG, scaled to CSS pixels (so image coordinates match getBoundingClientRect / elementFromPoint unless a scale factor is reported). With `widths`, capture it once at each of those viewport widths instead, the way DevTools' device toolbar does: media queries and resize handlers see that width, so it shows the layouts the page has at other widths (another column, a sidebar that's hidden at the user's width, a mobile menu). The tab goes back to the user's width afterwards, but the user sees it resize while this runs. If the user has switched to another tab, they're asked to switch back and this waits until they do (or decline, in which case verify with the other tools instead).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "widths": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "items": { "type": "integer", "exclusiveMinimum": 239, "maximum": 3840 },
+                        "description": "Viewport widths in CSS px (240-3840), e.g. [390, 768, 1280]. Omit to capture the tab as the user sees it.",
+                    },
+                },
+            },
         },
         {
             "name": "get_console_logs",
@@ -215,13 +226,19 @@ fn error_result(message: &str) -> Value {
     json!({ "isError": true, "content": [{ "type": "text", "text": message }] })
 }
 
-fn render_screenshot(shot: &Value) -> Vec<Value> {
+/// A screenshot, or one per width (`shots`), each followed by how to read it.
+fn render_screenshot(result: &Value) -> Vec<Value> {
+    let Some(shots) = result["shots"].as_array() else { return render_shot(result, "Screenshot") };
+    shots.iter().flat_map(|shot| render_shot(shot, &format!("At a {}px-wide viewport: screenshot", shot["viewportWidth"]))).collect()
+}
+
+fn render_shot(shot: &Value, what: &str) -> Vec<Value> {
     let ratio = shot["cssPxPerImagePx"].as_f64().unwrap_or(1.0);
     let (w, h) = (&shot["width"], &shot["height"]);
     let note = if (ratio - 1.0).abs() < 0.01 {
-        format!("Screenshot {w}x{h}; 1 image px = 1 CSS px.")
+        format!("{what} {w}x{h}; 1 image px = 1 CSS px.")
     } else {
-        format!("Screenshot {w}x{h} of a {}px-wide viewport; multiply image coordinates by {ratio:.3} to get CSS px.", shot["viewportWidth"])
+        format!("{what} {w}x{h} of a {}px-wide viewport; multiply image coordinates by {ratio:.3} to get CSS px.", shot["viewportWidth"])
     };
     vec![json!({ "type": "image", "data": shot["base64"], "mimeType": "image/png" }), json!({ "type": "text", "text": note })]
 }
@@ -326,5 +343,23 @@ mod tests {
         assert_eq!(one[1]["text"], "Screenshot 800x600; 1 image px = 1 CSS px.");
         let scaled = render_screenshot(&json!({ "base64": "x", "width": 800, "height": 600, "viewportWidth": 1600, "cssPxPerImagePx": 2 }));
         assert_eq!(scaled[1]["text"], "Screenshot 800x600 of a 1600px-wide viewport; multiply image coordinates by 2.000 to get CSS px.");
+    }
+
+    #[test]
+    fn screenshots_at_widths() {
+        let tools = tools();
+        let schema = tools.as_array().unwrap().iter().find(|t| t["name"] == "screenshot").unwrap()["inputSchema"].clone();
+        assert_eq!(validate(&schema, &Value::Null).unwrap(), json!({}));
+        assert_eq!(validate(&schema, &json!({ "widths": [390, 1280] })).unwrap(), json!({ "widths": [390, 1280] }));
+        assert!(validate(&schema, &json!({ "widths": [] })).is_err());
+        assert!(validate(&schema, &json!({ "widths": [100] })).is_err());
+        assert!(validate(&schema, &json!({ "widths": [390, 768, 1024, 1280, 1920] })).is_err());
+
+        let shot = |w: u32| json!({ "base64": "x", "width": w, "height": 600, "viewportWidth": w, "cssPxPerImagePx": 1 });
+        let both = render_screenshot(&json!({ "shots": [shot(390), shot(1280)] }));
+        assert_eq!(both.len(), 4);
+        assert_eq!(both[0]["type"], "image");
+        assert_eq!(both[1]["text"], "At a 390px-wide viewport: screenshot 390x600; 1 image px = 1 CSS px.");
+        assert_eq!(both[3]["text"], "At a 1280px-wide viewport: screenshot 1280x600; 1 image px = 1 CSS px.");
     }
 }

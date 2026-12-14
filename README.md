@@ -182,6 +182,13 @@ pipe to Agent Bridge over a local socket (`~/.eyepatch/tools-<pid>.sock`,
 owner-only),
 with a per-chat token that ties its tool calls to that chat's tab.
 
+The agent can screenshot its tab at other viewport widths, to see layouts the
+page only has at those widths. Eyepatch resizes the tab's viewport the way
+DevTools' device toolbar does, through Chrome's `debugger` API, and puts it
+back right after. While it does, the page visibly resizes and Chrome shows
+"Eyepatch started debugging this browser". The agent only chooses the widths;
+it can't send debugger commands of its own.
+
 ## Signing in
 
 Eyepatch uses your agent's existing sign-in; it doesn't manage credentials.

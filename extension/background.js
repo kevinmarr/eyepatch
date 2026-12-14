@@ -399,7 +399,58 @@ function record(tabId, event) {
 async function sendPrompt(tabId, { text, images, elements }) {
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   urlAtMessage.set(tabId, tab?.url ?? null);
-  send({ type: "prompt", tabId, text, images, elements, page: tab && { tabId, url: tab.url, title: tab.title } });
+  const layout = tab && (await pageLayout(tabId));
+  send({ type: "prompt", tabId, text, images, elements, page: tab && { tabId, url: tab.url, title: tab.title, ...layout } });
+}
+
+/**
+ * The width the user sees the page at, and the widths where its stylesheets
+ * change layout (from min-width/max-width media queries), so the agent knows
+ * the page looks different at other widths. Stylesheets from another origin
+ * without CORS can't be read: `breakpointsPartial` says some were skipped.
+ * Nothing (rather than a delay) if the page can't be read in time.
+ */
+async function pageLayout(tabId) {
+  const read = inPage(tabId, () => {
+    const found = new Set();
+    let partial = false;
+    const px = (n, unit) => Math.round(unit === "px" ? n : n * 16); // em/rem in media queries are 16px
+    const note = (text) => {
+      for (const m of text.matchAll(/(?:min|max)-width\s*:\s*([\d.]+)(px|r?em)|width\s*[<>]=?\s*([\d.]+)(px|r?em)|([\d.]+)(px|r?em)\s*[<>]=?\s*width/g)) {
+        const [n, unit] = m[1] ? [m[1], m[2]] : m[3] ? [m[3], m[4]] : [m[5], m[6]];
+        found.add(px(parseFloat(n), unit));
+      }
+    };
+    const walk = (rules, depth) => {
+      if (depth > 8) return;
+      for (const r of rules) {
+        if (r.media && r.conditionText !== undefined) note(r.conditionText);
+        if (r.styleSheet) sheet(r.styleSheet, depth + 1); // @import
+        if (r.cssRules) walk(r.cssRules, depth + 1); // @media, @supports, @layer, nesting
+      }
+    };
+    const sheet = (s, depth) => {
+      if (s.media?.mediaText) note(s.media.mediaText);
+      let rules;
+      try {
+        rules = s.cssRules;
+      } catch {
+        partial = true;
+        return;
+      }
+      walk(rules, depth);
+    };
+    for (const s of document.styleSheets) sheet(s, 0);
+    for (const s of document.adoptedStyleSheets ?? []) sheet(s, 0);
+    // max-width: 719px and min-width: 720px are the same breakpoint.
+    const breakpoints = [...found]
+      .filter((w) => w >= 240 && w <= 3840)
+      .sort((a, b) => a - b)
+      .filter((w, i, all) => i === all.length - 1 || all[i + 1] - w > 2);
+    return { viewportWidth: window.innerWidth, breakpoints, breakpointsPartial: partial };
+  }).catch(() => null);
+  const timeout = new Promise((r) => setTimeout(() => r(null), 300));
+  return (await Promise.race([read, timeout])) ?? {};
 }
 
 /** Once the agent is free, send the next message queued while it worked. */
@@ -868,6 +919,61 @@ async function blobToBase64(blob) {
   return btoa(bin);
 }
 
+/**
+ * Scale a capture to CSS pixels (`cssWidth` wide), capped at the model's image
+ * size: { base64, width, height, cssPxPerImagePx }.
+ */
+async function fitScreenshot(blob, cssWidth) {
+  const bmp = await createImageBitmap(blob);
+  const width = Math.min(bmp.width, cssWidth || bmp.width, MAX_SCREENSHOT_EDGE);
+  const height = Math.round(bmp.height * (width / bmp.width));
+  const canvas = new OffscreenCanvas(width, height);
+  canvas.getContext("2d").drawImage(bmp, 0, 0, width, height);
+  const out = await canvas.convertToBlob({ type: "image/png" });
+  return { base64: await blobToBase64(out), width, height, cssPxPerImagePx: cssWidth ? cssWidth / width : null };
+}
+
+/**
+ * Screenshot the tab with its viewport set to each of `widths` (CSS px), the
+ * way DevTools' device toolbar does, so the page's media queries and resize
+ * handlers see that width. The viewport keeps the tab's current height.
+ *
+ * Uses the debugger only for this: attach, resize and capture, then put the
+ * viewport back and detach, so Chrome's "started debugging this browser" bar
+ * shows only during the capture. The agent never sends debugger commands of
+ * its own, only widths.
+ */
+async function screenshotAtWidths(tab, widths) {
+  const target = { tabId: tab.id };
+  const height = (await inPage(tab.id, () => window.innerHeight).catch(() => null)) ?? tab.height ?? 800;
+  try {
+    await chrome.debugger.attach(target, "1.3");
+  } catch (e) {
+    throw new Error(
+      `Couldn't change the page's width: ${String(e?.message ?? e).replace(/\.+$/, "")} (another extension may be debugging this tab). screenshot without widths still works.`,
+    );
+  }
+  const cdp = (method, params) => chrome.debugger.sendCommand(target, method, params);
+  try {
+    const shots = [];
+    for (const width of widths) {
+      await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      // Let the page react: media queries apply at once, but resize handlers
+      // and the layout changes they make take a moment.
+      await new Promise((r) => setTimeout(r, 500));
+      const { data } = await cdp("Page.captureScreenshot", { format: "png" });
+      const blob = await (await fetch(`data:image/png;base64,${data}`)).blob();
+      shots.push({ ...(await fitScreenshot(blob, width)), viewportWidth: width });
+    }
+    return shots;
+  } catch (e) {
+    throw new Error(`Couldn't screenshot the page at other widths: ${e?.message ?? e}`);
+  } finally {
+    await cdp("Emulation.clearDeviceMetricsOverride").catch(() => {});
+    await chrome.debugger.detach(target).catch(() => {});
+  }
+}
+
 const tools = {
   async get_tab({ tabId }) {
     const tab = await targetTab(tabId);
@@ -956,31 +1062,19 @@ const tools = {
     return res?.result === undefined ? "undefined" : res.result;
   },
 
-  async screenshot({ tabId }) {
+  async screenshot({ tabId, widths }) {
     let tab = await targetTab(tabId);
     if (!tab.active) {
       const { ok, reason } = await requestTabSwitch(tab);
       if (!ok) throw new Error(`The user didn't switch back to the tab (${reason}). ${BACKGROUND_TAB_HELP}`);
       tab = await targetTab(tabId);
     }
+    if (widths?.length) return { shots: await screenshotAtWidths(tab, widths) };
     const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
     // Capture is in device pixels (2x on Retina). Scale to CSS pixels so image
     // coordinates match getBoundingClientRect, capped at the model's image size.
     const cssWidth = (await inPage(tab.id, () => window.innerWidth).catch(() => null)) ?? tab.width;
-    const bmp = await createImageBitmap(await (await fetch(dataUrl)).blob());
-    const width = Math.min(bmp.width, cssWidth || bmp.width, MAX_SCREENSHOT_EDGE);
-    const scale = width / bmp.width;
-    const height = Math.round(bmp.height * scale);
-    const canvas = new OffscreenCanvas(width, height);
-    canvas.getContext("2d").drawImage(bmp, 0, 0, width, height);
-    const blob = await canvas.convertToBlob({ type: "image/png" });
-    return {
-      base64: await blobToBase64(blob),
-      width,
-      height,
-      viewportWidth: cssWidth,
-      cssPxPerImagePx: cssWidth ? cssWidth / width : null,
-    };
+    return { ...(await fitScreenshot(await (await fetch(dataUrl)).blob(), cssWidth)), viewportWidth: cssWidth };
   },
 
   async get_console_logs({ tabId, limit = 50, levels }) {

@@ -97,6 +97,12 @@ turns mods on and off in the side panel or Settings; don't do it in the file.
    it as evidence about the page you were working on. If the new page is one your
    mod also applies to, you can verify there; otherwise stop checking and tell the
    user what you couldn't verify.
+   The `<active-tab>` tag can also say how wide the user's viewport is
+   (`viewport-width`) and the widths where the page's stylesheets change layout
+   (`layout-breakpoints`; `layout-breakpoints-partial` means some stylesheets
+   couldn't be read, so there may be more). The page can look different at
+   other widths, with elements that are hidden or moved at the user's width;
+   `screenshot` with `widths` shows it at others.
    When the request is about something a listed mod does, read and edit that mod.
    Use the `eyepatch`
    MCP tools (`get_page_content`, `query_selector_all`, `screenshot`, `run_js`) to

@@ -19,6 +19,7 @@
     "storage",
     "alarms",
     "contextMenus",
+    "debugger",
     "notifications",
     "nativeMessaging",
     "declarativeNetRequestWithHostAccess",
