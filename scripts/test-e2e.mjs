@@ -319,6 +319,8 @@ await updPage.close();
 const layoutPage = await ctx.newPage();
 await layoutPage.goto("http://localhost:8123/layout.html");
 const layoutTab = await worker().evaluate(() => chrome.tabs.query({ url: "http://localhost/layout.html" }).then((t) => t[0].id));
+// Another tab after it, so it isn't the last one (where a new tab goes anyway).
+const afterLayout = await ctx.newPage();
 await worker().evaluate((t) => chrome.tabs.update(t, { active: true }), layoutTab);
 const layout = await worker().evaluate((t) => __eyepatchTest.pageLayout(t), layoutTab);
 check("page layout: breakpoints from media queries", JSON.stringify(layout.breakpoints) === "[720,1000,1400]" && layout.breakpointsPartial === false, JSON.stringify(layout));
@@ -332,10 +334,13 @@ const ws = await worker().evaluate(async (t) => {
   const id = __eyepatchTest.workspaces.get(t)?.tabId;
   const tab = id != null && (await chrome.tabs.get(id));
   const group = tab && tab.groupId >= 0 && (await chrome.tabGroups.get(tab.groupId));
-  return { id, active: tab?.active, group: group && { title: group.title, collapsed: group.collapsed } };
+  const user = await chrome.tabs.get(t);
+  return { id, active: tab?.active, nextToUser: tab?.index === user.index + 1, group: group && { title: group.title, collapsed: group.collapsed } };
 }, layoutTab);
 check("tools act on a workspace tab", inWorkspace === "http://localhost:8123/layout.html undefined" && ws.id !== layoutTab && ws.active === false, JSON.stringify({ inWorkspace, ws }));
 check("…in a collapsed Eyepatch group", ws.group?.title === "Eyepatch" && ws.group?.collapsed === true, JSON.stringify(ws.group));
+check("…right after the user's tab", ws.nextToUser, JSON.stringify(ws));
+await afterLayout.close();
 const inUserTab = await tool("run_js", { tabId: layoutTab, tab: "user", code: "window.marker", world: "main" });
 check("…and on the user's tab with tab: user", inUserTab === "user", JSON.stringify(inUserTab));
 

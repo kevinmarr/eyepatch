@@ -1089,9 +1089,9 @@ async function workspaceTab(chatTabId) {
   w.ready = (async () => {
     // Blank first, so it's known as a workspace before its page starts loading
     // (console capture starts with the load).
-    // Next to the user's tab, unless its window can't take tabs (a popup).
+    // Right after the user's tab, unless its window can't take tabs (a popup).
     const create = (where) => chrome.tabs.create({ url: "about:blank", active: false, ...where });
-    const tab = await create({ windowId: chatTab.windowId }).catch(() => create({}));
+    const tab = await create({ windowId: chatTab.windowId, index: chatTab.index + 1, openerTabId: chatTab.id }).catch(() => create({}));
     w.tabId = tab.id;
     saveWorkspaces();
     const load = () => loadAndWait(tab.id, () => chrome.tabs.update(tab.id, { url }));
@@ -1112,11 +1112,14 @@ async function workspaceTab(chatTabId) {
   return w.tabId;
 }
 
-/** Put a workspace in its window's collapsed "Eyepatch" group, where tab groups exist. */
+/**
+ * Put a workspace in a collapsed "Eyepatch" group of its own, where tab groups
+ * exist, so it stays beside the user's tab (one group for all would gather
+ * every chat's workspace wherever the first one was).
+ */
 async function groupWorkspace(tab) {
   if (!chrome.tabGroups) return;
-  const [group] = await chrome.tabGroups.query({ windowId: tab.windowId, title: WORKSPACE_GROUP });
-  const groupId = await chrome.tabs.group({ tabIds: [tab.id], ...(group ? { groupId: group.id } : { createProperties: { windowId: tab.windowId } }) });
+  const groupId = await chrome.tabs.group({ tabIds: [tab.id], createProperties: { windowId: tab.windowId } });
   await chrome.tabGroups.update(groupId, { title: WORKSPACE_GROUP, color: "grey", collapsed: true });
 }
 
