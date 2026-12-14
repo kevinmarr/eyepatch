@@ -346,9 +346,11 @@ and preprocessors (`@preprocessor stylus`/`less`) aren't supported.
   errors), or a named scenario (`scenario tools`, `mod`, `ask`, `guard`); its
   header lists them. It also works with the fake extension:
   `EYEPATCH_AGENT="node agent-bridge/tests/fake-agent.mjs" npm run fake-extension "scenario mod"`.
-  `ANTHROPIC_API_KEY=... npm run test:live` runs two turns with the real Claude
-  Code agent (installed from the ACP registry on a temporary home); it's opt-in,
-  skips without the key, and unsets `ANTHROPIC_BASE_URL` for Agent Bridge.
+  `LIVE_AGENT=1 npm run test:live` runs two turns with the real Claude Code
+  agent (installed from the ACP registry on a temporary home); it's opt-in,
+  since it uses a real model. In Claude Code cloud sessions the agent works
+  with no key; elsewhere set `ANTHROPIC_API_KEY` (it unsets
+  `ANTHROPIC_BASE_URL` and keeps your own Claude Code sign-in out).
   The scripts below are in the `package.json` at the repository's root: run
   `npm install` there once. `npm run test:e2e` loads the extension
   in Playwright's Chromium, which starts a real Agent Bridge (registered as

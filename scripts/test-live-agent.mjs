@@ -2,15 +2,17 @@
 // (claude-acp, from the ACP registry) on a temporary EYEPATCH_HOME and runs
 // two turns, playing the extension's part (as scripts/fake-extension.mjs
 // does) with canned browser tool results for https://example.com.
-//   ANTHROPIC_API_KEY=... npm run test:live
-// Skips (and passes) when ANTHROPIC_API_KEY isn't set. It costs a little: it
-// uses the agent's cheapest model on offer (LIVE_MODEL=<value> picks another).
-// LIVE_TIMEOUT=<seconds> limits the whole run (default 600). DEBUG=1 shows
-// Agent Bridge's log.
+//   LIVE_AGENT=1 npm run test:live
+// Without LIVE_AGENT it skips (and passes). It uses a real model, so it costs
+// a little: the agent's cheapest model on offer (LIVE_MODEL=<value> picks
+// another). LIVE_TIMEOUT=<seconds> limits the whole run (default 600).
+// DEBUG=1 shows Agent Bridge's log.
 //
-// ANTHROPIC_BASE_URL (and ANTHROPIC_AUTH_TOKEN) are removed before Agent
-// Bridge starts, so the agent talks to the Anthropic API with the key, not to
-// whatever gateway the shell is set up for.
+// Signing in: ANTHROPIC_API_KEY, if set, is used. In Claude Code cloud
+// sessions the agent works without one (they give it access some other way).
+// ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN are removed before Agent Bridge
+// starts, and Claude Code's own settings and sign-in (~/.claude) are kept out,
+// so a run on your own machine needs ANTHROPIC_API_KEY.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -18,8 +20,8 @@ import os from "node:os";
 import path from "node:path";
 import { buildBridge, Decoder, encode } from "./bridge.mjs";
 
-if (!process.env.ANTHROPIC_API_KEY) {
-  console.log("skip: set ANTHROPIC_API_KEY to run the live agent test");
+if (!process.env.LIVE_AGENT) {
+  console.log("skip: set LIVE_AGENT=1 to run the live agent test (it uses a real model)");
   process.exit(0);
 }
 
@@ -33,8 +35,7 @@ const env = { ...process.env, EYEPATCH_HOME: HOME };
 delete env.ANTHROPIC_BASE_URL;
 delete env.ANTHROPIC_AUTH_TOKEN;
 delete env.EYEPATCH_AGENT; // the real agent, not a custom command
-// Claude Code's own settings and sign-in (~/.claude) stay out of it, so the
-// agent can only use the key.
+// Claude Code's own settings and sign-in (~/.claude) stay out of it.
 env.CLAUDE_CONFIG_DIR = path.join(HOME, "claude-config");
 
 let failures = 0;
@@ -200,7 +201,7 @@ function onMessage(msg) {
     case "error":
       console.error(`[error] ${msg.message}`);
       if (/authenticate/i.test(msg.message)) {
-        check("the agent accepts ANTHROPIC_API_KEY", false, msg.message);
+        check("the agent is signed in", false, `${msg.message} (set ANTHROPIC_API_KEY)`);
         finish(1);
       }
       break;
