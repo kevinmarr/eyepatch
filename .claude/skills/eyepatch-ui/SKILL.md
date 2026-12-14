@@ -178,8 +178,9 @@ at `--fs-meta` too.
   one card per step in a row (like the progress bar that follows: names
   only, their explanations wait for the step itself) and "Get started".
   Cards are hairline outlines on the page background, not gray fills, so
-  they don't read as buttons. The last, "Make your first mod", is the
-  payoff: outlined in the text color, with sparkles instead of a number.
+  they don't read as buttons. The last, "Make your first mod", has
+  sparkles instead of a number and is otherwise the same: a stronger
+  border reads as selected.
   Short enough that the button stays above the fold. No demo: whoever sees
   it has already installed Eyepatch.
   Until it's finished once (`onboarded` in storage), Settings shows only
