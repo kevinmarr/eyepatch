@@ -14,7 +14,7 @@ Eyepatch writes your mods, saved chats, installed agents, and logs inside `~/.ey
 
 ## Data sent to your AI provider
 
-The agent you connect to Eyepatch can read the page in the tab where the chat takes place (but no other tabs). This includes the page text, HTML, address, title and screenshots, plus the messages and images you send. The privacy policy and
+The agent you connect to Eyepatch can read the page the chat is about, and pages it opens itself to check a mod, but not your other tabs. This includes the page text, HTML, address, title and screenshots, plus the messages and images you send. The privacy policy and
 terms of your AI provider apply to usage in Eyepatch.
 
 ## Network requests
