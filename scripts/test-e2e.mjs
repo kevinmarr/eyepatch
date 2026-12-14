@@ -4,7 +4,13 @@
 // serves test pages on 127.0.0.1:8123.
 // Run with: npm run test:e2e (needs Playwright and its Chromium, and port
 // 8123 free).
-import { spawnSync } from "node:child_process";
+//
+// HEADED=1 runs Chromium in a window instead of headless, which shows Chrome's
+// own UI (infobars, the side panel, how the page moves). With no display, run
+// it under a virtual one: HEADED=1 xvfb-run -a -s "-screen 0 1400x900x24" npm
+// run test:e2e. RECORD=out.mp4 (with HEADED) also records the screen with
+// ffmpeg, to look at frames afterwards.
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import { createRequire } from "node:module";
@@ -20,8 +26,12 @@ try {
   process.exit(1);
 }
 
-const EXT = path.join(ROOT, "extension");
 const HERE = fs.mkdtempSync(path.join(os.tmpdir(), "eyepatch-e2e-"));
+// A copy of the extension whose service worker also exposes its browser tools
+// (module-scoped) on globalThis.__eyepatchTest, so the test can call them.
+const EXT = path.join(HERE, "extension");
+fs.cpSync(path.join(ROOT, "extension"), EXT, { recursive: true });
+fs.appendFileSync(path.join(EXT, "background.js"), "\nglobalThis.__eyepatchTest = { tools, pageLayout };\n");
 const HOME = path.join(HERE, "home");
 const MODS = path.join(HOME, "mods");
 fs.mkdirSync(MODS, { recursive: true });
@@ -40,6 +50,21 @@ const server = http.createServer((req, res) => {
   if (u.pathname === "/page.html") {
     res.setHeader("content-type", "text/html");
     return res.end(`<!doctype html><title>t</title><script>window.appState = 7</script><h1 id="t">Hello</h1><div id="out">out</div>`);
+  }
+  if (u.pathname === "/layout.html") {
+    // A sidebar only below 720px, breakpoints written several ways, and a
+    // resize handler that records every width it sees.
+    res.setHeader("content-type", "text/html");
+    return res.end(`<!doctype html><style>
+      @import url("/wide.css") screen and (min-width: 62.5em);
+      #side { display: none } @media (max-width: 719px) { #side { display: block } }
+      @supports (display: grid) { @media (width >= 1400px) { main { color: green } } }
+    </style><main><div id="side">Sidebar</div></main>
+    <script>document.documentElement.dataset.widths = innerWidth; addEventListener("resize", () => (document.documentElement.dataset.widths += " " + innerWidth));</script>`);
+  }
+  if (u.pathname === "/wide.css") {
+    res.setHeader("content-type", "text/css");
+    return res.end("main { color: blue }");
   }
   if (u.pathname === "/lib.js") return res.end("var LIB = 42;");
   if (u.pathname === "/upd.user.js") return res.end(updScript("2.0"));
@@ -96,11 +121,22 @@ write("peek.user.js", `// ==UserScript==\n// @name Peek\n// @match http://127.0.
 write("filtered.user.js", `// ==UserScript==\n// @name Filtered\n// @include /127\\.0\\.0\\.1:8123\\/page\\.html\\?yes/\n// @inject-into content\n// ==/UserScript==\ndocument.documentElement.dataset.filtered = "yes";\n`);
 
 // ---- browser ----
+const headed = Boolean(process.env.HEADED);
 const ctx = await chromium.launchPersistentContext(path.join(HERE, "profile"), {
   channel: "chromium",
-  headless: true,
+  headless: !headed,
+  // Headed, pages get the window's real size, as for users: Playwright's own
+  // fixed viewport is undone when screenshot puts a tab's width back.
+  ...(headed && { viewport: null }),
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
 });
+let recorder;
+if (headed && process.env.RECORD) {
+  const [w, h] = [1400, 900];
+  recorder = spawn("ffmpeg", ["-y", "-loglevel", "error", "-f", "x11grab", "-video_size", `${w}x${h}`, "-framerate", "10", "-i", process.env.DISPLAY, path.resolve(process.env.RECORD)], {
+    stdio: ["pipe", "inherit", "inherit"],
+  });
+}
 const page0 = ctx.pages()[0] ?? (await ctx.newPage());
 let [sw] = ctx.serviceWorkers();
 if (!sw) sw = await ctx.waitForEvent("serviceworker");
@@ -277,6 +313,34 @@ for (let i = 0; i < 40 && !fs.readFileSync(path.join(MODS, "upd.user.js"), "utf8
 check("…and installs it", fs.readFileSync(path.join(MODS, "upd.user.js"), "utf8").includes("// v2.0"));
 await updPage.close();
 
+// Browser tools. screenshot at other widths resizes the tab's viewport
+// through the debugger, then puts it back. (On localhost, where no mods run.)
+const layoutPage = await ctx.newPage();
+await layoutPage.goto("http://localhost:8123/layout.html");
+const layoutTab = await worker().evaluate(() => chrome.tabs.query({ url: "http://localhost/layout.html" }).then((t) => t[0].id));
+await worker().evaluate((t) => chrome.tabs.update(t, { active: true }), layoutTab);
+const layout = await worker().evaluate((t) => __eyepatchTest.pageLayout(t), layoutTab);
+check("page layout: breakpoints from media queries", JSON.stringify(layout.breakpoints) === "[720,1000,1400]" && layout.breakpointsPartial === false, JSON.stringify(layout));
+const widthBefore = await layoutPage.evaluate(() => innerWidth);
+const shots = await worker()
+  .evaluate((t) => __eyepatchTest.tools.screenshot({ tabId: t, widths: [390, 2000] }), layoutTab)
+  .catch((e) => ({ error: e.message }));
+check(
+  "screenshot at widths",
+  shots.shots?.map((s) => `${s.viewportWidth}:${s.width}`).join() === "390:390,2000:1568" && shots.shots[1].cssPxPerImagePx > 1.27,
+  JSON.stringify(shots.error ?? shots.shots?.map(({ base64, ...s }) => s)),
+);
+const seen = (await layoutPage.evaluate(() => document.documentElement.dataset.widths)).split(" ").map(Number);
+check("…the page sees each width", seen.includes(390) && seen.includes(2000), seen.join());
+for (let i = 0; i < 20 && (await layoutPage.evaluate(() => document.documentElement.dataset.widths)).split(" ").at(-1) !== String(widthBefore); i++) await layoutPage.waitForTimeout(100);
+const after = await layoutPage.evaluate(() => [innerWidth, document.documentElement.dataset.widths]);
+check("…and gets its width back", after[0] === widthBefore && after[1].endsWith(` ${widthBefore}`), after.join(" / "));
+// (Playwright has its own debugger session on every page, so check that ours
+// is gone by attaching again.)
+const reattach = await worker().evaluate((t) => chrome.debugger.attach({ tabId: t }, "1.3").then(() => chrome.debugger.detach({ tabId: t })).then(() => "ok", (e) => e.message), layoutTab);
+check("…and detaches", reattach === "ok", reattach);
+await layoutPage.close();
+
 // Mods keep running with Agent Bridge stopped (and gone, so the extension
 // can't start it again) and the service worker restarted.
 fs.rmSync(HOSTS, { recursive: true, force: true });
@@ -296,6 +360,10 @@ check("…with their GM storage", Number(await waitDs("count")) === before + 1, 
 check("no console errors from mods", !errors.some((e) => /\[mod /.test(e)), errors.join("\n"));
 console.log(failures ? `\n${failures} failed` : "\nall passed");
 if (failures) console.log("--- bridge log ---\n" + bridgeLog().slice(-3000));
+if (recorder) {
+  recorder.stdin.end("q");
+  await new Promise((r) => recorder.on("exit", r));
+}
 await ctx.close();
 server.close();
 fs.rmSync(HERE, { recursive: true, force: true });

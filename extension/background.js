@@ -414,11 +414,17 @@ async function pageLayout(tabId) {
   const read = inPage(tabId, () => {
     const found = new Set();
     let partial = false;
-    const px = (n, unit) => Math.round(unit === "px" ? n : n * 16); // em/rem in media queries are 16px
+    // Each breakpoint as the narrowest width of the wider layout: min-width:
+    // 720px and max-width: 719px (or 719.98px, or 44.9375em) are all 720.
+    const px = (n, unit) => (unit === "px" ? n : n * 16); // em/rem in media queries are 16px
     const note = (text) => {
-      for (const m of text.matchAll(/(?:min|max)-width\s*:\s*([\d.]+)(px|r?em)|width\s*[<>]=?\s*([\d.]+)(px|r?em)|([\d.]+)(px|r?em)\s*[<>]=?\s*width/g)) {
-        const [n, unit] = m[1] ? [m[1], m[2]] : m[3] ? [m[3], m[4]] : [m[5], m[6]];
-        found.add(px(parseFloat(n), unit));
+      const re = /(min|max)-width\s*:\s*([\d.]+)(px|r?em)|width\s*([<>]=?)\s*([\d.]+)(px|r?em)|([\d.]+)(px|r?em)\s*([<>]=?)\s*width/g;
+      for (const m of text.matchAll(re)) {
+        // As "width <op> n": >= and min-width start the wider layout at n; >,
+        // <= and max-width just above it.
+        const flip = { "<": ">", "<=": ">=", ">": "<", ">=": "<=" };
+        const [op, n] = m[1] ? [m[1] === "min" ? ">=" : "<=", px(+m[2], m[3])] : m[4] ? [m[4], px(+m[5], m[6])] : [flip[m[9]], px(+m[7], m[8])];
+        found.add(op === ">=" || op === "<" ? Math.ceil(n) : Math.floor(n) + 1);
       }
     };
     const walk = (rules, depth) => {
@@ -442,7 +448,7 @@ async function pageLayout(tabId) {
     };
     for (const s of document.styleSheets) sheet(s, 0);
     for (const s of document.adoptedStyleSheets ?? []) sheet(s, 0);
-    // max-width: 719px and min-width: 720px are the same breakpoint.
+    // Near-duplicates (min-width: 768px next to max-width: 767.5px) are one.
     const breakpoints = [...found]
       .filter((w) => w >= 240 && w <= 3840)
       .sort((a, b) => a - b)

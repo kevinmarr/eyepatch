@@ -353,7 +353,10 @@ and preprocessors (`@preprocessor stylus`/`less`) aren't supported.
   in Playwright's Chromium, which starts a real Agent Bridge (registered as
   the test profile's native messaging host), and checks that mods run: styles,
   hot swap, userscripts and their GM functions, menu commands, install from a
-  URL, and import; CI runs it on Linux (`.github/workflows/e2e.yml`). `npm run test:gm` runs `scripts/gm/suite.user.js` and
+  URL, import, and the browser tools; CI runs it on Linux
+  (`.github/workflows/e2e.yml`). `HEADED=1` runs it in a window (under
+  `xvfb-run` where there's no display) and `RECORD=out.mp4` records the
+  screen; see `.claude/skills/eyepatch-browser-testing`. `npm run test:gm` runs `scripts/gm/suite.user.js` and
   compares every result with `scripts/gm/reference.json`, recorded from
   Violentmonkey (`npm run test:gm -- --reference <unpacked Violentmonkey MV3>`
   records it again). Differences on purpose are in
