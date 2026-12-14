@@ -45,6 +45,17 @@ const label = (tabId) => (tabs.length > 1 ? `[tab ${tabId}] ` : "");
 link.send(JSON.stringify({ type: "hello", tabs: tabs.map((t) => t.tab) }));
 for (const t of tabs) link.send(JSON.stringify({ type: "open_chat", tabId: t.tab }));
 
+const listed = new Set(); // agent ids the registry has
+const waitingForRegistry = new Map(); // tab → the agent it's to switch to
+function selectAgent(tab, agent) {
+  waitingForRegistry.delete(tab);
+  const st = state.get(tab);
+  if (st.selecting) return;
+  st.selecting = true;
+  console.log(`${label(tab)}[chat] switching to ${agent}`);
+  link.send(JSON.stringify({ type: "agent_select", tabId: tab, id: agent }));
+}
+
 let pageCalls = 0;
 const decoder = new Decoder();
 bridge.stdout.on("data", (chunk) => decoder.push(chunk).forEach(onMessage));
@@ -58,6 +69,9 @@ function onMessage(msg) {
   const st = t && state.get(t.tab);
   switch (msg.type) {
     case "agents": {
+      // Pick agents once the registry lists them (it loads after startup).
+      for (const a of msg.agents.list ?? []) listed.add(a.id);
+      for (const [tab, agent] of waitingForRegistry) if (listed.has(agent)) selectAgent(tab, agent);
       const ins = msg.agents.installing;
       if (ins) process.stdout.write(`\r[agents] ${ins.phase} ${ins.id} ${ins.version} ${ins.received ? Math.round(ins.received / 1e6) + " MB" : ""} ${ins.detail ?? ""}`.slice(0, 160).padEnd(80));
       else if (msg.agents.installError) {
@@ -70,11 +84,8 @@ function onMessage(msg) {
       if (!t || !st) break;
       const c = msg.chat;
       if (t.agent && c.agentId !== t.agent) {
-        if (!st.selecting) {
-          st.selecting = true;
-          console.log(`${label(t.tab)}[chat] switching to ${t.agent}`);
-          link.send(JSON.stringify({ type: "agent_select", tabId: t.tab, id: t.agent }));
-        }
+        if (listed.has(t.agent)) selectAgent(t.tab, t.agent);
+        else waitingForRegistry.set(t.tab, t.agent);
         break;
       }
       if (!c.agentId) console.log(`${label(t.tab)}[chat] no agent chosen; set FAKE_AGENT=claude-acp`);

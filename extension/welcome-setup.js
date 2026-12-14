@@ -164,7 +164,7 @@ const SCREENS = {
     return {
       title: "Make your first mod",
       body:
-        `<ol class="try-steps">${steps.map((x, i) => `<li><span class="step">${i + 1}</span><div class="text">${x}</div></li>`).join("")}</ol>` +
+        `<ol class="numbered">${steps.map((x, i) => `<li><span class="step">${i + 1}</span><div class="text">${x}</div></li>`).join("")}</ol>` +
         `<div class="ideas"><p>Need inspiration? Try these</p>` +
         `<div class="chips" role="list">${EXAMPLES.map((x, i) => `<button type="button" class="chip" role="listitem" data-example="${i}">${icon(x.icon, { size: 15 })}<span>${esc(x.label)}</span></button>`).join("")}</div></div>`,
     };

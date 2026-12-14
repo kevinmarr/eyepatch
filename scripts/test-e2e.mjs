@@ -3,7 +3,8 @@
 // test profile's native messaging host) on a temporary EYEPATCH_HOME, and
 // serves test pages on 127.0.0.1:8123.
 // Run with: npm run test:e2e (needs Playwright and its Chromium, and port
-// 8123 free).
+// 8123 free). CHROMIUM_PATH=<executable> runs another Chromium than the one
+// Playwright installs.
 //
 // HEADED=1 runs Chromium in a window instead of headless, which shows Chrome's
 // own UI (infobars, the side panel, how the page moves). With no display, run
@@ -66,6 +67,10 @@ const server = http.createServer((req, res) => {
     res.setHeader("content-type", "text/css");
     return res.end("main { color: blue }");
   }
+  if (u.pathname === "/chat.html") {
+    res.setHeader("content-type", "text/html");
+    return res.end(`<!doctype html><title>Chat page</title><h2 id="chat-title">Chat here</h2>`);
+  }
   if (u.pathname === "/lib.js") return res.end("var LIB = 42;");
   if (u.pathname === "/upd.user.js") return res.end(updScript("2.0"));
   if (u.pathname === "/note.txt") return res.end("a note");
@@ -79,6 +84,10 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(8123, "127.0.0.1", r));
 
 // ---- Agent Bridge ----
+// Its agent is the scripted fake one (agent-bridge/tests/fake-agent.mjs):
+// Chromium passes this on to the Agent Bridge it starts.
+// (Agent Bridge splits it on spaces, so the path must have none.)
+process.env.EYEPATCH_AGENT = `node ${path.join(ROOT, "agent-bridge", "tests", "fake-agent.mjs")}`;
 // Chromium looks for native messaging hosts in the profile folder too.
 const HOSTS = path.join(HERE, "profile", "NativeMessagingHosts");
 spawnSync(buildBridge(), ["install", "--dir", HOSTS], { env: { ...process.env, EYEPATCH_HOME: HOME }, stdio: "inherit" });
@@ -124,6 +133,9 @@ write("filtered.user.js", `// ==UserScript==\n// @name Filtered\n// @include /12
 const headed = Boolean(process.env.HEADED);
 const ctx = await chromium.launchPersistentContext(path.join(HERE, "profile"), {
   channel: "chromium",
+  // CHROMIUM_PATH: a Chromium other than the one this Playwright downloads
+  // (e.g. one preinstalled for an older Playwright).
+  ...(process.env.CHROMIUM_PATH && { executablePath: process.env.CHROMIUM_PATH }),
   headless: !headed,
   // Headed, pages get the window's real size, as for users: Playwright's own
   // fixed viewport is undone when screenshot puts a tab's width back.
@@ -428,6 +440,68 @@ await worker().evaluate(async (t) => {
   __eyepatchTest.chats.delete(t);
 }, tabId);
 check("…until the turn ends", (await page.evaluate(() => window.marker).catch(() => "reloading")) !== 3);
+
+// A chat in the side panel, with the fake agent: each message is its script
+// (see fake-agent.mjs). Tools, a permission, a question and the mod it
+// writes, and stopping a turn.
+{
+  const chatPage = await ctx.newPage();
+  await chatPage.goto("http://localhost:8123/chat.html"); // (where no other mods run)
+  const chatTab = await worker().evaluate(() => chrome.tabs.query({ url: "http://localhost/chat.html" }).then((t) => t[0].id));
+  await worker().evaluate((t) => chrome.tabs.update(t, { active: true }), chatTab);
+  const side = await ctx.newPage();
+  await side.goto(`chrome-extension://${id}/sidepanel.html?tab=${chatTab}`);
+  const thread = side.locator("#thread");
+  const say = async (text) => {
+    await side.locator("#send:enabled").waitFor({ timeout: 15000 }).catch(() => {});
+    await side.locator("#input").fill(text);
+    await side.locator("#send").click({ timeout: 5000 }).catch((e) => check(`send "${text.slice(0, 40)}"`, false, e.message.split("\n")[0]));
+  };
+  const shows = async (text, ms = 10000) => {
+    await thread.getByText(text).first().waitFor({ timeout: ms }).catch(() => {});
+    return thread.innerText();
+  };
+  // The agent starts when the panel opens.
+  await side.locator("#agent").waitFor({ timeout: 10000 }).catch(() => {});
+  check("side panel shows the agent", /Fake Agent/.test(await side.locator("#agent").innerText().catch(() => "")), await side.locator("#agent").innerText().catch(() => ""));
+
+  await say("call get_tab; say turn-one-done");
+  let text = await shows("turn-one-done");
+  check("chat: the agent's tool call reaches the page", /turn-one-done/.test(text) && /localhost:8123\/chat\.html/.test(text), text.slice(-500));
+  await side.locator("#send:not([hidden])").waitFor({ timeout: 5000 }).catch(() => {});
+
+  await say('permission mcp__eyepatch__run_js; call run_js {"code":"document.title"}; say ran-it');
+  const request = side.locator("section.request");
+  await request.waitFor({ timeout: 10000 }).catch(() => {});
+  check("chat: a permission request shows", await request.isVisible().catch(() => false));
+  await request.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 5000 }).catch(() => {});
+  text = await shows("ran-it");
+  check("chat: allowed, the tool runs", /ran-it/.test(text) && /Chat page/.test(text), text.slice(-500));
+  await side.locator("#send:not([hidden])").waitFor({ timeout: 5000 }).catch(() => {});
+
+  // (The fake agent reads \n in a step as a new line.)
+  const css = '/* ==UserStyle==\\n@name Chat color\\n==/UserStyle== */\\n@-moz-document domain("localhost") {\\n  #chat-title { color: {answer}; }\\n}\\n';
+  await say(`ask Which color? | Red | Blue; edit chat.user.css ${css}; say styled`);
+  const blue = side.locator("section.request.ask button.choice", { hasText: "Blue" });
+  await blue.waitFor({ timeout: 10000 }).catch(() => {});
+  check("chat: the agent's question shows", await blue.isVisible().catch(() => false));
+  await blue.click({ timeout: 5000 }).catch(() => {});
+  text = await shows("styled");
+  check("chat: the answer reaches the agent", /You chose: blue/.test(text), text.slice(-500));
+  const titleColor = () => chatPage.evaluate(() => getComputedStyle(document.getElementById("chat-title")).color);
+  for (let i = 0; i < 50 && (await titleColor()) !== "rgb(0, 0, 255)"; i++) await chatPage.waitForTimeout(100);
+  check("chat: the mod the agent wrote applies", (await titleColor()) === "rgb(0, 0, 255)", await titleColor());
+  await side.locator("#send:not([hidden])").waitFor({ timeout: 5000 }).catch(() => {});
+
+  await say("wait");
+  await shows("Waiting");
+  await side.locator("#stop").click({ timeout: 5000 }).catch(() => {});
+  text = await shows("Stopped.");
+  check("chat: stopping ends the turn", /Stopped\./.test(text), text.slice(-300));
+  await side.close();
+  await chatPage.close();
+  fs.rmSync(path.join(MODS, "chat.user.css"), { force: true });
+}
 
 // Mods keep running with Agent Bridge stopped (and gone, so the extension
 // can't start it again) and the service worker restarted.

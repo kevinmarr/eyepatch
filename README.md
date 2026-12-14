@@ -29,8 +29,8 @@ messaging), and stops it when Chrome quits. Nothing listens on a port.
    ([zip](https://github.com/kevinmarr/eyepatch/archive/refs/heads/main.zip)),
    open `chrome://extensions`, turn on **Developer mode**, click **Load
    unpacked** and pick the `extension/` folder.
-2. Chrome opens Eyepatch's welcome page, which shows what Eyepatch does and
-   then walks through setup. Its first step is installing Eyepatch Agent
+2. Chrome opens Eyepatch's welcome page, which lists the setup steps and
+   then walks through them. Its first step is installing Eyepatch Agent
    Bridge, and you don't need to download anything yourself. On macOS and
    Windows it's an **Install** button: it downloads a signed installer from
    the [release](https://github.com/kevinmarr/eyepatch/releases) (a
@@ -361,12 +361,24 @@ and preprocessors (`@preprocessor stylus`/`less`) aren't supported.
 - **Tests:** `cargo test` checks match patterns, mod parsing, the native
   messaging format, and Agent Bridge end to end as Chrome runs it (with a fake
   agent, `tests/fake-agent.mjs`, using the browser tools; it needs `node`).
+  The fake agent plays each prompt as a script of steps (tool calls, plans,
+  permission requests, `ask_user`, mod edits, waiting to be cancelled,
+  errors), or a named scenario (`scenario tools`, `mod`, `ask`, `guard`); its
+  header lists them. It also works with the fake extension:
+  `EYEPATCH_AGENT="node agent-bridge/tests/fake-agent.mjs" npm run fake-extension "scenario mod"`.
+  `LIVE_AGENT=1 npm run test:live` runs two turns with the real Claude Code
+  agent (installed from the ACP registry on a temporary home); it's opt-in,
+  since it uses a real model. In Claude Code cloud sessions the agent works
+  with no key; elsewhere set `ANTHROPIC_API_KEY` (it unsets
+  `ANTHROPIC_BASE_URL` and keeps your own Claude Code sign-in out).
   The scripts below are in the `package.json` at the repository's root: run
   `npm install` there once. `npm run test:e2e` loads the extension
   in Playwright's Chromium, which starts a real Agent Bridge (registered as
   the test profile's native messaging host), and checks that mods run: styles,
   hot swap, userscripts and their GM functions, menu commands, install from a
-  URL, import, and the browser tools; CI runs it on Linux
+  URL, import, the browser tools, and a chat in the side panel with the fake
+  agent (tools, a permission, a question, the mod it writes, stopping);
+  `CHROMIUM_PATH` runs another Chromium than Playwright's. CI runs it on Linux
   (`.github/workflows/e2e.yml`). `HEADED=1` runs it in a window (under
   `xvfb-run` where there's no display) and `RECORD=out.mp4` records the
   screen; see `.claude/skills/eyepatch-browser-testing`. `npm run test:gm` runs `scripts/gm/suite.user.js` and
