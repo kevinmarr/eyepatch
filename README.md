@@ -341,12 +341,25 @@ and preprocessors (`@preprocessor stylus`/`less`) aren't supported.
 - **Tests:** `cargo test` checks match patterns, mod parsing, the native
   messaging format, and Agent Bridge end to end as Chrome runs it (with a fake
   agent, `tests/fake-agent.mjs`, using the browser tools; it needs `node`).
+  The fake agent plays each prompt as a script of steps (tool calls, plans,
+  permission requests, `ask_user`, mod edits, waiting to be cancelled,
+  errors), or a named scenario (`scenario tools`, `mod`, `ask`, `guard`); its
+  header lists them. It also works with the fake extension:
+  `EYEPATCH_AGENT="node agent-bridge/tests/fake-agent.mjs" npm run fake-extension "scenario mod"`.
+  `LIVE_AGENT=1 npm run test:live` runs two turns with the real Claude Code
+  agent (installed from the ACP registry on a temporary home); it's opt-in,
+  since it uses a real model. In Claude Code cloud sessions the agent works
+  with no key; elsewhere set `ANTHROPIC_API_KEY` (it unsets
+  `ANTHROPIC_BASE_URL` and keeps your own Claude Code sign-in out).
   The scripts below are in the `package.json` at the repository's root: run
   `npm install` there once. `npm run test:e2e` loads the extension
   in Playwright's Chromium, which starts a real Agent Bridge (registered as
   the test profile's native messaging host), and checks that mods run: styles,
   hot swap, userscripts and their GM functions, menu commands, install from a
-  URL, and import; CI runs it on Linux (`.github/workflows/e2e.yml`). `npm run test:gm` runs `scripts/gm/suite.user.js` and
+  URL, import, and a chat in the side panel with the fake agent (tools, a
+  permission, a question, the mod it writes, stopping); `CHROMIUM_PATH` runs
+  another Chromium than Playwright's. CI runs it on Linux
+  (`.github/workflows/e2e.yml`). `npm run test:gm` runs `scripts/gm/suite.user.js` and
   compares every result with `scripts/gm/reference.json`, recorded from
   Violentmonkey (`npm run test:gm -- --reference <unpacked Violentmonkey MV3>`
   records it again). Differences on purpose are in

@@ -191,7 +191,7 @@ fn host_end_to_end() {
     let call = host.next(|m| m["type"] == "tool_call" && m["method"] == "get_tab");
     assert_eq!(call["params"]["tabId"], 1);
     host.send(json!({ "type": "tool_result", "id": call["id"], "result": { "url": "https://example.com/from-the-tab" } }));
-    let reply = host.next(|m| m["type"] == "session_update");
+    let reply = host.next(|m| m["type"] == "session_update" && m["update"]["sessionUpdate"] == "agent_message_chunk");
     assert!(reply["update"].to_string().contains("from-the-tab"));
     host.next(|m| m["type"] == "turn_end");
 
@@ -212,5 +212,189 @@ fn host_end_to_end() {
     assert_eq!(sockets(), 0);
     assert_eq!(std::fs::read_dir(home.join("sessions")).unwrap().count(), 1); // the chat was saved
     assert!(std::fs::read_to_string(home.join("logs/agent-bridge.log")).unwrap().contains("extension disconnected"));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+impl Host {
+    /// Send the user's message in `tab`'s chat, on https://example.com/.
+    fn prompt(&mut self, tab: i64, text: &str) {
+        self.send(
+            json!({ "type": "prompt", "tabId": tab, "text": text, "page": { "tabId": tab, "url": "https://example.com/", "title": "Example" } }),
+        );
+    }
+
+    /// The next browser tool call the agent makes (`method`), and its params.
+    fn tool_call(&mut self, method: &str) -> (Value, Value) {
+        let call = self.next(|m| m["type"] == "tool_call" && m["method"] == method);
+        (call["id"].clone(), call["params"].clone())
+    }
+
+    fn answer(&mut self, id: Value, result: Value) {
+        self.send(json!({ "type": "tool_result", "id": id, "result": result }));
+    }
+
+    /// Answer the next apply_mods push; returns its params.
+    fn mods_pushed(&mut self) -> Value {
+        let (id, params) = self.tool_call("apply_mods");
+        self.answer(id, json!({ "errors": {} }));
+        params
+    }
+
+    /// Everything `tab`'s chat gets (but chat state) until its turn ends: the
+    /// events, and the turn's stop reason.
+    fn turn(&mut self, tab: i64) -> (Vec<Value>, Value) {
+        let mut events = vec![];
+        loop {
+            let m = self.next(|m| m["tabId"] == tab && m["type"] != "chat");
+            if m["type"] == "turn_end" {
+                return (events, m["stopReason"].clone());
+            }
+            events.push(m);
+        }
+    }
+}
+
+/// The agent's message text in `events`.
+fn said(events: &[Value]) -> String {
+    events
+        .iter()
+        .filter(|e| e["type"] == "session_update" && e["update"]["sessionUpdate"] == "agent_message_chunk")
+        .filter_map(|e| e["update"]["content"]["text"].as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn updates<'a>(events: &'a [Value], kind: &'a str) -> impl Iterator<Item = &'a Value> + 'a {
+    events.iter().filter(move |e| e["type"] == "session_update" && e["update"]["sessionUpdate"] == kind).map(|e| &e["update"])
+}
+
+/// The fake agent's multi-step scenarios (see tests/fake-agent.mjs), through
+/// Agent Bridge as the extension sees them.
+#[test]
+fn host_agent_scenarios() {
+    let home = std::env::temp_dir().join(format!("eyepatch-scenarios-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(home.join("mods")).unwrap();
+    let mut host = Host::start(&home);
+    host.next(|m| m["type"] == "bridge_info");
+    host.send(json!({ "type": "hello", "tabs": [1, 2] }));
+    host.mods_pushed();
+
+    // A new session starts in accept-edits mode, with the agent's model picker.
+    host.send(json!({ "type": "open_chat", "tabId": 1 }));
+    let chat = host.next(|m| m["type"] == "chat" && m["tabId"] == 1 && m["chat"]["sessionId"].is_string());
+    assert_eq!(chat["chat"]["mode"]["current"], "acceptEdits");
+    assert_eq!(chat["chat"]["model"]["current"], "fast");
+    host.send(json!({ "type": "set_model", "tabId": 1, "value": "smart" }));
+    host.next(|m| m["type"] == "chat" && m["tabId"] == 1 && m["chat"]["model"]["current"] == "smart");
+
+    // Several browser tools in one turn, with a plan, each reported as a tool call.
+    host.prompt(1, "scenario tools");
+    let (id, _) = host.tool_call("get_tab");
+    host.answer(id, json!({ "url": "https://example.com/from-the-tab" }));
+    let (id, params) = host.tool_call("query_selector_all");
+    assert_eq!(params["selector"], "h1");
+    assert_eq!(params["tabId"], 1);
+    host.answer(id, json!({ "total": 1, "elements": [{ "tag": "h1", "text": "Hello heading" }] }));
+    let (id, params) = host.tool_call("get_page_content");
+    assert_eq!(params["format"], "text");
+    host.answer(id, json!({ "content": "Hello page text" }));
+    let (events, stop) = host.turn(1);
+    assert_eq!(stop, "end_turn");
+    assert_eq!(updates(&events, "plan").next().unwrap()["entries"].as_array().unwrap().len(), 3);
+    assert_eq!(updates(&events, "tool_call").count(), 3);
+    assert_eq!(updates(&events, "tool_call_update").filter(|u| u["status"] == "completed").count(), 3);
+    let text = said(&events);
+    for part in ["from-the-tab", "Hello heading", "Hello page text", "Done looking."] {
+        assert!(text.contains(part), "{part} missing from {text}");
+    }
+
+    // A tool that needs permission: rejected, then allowed.
+    host.prompt(1, "scenario guard");
+    let ask = host.next(|m| m["type"] == "permission_request" && m["tabId"] == 1);
+    assert!(ask["toolCall"]["title"].as_str().unwrap().contains("run_js"));
+    host.send(json!({ "type": "permission_response", "id": ask["id"], "optionId": "reject" }));
+    let (events, stop) = host.turn(1);
+    assert_eq!(stop, "end_turn");
+    assert!(said(&events).contains("Permission denied."));
+    assert!(events.iter().any(|e| e["type"] == "permission_resolved" && e["option"]["kind"] == "reject_once"));
+    host.prompt(1, "scenario guard");
+    let ask = host.next(|m| m["type"] == "permission_request" && m["tabId"] == 1);
+    host.send(json!({ "type": "permission_response", "id": ask["id"], "optionId": "allow" }));
+    let (id, params) = host.tool_call("run_js");
+    assert_eq!(params["code"], "1 + 1");
+    host.answer(id, json!(2));
+    let (events, _) = host.turn(1);
+    assert!(said(&events).contains("Ran it."));
+    // Read-only browser tools don't ask.
+    host.prompt(1, "permission mcp__eyepatch__get_tab; say allowed");
+    let (events, _) = host.turn(1);
+    assert!(!events.iter().any(|e| e["type"] == "permission_request"));
+    assert!(said(&events).contains("allowed"));
+
+    // ask_user, then a mod edit with the answer: the edit reloads only this tab.
+    host.prompt(1, "scenario ask");
+    let q = host.next(|m| m["type"] == "question" && m["tabId"] == 1);
+    assert_eq!(q["questions"][0]["question"], "Which color?");
+    host.send(json!({ "type": "question_response", "id": q["id"], "answers": [{ "selected": ["Blue"] }] }));
+    let pushed = host.mods_pushed();
+    assert_eq!(pushed["changed"], json!(["color.user.css"]));
+    assert_eq!(pushed["reloadTabs"], json!([1]));
+    let (events, stop) = host.turn(1);
+    assert_eq!(stop, "end_turn");
+    assert!(said(&events).contains("You chose: blue"));
+    assert!(std::fs::read_to_string(home.join("mods/color.user.css")).unwrap().contains("color: blue;"));
+
+    // The agent remembers the conversation.
+    host.prompt(1, "say first");
+    host.turn(1);
+    host.prompt(1, "recall");
+    let (events, _) = host.turn(1);
+    assert!(said(&events).contains("You said: say first"), "{}", said(&events));
+
+    // Busy while a turn runs; stopping it cancels the turn.
+    host.prompt(1, "wait");
+    host.next(|m| m["tabId"] == 1 && m["type"] == "session_update" && m["update"].to_string().contains("Waiting"));
+    host.prompt(1, "say too soon");
+    host.next(|m| m["tabId"] == 1 && m["type"] == "error" && m["message"].as_str().unwrap().contains("busy"));
+    host.send(json!({ "type": "cancel", "tabId": 1 }));
+    assert_eq!(host.turn(1).1, "cancelled");
+    // Stopping while it waits for permission withdraws the request.
+    host.prompt(1, "permission mcp__eyepatch__run_js");
+    host.next(|m| m["type"] == "permission_request" && m["tabId"] == 1);
+    host.send(json!({ "type": "cancel", "tabId": 1 }));
+    let (events, stop) = host.turn(1);
+    assert_eq!(stop, "cancelled");
+    assert!(events.iter().any(|e| e["type"] == "permission_resolved" && e["option"].is_null()));
+
+    // A failed prompt shows the agent's error.
+    host.prompt(1, "fail boom");
+    let (events, stop) = host.turn(1);
+    assert_eq!(stop, "error");
+    assert!(events.iter().any(|e| e["type"] == "error" && e["message"] == "boom"), "{events:?}");
+
+    // Two tabs at once, each with its own session, and the model picked before.
+    host.send(json!({ "type": "open_chat", "tabId": 2 }));
+    let chat2 = host.next(|m| m["type"] == "chat" && m["tabId"] == 2 && m["chat"]["sessionId"].is_string());
+    assert_ne!(chat2["chat"]["sessionId"], chat["chat"]["sessionId"]);
+    assert_eq!(chat2["chat"]["model"]["current"], "smart");
+    host.prompt(1, "call get_tab");
+    host.prompt(2, "call get_tab");
+    for _ in 0..2 {
+        let (id, params) = host.tool_call("get_tab");
+        let tab = params["tabId"].as_i64().unwrap();
+        host.answer(id, json!({ "url": format!("https://example.com/tab-{tab}") }));
+    }
+    for tab in [1, 2] {
+        let (events, _) = host.turn(tab);
+        assert!(said(&events).contains(&format!("tab-{tab}")));
+    }
+
+    host.stdin.take();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while host.child.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline, "didn't exit");
+        std::thread::sleep(Duration::from_millis(50));
+    }
     let _ = std::fs::remove_dir_all(&home);
 }
