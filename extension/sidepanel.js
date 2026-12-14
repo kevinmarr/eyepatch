@@ -1531,12 +1531,6 @@ function renderRatePrompt(e) {
   });
 }
 
-// ---------- screenshots of a tab the user left ----------
-
-/**
- * Chrome can only screenshot the tab in front. When the user is elsewhere the
- * screenshot waits; a notification and the toolbar badge bring them back.
- */
 // ---------- copy buttons in code blocks ----------
 
 thread.addEventListener("click", async (e) => {

@@ -185,8 +185,8 @@ with a per-chat token that ties its tool calls to that chat's tab.
 
 While it works, the agent uses a **workspace**: a tab of its own, opened in
 the background at the page your message was about, in a collapsed "Eyepatch"
-tab group at the end of the tab strip. It reloads, navigates and resizes the
-workspace, so you can keep using your tab; it can also read your tab, as you
+tab group right after your tab, and laid out at your tab's viewport size. It
+reloads, navigates and resizes the workspace, so you can keep using your tab; it can also read your tab, as you
 see it, but never reloads, navigates or resizes it. Its CSS changes reach
 your tab live; its script changes reload your tab once, when its turn ends.
 The workspace closes then too. Where Eyepatch can't run mods (chrome://
@@ -200,8 +200,12 @@ that one tab, resizes its viewport the way DevTools' device toolbar does if
 asked, captures, and puts the width back. While it's attached, Chrome shows
 "Eyepatch started debugging this browser" (in every tab; it doesn't mean
 Eyepatch can see them), and it stays attached for 5 seconds after a
-screenshot so a run of them shows the bar once. The agent only chooses the
-widths; it can't send debugger commands of its own.
+screenshot so a run of them shows the bar once. Eyepatch also attaches to
+the workspace to wake it if Chrome froze it in the background, and, if you
+resize the window or side panel mid-turn so your tab's width no longer
+matches it, to hold it at your size until the turn ends (with the bar up).
+The agent only chooses the widths; it can't send debugger commands of its
+own.
 
 ## Signing in
 
