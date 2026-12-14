@@ -17,6 +17,7 @@
     "tabs",
     "scripting",
     "storage",
+    "tabGroups",
     "alarms",
     "contextMenus",
     "debugger",

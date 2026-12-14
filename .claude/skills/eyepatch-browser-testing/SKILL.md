@@ -28,6 +28,10 @@ notice.
   `worker().evaluate((t) => __eyepatchTest.tools.screenshot({ tabId: t, widths: [390] }), tabId)`.
   To expose more for a test, add to that line in the script. Never to the
   extension itself.
+- **Tools act on the agent's workspace tab** (a background tab per chat,
+  made on first use; see "the agent's workspace tab" in `background.js`), or
+  the user's with `tab: "user"`. The test drives turns by setting
+  `__eyepatchTest.chats` busy and calling `workspaceTurnEnded(tabId)`.
 - **The test's mods match `127.0.0.1`.** Serve pages that shouldn't run them
   (or bump their GM storage counts) from `localhost:8123`.
 - **The welcome tab opens on install** and can be the active tab. To test

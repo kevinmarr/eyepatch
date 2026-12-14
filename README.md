@@ -126,7 +126,8 @@ a standalone build instead, `cargo build --release`, then run
 Each tab has its own side panel and its own chat. Switching tabs hides the
 panel, and switching back shows it again with the conversation intact.
 Several tabs can have chats going at once, each with its own agent and model,
-and each agent's browser tools act only on its own tab. A chat continues if
+and each agent's browser tools act only on its own tab (and its workspace,
+below). A chat continues if
 the tab navigates to another page. Closing the tab ends the chat; it's saved
 in `~/.eyepatch/sessions/`.
 
@@ -182,17 +183,25 @@ pipe to Agent Bridge over a local socket (`~/.eyepatch/tools-<pid>.sock`,
 owner-only),
 with a per-chat token that ties its tool calls to that chat's tab.
 
-The agent can screenshot its tab whether or not you're looking at it, and at
-other viewport widths, to see layouts the page only has at those widths. A
-screenshot of the tab you're looking at, at its own width, is an ordinary
+While it works, the agent uses a **workspace**: a tab of its own, opened in
+the background at the page your message was about, in a collapsed "Eyepatch"
+tab group at the end of the tab strip. It reloads, navigates and resizes the
+workspace, so you can keep using your tab; it can also read your tab, as you
+see it, but never reloads, navigates or resizes it. Its CSS changes reach
+your tab live; its script changes reload your tab once, when its turn ends.
+The workspace closes then too. Where Eyepatch can't run mods (chrome://
+pages, the Web Store) there's no workspace, and the tools read your tab.
+
+The agent can screenshot either tab whether or not you're looking at it, and
+its workspace at other viewport widths, to see layouts the page only has at
+those widths. A screenshot of the tab you're looking at is an ordinary
 capture. The others go through Chrome's `debugger` API: Eyepatch attaches to
 that one tab, resizes its viewport the way DevTools' device toolbar does if
-asked, captures, and puts the width back right after. While it's attached,
-Chrome shows "Eyepatch started debugging this browser" (in every tab; it
-doesn't mean Eyepatch can see them), and it stays attached for 5 seconds
-after a screenshot so a run of them shows the bar once. If you're looking at
-the tab, you see it resize. The agent only chooses the widths; it can't send
-debugger commands of its own.
+asked, captures, and puts the width back. While it's attached, Chrome shows
+"Eyepatch started debugging this browser" (in every tab; it doesn't mean
+Eyepatch can see them), and it stays attached for 5 seconds after a
+screenshot so a run of them shows the bar once. The agent only chooses the
+widths; it can't send debugger commands of its own.
 
 ## Signing in
 

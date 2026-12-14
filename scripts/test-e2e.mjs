@@ -31,7 +31,7 @@ const HERE = fs.mkdtempSync(path.join(os.tmpdir(), "eyepatch-e2e-"));
 // (module-scoped) on globalThis.__eyepatchTest, so the test can call them.
 const EXT = path.join(HERE, "extension");
 fs.cpSync(path.join(ROOT, "extension"), EXT, { recursive: true });
-fs.appendFileSync(path.join(EXT, "background.js"), "\nglobalThis.__eyepatchTest = { tools, pageLayout };\n");
+fs.appendFileSync(path.join(EXT, "background.js"), "\nglobalThis.__eyepatchTest = { tools, pageLayout, chats, syncMods, mods: () => [...lastMods.values()], workspaces, pendingReloads, workspaceTurnEnded };\n");
 const HOME = path.join(HERE, "home");
 const MODS = path.join(HOME, "mods");
 fs.mkdirSync(MODS, { recursive: true });
@@ -313,8 +313,9 @@ for (let i = 0; i < 40 && !fs.readFileSync(path.join(MODS, "upd.user.js"), "utf8
 check("…and installs it", fs.readFileSync(path.join(MODS, "upd.user.js"), "utf8").includes("// v2.0"));
 await updPage.close();
 
-// Browser tools. screenshot at other widths resizes the tab's viewport
-// through the debugger, then puts it back. (On localhost, where no mods run.)
+// Browser tools. They act on the agent's workspace: a background tab of its
+// own, in a collapsed "Eyepatch" group, so the user's tab is left alone.
+// (On localhost, where no mods run.)
 const layoutPage = await ctx.newPage();
 await layoutPage.goto("http://localhost:8123/layout.html");
 const layoutTab = await worker().evaluate(() => chrome.tabs.query({ url: "http://localhost/layout.html" }).then((t) => t[0].id));
@@ -322,42 +323,84 @@ await worker().evaluate((t) => chrome.tabs.update(t, { active: true }), layoutTa
 const layout = await worker().evaluate((t) => __eyepatchTest.pageLayout(t), layoutTab);
 check("page layout: breakpoints from media queries", JSON.stringify(layout.breakpoints) === "[720,1000,1400]" && layout.breakpointsPartial === false, JSON.stringify(layout));
 const widthBefore = await layoutPage.evaluate(() => innerWidth);
-const shots = await worker()
-  .evaluate((t) => __eyepatchTest.tools.screenshot({ tabId: t, widths: [390, 2000] }), layoutTab)
-  .catch((e) => ({ error: e.message }));
+const tool = (name, args) => worker().evaluate(([n, a]) => __eyepatchTest.tools[n](a), [name, args]).catch((e) => ({ error: e.message }));
+const userWidths = () => layoutPage.evaluate(() => document.documentElement.dataset.widths);
+
+await layoutPage.evaluate(() => (window.marker = "user"));
+const inWorkspace = await tool("run_js", { tabId: layoutTab, code: "location.href + ' ' + (typeof window.marker)", world: "main" });
+const ws = await worker().evaluate(async (t) => {
+  const id = __eyepatchTest.workspaces.get(t)?.tabId;
+  const tab = id != null && (await chrome.tabs.get(id));
+  const group = tab && tab.groupId >= 0 && (await chrome.tabGroups.get(tab.groupId));
+  return { id, active: tab?.active, group: group && { title: group.title, collapsed: group.collapsed } };
+}, layoutTab);
+check("tools act on a workspace tab", inWorkspace === "http://localhost:8123/layout.html undefined" && ws.id !== layoutTab && ws.active === false, JSON.stringify({ inWorkspace, ws }));
+check("…in a collapsed Eyepatch group", ws.group?.title === "Eyepatch" && ws.group?.collapsed === true, JSON.stringify(ws.group));
+const inUserTab = await tool("run_js", { tabId: layoutTab, tab: "user", code: "window.marker", world: "main" });
+check("…and on the user's tab with tab: user", inUserTab === "user", JSON.stringify(inUserTab));
+
+const shots = await tool("screenshot", { tabId: layoutTab, widths: [390, 2000] });
 check(
   "screenshot at widths",
   shots.shots?.map((s) => `${s.viewportWidth}:${s.width}`).join() === "390:390,2000:1568" && shots.shots[1].cssPxPerImagePx > 1.27,
   JSON.stringify(shots.error ?? shots.shots?.map(({ base64, ...s }) => s)),
 );
-const seen = (await layoutPage.evaluate(() => document.documentElement.dataset.widths)).split(" ").map(Number);
-check("…the page sees each width", seen.includes(390) && seen.includes(2000), seen.join());
-for (let i = 0; i < 20 && (await layoutPage.evaluate(() => document.documentElement.dataset.widths)).split(" ").at(-1) !== String(widthBefore); i++) await layoutPage.waitForTimeout(100);
-const after = await layoutPage.evaluate(() => [innerWidth, document.documentElement.dataset.widths]);
-check("…and gets its width back", after[0] === widthBefore && after[1].endsWith(` ${widthBefore}`), after.join(" / "));
+// (Hidden, it hears about its width coming back a little later.)
+let wsSeen = [];
+for (let i = 0; i < 30; i++) {
+  wsSeen = String(await tool("run_js", { tabId: layoutTab, code: "document.documentElement.dataset.widths" })).split(" ").map(Number);
+  if (wsSeen.length > 1 && wsSeen.at(-1) === wsSeen[0]) break;
+  await layoutPage.waitForTimeout(100);
+}
+check("…the workspace sees each width, then its own again", wsSeen.includes(390) && wsSeen.includes(2000) && wsSeen.at(-1) === wsSeen[0], wsSeen.join());
+// (Headed, Chrome's debugging bar makes every tab shorter, which the page
+// hears as a resize; its width doesn't change.)
+check("…and the user's tab isn't resized", (await userWidths()).split(" ").every((w) => w === String(widthBefore)), await userWidths());
+check("…which can't be asked to", /workspace/.test((await tool("screenshot", { tabId: layoutTab, tab: "user", widths: [390] })).error ?? ""));
 // The debugger stays attached for a few seconds, so a run of screenshots
 // shows Chrome's bar once, then detaches. (Playwright has its own debugger
 // session on every page, so check ours by attaching again.)
 const reattach = () =>
-  worker().evaluate((t) => chrome.debugger.attach({ tabId: t }, "1.3").then(() => chrome.debugger.detach({ tabId: t })).then(() => "ok", (e) => e.message), layoutTab);
+  worker().evaluate((t) => chrome.debugger.attach({ tabId: t }, "1.3").then(() => chrome.debugger.detach({ tabId: t })).then(() => "ok", (e) => e.message), ws.id);
 const lingering = await reattach();
 check("…stays attached for a moment", /already attached/i.test(lingering), lingering);
 await layoutPage.waitForTimeout(5500);
 const detached = await reattach();
 check("…then detaches", detached === "ok", detached);
 
-// The tab doesn't need to be in front: the user is on another tab.
+await tool("navigate", { tabId: layoutTab, url: "http://localhost:8123/layout.html?moved" });
+await tool("reload_tab", { tabId: layoutTab });
+check("navigate and reload_tab leave the user's tab alone", layoutPage.url() === "http://localhost:8123/layout.html" && (await layoutPage.evaluate(() => window.marker)) === "user", layoutPage.url());
+
+// The user's tab, behind another one, can still be screenshotted.
 await worker().evaluate((t) => chrome.tabs.update(t, { active: true }), tabId);
-const behind = await worker()
-  .evaluate(async (t) => {
-    const plain = await __eyepatchTest.tools.screenshot({ tabId: t });
-    const narrow = await __eyepatchTest.tools.screenshot({ tabId: t, widths: [390] });
-    const { active } = await chrome.tabs.get(t);
-    return { active, plain: plain.shots?.map((s) => s.viewportWidth), narrow: narrow.shots?.map((s) => s.viewportWidth) };
-  }, layoutTab)
-  .catch((e) => ({ error: e.message }));
-check("screenshot of a background tab", behind.active === false && behind.plain?.[0] === widthBefore && behind.narrow?.[0] === 390, JSON.stringify(behind));
+const behind = await tool("screenshot", { tabId: layoutTab, tab: "user" });
+check("screenshot of the user's tab in the background", behind.shots?.[0]?.viewportWidth === widthBefore, JSON.stringify(behind.error ?? behind.shots?.map(({ base64, ...s }) => s)));
+await worker().evaluate((t) => __eyepatchTest.workspaceTurnEnded(t), layoutTab);
+const closed = await worker().evaluate((id) => chrome.tabs.get(id).then(() => false, () => true), ws.id);
+check("the workspace closes when the turn ends", closed);
 await layoutPage.close();
+
+// While the agent works, its script changes reload its workspace, and reach
+// the user's tab (reloading it) only when its turn ends.
+await page.evaluate(() => (window.marker = 3));
+const deferred = await worker().evaluate(async (t) => {
+  const T = __eyepatchTest;
+  T.chats.set(t, { busy: true });
+  await T.tools.run_js({ tabId: t, code: "document.documentElement.dataset.mark = 'ws'" });
+  const wsId = T.workspaces.get(t).tabId;
+  await T.syncMods(T.mods(), ["page.user.js"], [t]);
+  const [res] = await chrome.scripting.executeScript({ target: { tabId: wsId }, func: () => document.documentElement.dataset.mark ?? "reloaded" });
+  return { workspace: res.result, pending: T.pendingReloads.has(t) };
+}, tabId);
+check("an agent's script change reloads its workspace", deferred.workspace === "reloaded", JSON.stringify(deferred));
+check("…but not the user's tab yet", deferred.pending && (await page.evaluate(() => window.marker)) === 3);
+await worker().evaluate(async (t) => {
+  __eyepatchTest.chats.get(t).busy = false;
+  await __eyepatchTest.workspaceTurnEnded(t);
+  __eyepatchTest.chats.delete(t);
+}, tabId);
+check("…until the turn ends", (await page.evaluate(() => window.marker).catch(() => "reloading")) !== 3);
 
 // Mods keep running with Agent Bridge stopped (and gone, so the extension
 // can't start it again) and the service worker restarted.

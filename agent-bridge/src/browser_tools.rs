@@ -21,7 +21,7 @@ fn tools() -> Value {
     json!([
         {
             "name": "get_tab",
-            "description": "Get the tab you're working on (the one this conversation belongs to): id, current URL and title, the URL when the message was sent, whether it has navigated since, and whether the user is still viewing it.",
+            "description": "Get both tabs: the user's (the one this conversation belongs to: its URL and title now, its URL when the user's message was sent, whether it has navigated since, whether the user is viewing it) and your workspace's (URL and title, if it's open).",
             "inputSchema": empty,
         },
         {
@@ -30,6 +30,7 @@ fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "tab": { "type": "string", "enum": ["workspace", "user"], "default": "workspace", "description": "workspace (default): your own tab, with your latest mod changes. user: the user's tab, as they see it" },
                     "selector": { "type": "string" },
                     "format": { "type": "string", "enum": ["text", "html"], "default": "html" },
                     "maxChars": { "type": "integer", "exclusiveMinimum": 0, "maximum": 200000, "default": 30000 },
@@ -42,6 +43,7 @@ fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "tab": { "type": "string", "enum": ["workspace", "user"], "default": "workspace", "description": "workspace (default): your own tab, with your latest mod changes. user: the user's tab, as they see it" },
                     "selector": { "type": "string" },
                     "limit": { "type": "integer", "exclusiveMinimum": 0, "maximum": 200, "default": 20 },
                 },
@@ -54,6 +56,7 @@ fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "tab": { "type": "string", "enum": ["workspace", "user"], "default": "workspace", "description": "workspace (default): your own tab, with your latest mod changes. user: the user's tab, as they see it" },
                     "code": { "type": "string" },
                     "world": { "type": "string", "enum": ["isolated", "main"], "default": "isolated" },
                 },
@@ -62,10 +65,11 @@ fn tools() -> Value {
         },
         {
             "name": "screenshot",
-            "description": "Capture the tab's viewport as a PNG, scaled to CSS pixels (so image coordinates match getBoundingClientRect / elementFromPoint unless a scale factor is reported). Works whether or not the user is looking at the tab. With `widths` (1 to 8 of them, each 240-3840), capture it once at each of those viewport widths instead, the way DevTools' device toolbar does: media queries and resize handlers see that width, so it shows the layouts the page has at other widths (another column, a sidebar that's hidden at the user's width, a mobile menu). The tab gets the user's width back right after; if they're looking at it, they see it resize meanwhile.",
+            "description": "Capture the tab's viewport as a PNG, scaled to CSS pixels (so image coordinates match getBoundingClientRect / elementFromPoint unless a scale factor is reported). With `widths` (1 to 8 of them, each 240-3840; workspace only), capture it once at each of those viewport widths instead, the way DevTools' device toolbar does: media queries and resize handlers see that width, so it shows the layouts the page has at other widths (another column, a sidebar that's hidden at the user's width, a mobile menu).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "tab": { "type": "string", "enum": ["workspace", "user"], "default": "workspace", "description": "workspace (default): your own tab, with your latest mod changes. user: the user's tab, as they see it" },
                     "widths": {
                         "type": "array",
                         "minItems": 1,
@@ -82,6 +86,7 @@ fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "tab": { "type": "string", "enum": ["workspace", "user"], "default": "workspace", "description": "workspace (default): your own tab, with your latest mod changes. user: the user's tab, as they see it" },
                     "limit": { "type": "integer", "exclusiveMinimum": 0, "maximum": 300, "default": 50 },
                     "levels": {
                         "type": "array",
@@ -93,7 +98,7 @@ fn tools() -> Value {
         },
         {
             "name": "navigate",
-            "description": "Load another http(s) URL in this tab and wait for it to finish loading; returns the final URL and title. Use it to check a mod on other sites or pages it applies to. The tab stays on the new page, and the other tools act on it from then on.",
+            "description": "Load another http(s) URL in your workspace and wait for it to finish loading; returns the final URL and title. Use it to check a mod on other sites or pages it applies to. The workspace stays on the new page. The user's tab doesn't move.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "url": { "type": "string", "description": "Absolute http(s) URL" } },
@@ -102,7 +107,7 @@ fn tools() -> Value {
         },
         {
             "name": "reload_tab",
-            "description": "Reload the tab (e.g. to see a JS mod run from a clean page).",
+            "description": "Reload your workspace (e.g. to see a JS mod run from a clean page). The user's tab isn't reloaded.",
             "inputSchema": empty,
         },
         {
@@ -313,11 +318,12 @@ mod tests {
     fn arguments_get_defaults_and_are_checked() {
         let tools = tools();
         let schema = |name: &str| tools.as_array().unwrap().iter().find(|t| t["name"] == name).unwrap()["inputSchema"].clone();
-        assert_eq!(validate(&schema("get_page_content"), &Value::Null).unwrap(), json!({ "format": "html", "maxChars": 30000 }));
+        assert_eq!(validate(&schema("get_page_content"), &Value::Null).unwrap(), json!({ "tab": "workspace", "format": "html", "maxChars": 30000 }));
+        assert!(validate(&schema("get_page_content"), &json!({ "tab": "other" })).is_err());
         assert!(validate(&schema("get_page_content"), &json!({ "format": "pdf" })).is_err());
         assert!(validate(&schema("get_page_content"), &json!({ "maxChars": 0 })).is_err());
         assert!(validate(&schema("query_selector_all"), &json!({})).unwrap_err().contains("selector"));
-        assert_eq!(validate(&schema("run_js"), &json!({ "code": "1" })).unwrap(), json!({ "code": "1", "world": "isolated" }));
+        assert_eq!(validate(&schema("run_js"), &json!({ "code": "1" })).unwrap(), json!({ "tab": "workspace", "code": "1", "world": "isolated" }));
         assert!(validate(&schema("get_console_logs"), &json!({ "levels": ["error", "nope"] })).is_err());
     }
 
@@ -351,8 +357,8 @@ mod tests {
     fn screenshots_at_widths() {
         let tools = tools();
         let schema = tools.as_array().unwrap().iter().find(|t| t["name"] == "screenshot").unwrap()["inputSchema"].clone();
-        assert_eq!(validate(&schema, &Value::Null).unwrap(), json!({}));
-        assert_eq!(validate(&schema, &json!({ "widths": [390, 1280] })).unwrap(), json!({ "widths": [390, 1280] }));
+        assert_eq!(validate(&schema, &Value::Null).unwrap(), json!({ "tab": "workspace" }));
+        assert_eq!(validate(&schema, &json!({ "widths": [390, 1280] })).unwrap(), json!({ "tab": "workspace", "widths": [390, 1280] }));
         assert!(validate(&schema, &json!({ "widths": [] })).is_err());
         assert!(validate(&schema, &json!({ "widths": [100] })).is_err());
         assert!(validate(&schema, &json!({ "widths": [390, 768, 1024, 1280, 1920, 2000, 2400, 3000] })).is_ok());

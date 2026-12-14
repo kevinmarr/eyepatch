@@ -72,6 +72,9 @@ chrome.action.onClicked.addListener((tab) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  closeWorkspace(tabId);
+  forgetWorkspaceTab(tabId);
+  pendingReloads.delete(tabId);
   send({ type: "close_chat", tabId });
   forgetModsRan(tabId);
   gm.forgetTab(tabId);
@@ -92,7 +95,7 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
   if (info.status !== "loading") return;
   gm.navigationStarted(tabId);
   if (attention.has(tabId) || modsRan.has(tabId)) updateBadge(tabId);
-  if (hasChat(tabId)) startCapture(tabId, tab.url);
+  if (hasChat(tabId) || isWorkspace(tabId)) startCapture(tabId, tab.url);
 });
 
 /** Tabs with a chat (panel open, or a session from earlier). Only these are watched. */
@@ -229,6 +232,7 @@ async function updateExtension() {
 
 /** Forget everything that came from the Agent Bridge that just went away. */
 function bridgeGone() {
+  for (const tabId of [...workspaces.keys()]) closeWorkspace(tabId);
   bridge = null;
   connected = false;
   bridgeVersion = null;
@@ -328,13 +332,16 @@ connect();
 
 async function onBridgeMessage(msg) {
   switch (msg.type) {
-    case "chat":
+    case "chat": {
+      const wasBusy = chats.get(msg.tabId)?.busy;
       chats.set(msg.tabId, msg.chat);
+      if (wasBusy && !msg.chat.busy) workspaceTurnEnded(msg.tabId).catch((e) => console.error("[eyepatch] workspace:", e));
       if (msg.chat.busy) sendingQueued.delete(msg.tabId);
       updateBadge(msg.tabId);
       broadcastState(msg.tabId);
       if (!msg.chat.busy) applyUpdateWhenIdle();
       return sendQueued(msg.tabId);
+    }
     case "transcript":
       transcripts.set(msg.tabId, msg.events);
       return initPanels(msg.tabId);
@@ -952,23 +959,134 @@ async function debuggerScreenshots(tab, widths) {
   }
 }
 
+// ---------- the agent's workspace tab ----------
+//
+// While an agent works, its browser tools act on a workspace: a tab of its
+// own, loaded from the page the user's message was about and kept in a
+// collapsed "Eyepatch" tab group. It reloads, navigates and resizes there, so
+// the user can keep using their tab; they can also read the user's tab
+// ({ tab: "user" }), which only they navigate. The workspace closes when the
+// turn ends, and the user's tab then reloads if the agent changed a script
+// that runs on it.
+
+const WORKSPACE_GROUP = "Eyepatch";
+const workspaces = new Map(); // chat tab id -> { tabId, ready: Promise }
+const pendingReloads = new Map(); // chat tab id -> page key of the page to reload when the turn ends
+
+// Workspaces outlive a service worker restart only as orphans: close them.
+chrome.storage.session.get("workspaceTabs").then(({ workspaceTabs }) => {
+  for (const id of workspaceTabs ?? []) chrome.tabs.remove(id).catch(() => {});
+  chrome.storage.session.set({ workspaceTabs: [] });
+});
+function saveWorkspaces() {
+  const ids = [...workspaces.values()].map((w) => w.tabId).filter((id) => id != null);
+  chrome.storage.session.set({ workspaceTabs: ids }).catch(() => {});
+}
+
+const isWorkspace = (tabId) => [...workspaces.values()].some((w) => w.tabId === tabId);
+
+/** The user closed a workspace tab: the next tool call makes another. */
+function forgetWorkspaceTab(tabId) {
+  for (const [chatTab, w] of workspaces) if (w.tabId === tabId) workspaces.delete(chatTab);
+  saveWorkspaces();
+}
+
+/**
+ * The chat's workspace tab, made (and loaded) on first use. Pages Eyepatch
+ * can't run mods on (chrome://, the Web Store) have none: there the tools act
+ * on the user's tab, as they would read it anyway.
+ */
+async function workspaceTab(chatTabId) {
+  const existing = workspaces.get(chatTabId);
+  if (existing) {
+    await existing.ready;
+    if (await chrome.tabs.get(existing.tabId).catch(() => null)) return existing.tabId;
+    workspaces.delete(chatTabId);
+  }
+  const chatTab = await targetTab(chatTabId);
+  const url = urlAtMessage.get(chatTabId) ?? chatTab.url;
+  if (!/^https?:/.test(url ?? "")) return chatTabId;
+  const w = { tabId: null, ready: null };
+  w.ready = (async () => {
+    // Blank first, so it's known as a workspace before its page starts loading
+    // (console capture starts with the load).
+    // Next to the user's tab, unless its window can't take tabs (a popup).
+    const create = (where) => chrome.tabs.create({ url: "about:blank", active: false, ...where });
+    const tab = await create({ windowId: chatTab.windowId }).catch(() => create({}));
+    w.tabId = tab.id;
+    saveWorkspaces();
+    await groupWorkspace(tab).catch((e) => console.warn("[eyepatch] workspace group:", e));
+    await loadAndWait(tab.id, () => chrome.tabs.update(tab.id, { url }));
+  })();
+  workspaces.set(chatTabId, w);
+  try {
+    await w.ready;
+  } catch (e) {
+    workspaces.delete(chatTabId);
+    throw new Error(`Couldn't open a workspace tab: ${e?.message ?? e}`);
+  }
+  return w.tabId;
+}
+
+/** Put a workspace in its window's collapsed "Eyepatch" group, where tab groups exist. */
+async function groupWorkspace(tab) {
+  if (!chrome.tabGroups) return;
+  const [group] = await chrome.tabGroups.query({ windowId: tab.windowId, title: WORKSPACE_GROUP });
+  const groupId = await chrome.tabs.group({ tabIds: [tab.id], ...(group ? { groupId: group.id } : { createProperties: { windowId: tab.windowId } }) });
+  await chrome.tabGroups.update(groupId, { title: WORKSPACE_GROUP, color: "grey", collapsed: true });
+}
+
+function closeWorkspace(chatTabId) {
+  const w = workspaces.get(chatTabId);
+  if (!w) return;
+  workspaces.delete(chatTabId);
+  saveWorkspaces();
+  w.ready.finally(() => w.tabId != null && chrome.tabs.remove(w.tabId).catch(() => {}));
+}
+
+/**
+ * The chat's turn ended: close its workspace, and reload the user's tab if the
+ * agent changed scripts that run on it (and it's still on that page). Waits a
+ * moment, as the agent's last edit can arrive just after the turn ends; if the
+ * next turn has started by then (a queued message), it's left to that one.
+ */
+async function workspaceTurnEnded(chatTabId) {
+  await new Promise((r) => setTimeout(r, 1000));
+  await modsSynced.catch(() => {});
+  if (chats.get(chatTabId)?.busy) return;
+  closeWorkspace(chatTabId);
+  const page = pendingReloads.get(chatTabId);
+  pendingReloads.delete(chatTabId);
+  const tab = page && (await chrome.tabs.get(chatTabId).catch(() => null));
+  if (tab?.url && pageKey(tab.url) === page) await reloadAndWait(chatTabId);
+}
+
+/** The tab a tool acts on: the workspace, or with `tab: "user"`, the user's. */
+async function toolTab(chatTabId, which) {
+  return targetTab(which === "user" ? chatTabId : await workspaceTab(chatTabId));
+}
+
 const tools = {
   async get_tab({ tabId }) {
     const tab = await targetTab(tabId);
     const before = urlAtMessage.get(tabId) ?? null;
+    const w = workspaces.get(tabId);
+    const ws = w?.tabId != null && (await chrome.tabs.get(w.tabId).catch(() => null));
     return {
-      tabId: tab.id,
-      url: tab.url,
-      title: tab.title,
-      status: tab.status,
-      urlAtMessage: before,
-      navigatedSinceMessage: before != null && pageKey(tab.url) !== pageKey(before),
-      userIsViewingIt: tab.active,
+      user: {
+        url: tab.url,
+        title: tab.title,
+        status: tab.status,
+        urlAtMessage: before,
+        navigatedSinceMessage: before != null && pageKey(tab.url) !== pageKey(before),
+        userIsViewingIt: tab.active,
+      },
+      workspace: ws ? { url: ws.url, title: ws.title, status: ws.status } : "not open yet: the first tool call that uses it opens it at urlAtMessage",
     };
   },
 
-  async get_page_content({ tabId, selector, format = "html", maxChars = 30000 }) {
-    const tab = await targetTab(tabId);
+  async get_page_content({ tabId, tab: which, selector, format = "html", maxChars = 30000 }) {
+    const tab = await toolTab(tabId, which);
     return inPage(
       tab.id,
       (selector, format, maxChars) => {
@@ -998,8 +1116,8 @@ const tools = {
     );
   },
 
-  async query_selector_all({ tabId, selector, limit = 20 }) {
-    const tab = await targetTab(tabId);
+  async query_selector_all({ tabId, tab: which, selector, limit = 20 }) {
+    const tab = await toolTab(tabId, which);
     return inPage(
       tab.id,
       (selector, limit) => {
@@ -1028,9 +1146,9 @@ const tools = {
     );
   },
 
-  async run_js({ tabId, code, world = "isolated" }) {
+  async run_js({ tabId, tab: which, code, world = "isolated" }) {
     if (!userScriptsAvailable()) throw new Error(USER_SCRIPTS_HELP);
-    const tab = await targetTab(tabId);
+    const tab = await toolTab(tabId, which);
     const [res] = await chrome.userScripts.execute({
       target: { tabId: tab.id },
       js: [{ code }],
@@ -1040,8 +1158,9 @@ const tools = {
     return res?.result === undefined ? "undefined" : res.result;
   },
 
-  async screenshot({ tabId, widths }) {
-    const tab = await targetTab(tabId);
+  async screenshot({ tabId, tab: which, widths }) {
+    if (which === "user" && widths?.length) throw new Error("widths only work in the workspace: they'd resize the user's tab. Leave out tab.");
+    const tab = await toolTab(tabId, which);
     // In front: capture what's on screen, with no debugger (and so no bar).
     // Otherwise, or at other widths, through the debugger, which can capture
     // a tab nobody is looking at.
@@ -1055,9 +1174,9 @@ const tools = {
     return { ...(await fitScreenshot(await (await fetch(dataUrl)).blob(), cssWidth)), viewportWidth: cssWidth };
   },
 
-  async get_console_logs({ tabId, limit = 50, levels }) {
+  async get_console_logs({ tabId, tab: which, limit = 50, levels }) {
     if (!userScriptsAvailable()) throw new Error(USER_SCRIPTS_HELP);
-    const tab = await targetTab(tabId);
+    const tab = await toolTab(tabId, which);
     const read = `(() => { const b = globalThis.__eyepatchConsole; return b ? b.slice() : null; })()`;
     const entries = [];
     let installed = false;
@@ -1088,7 +1207,7 @@ const tools = {
   },
 
   async reload_tab({ tabId }) {
-    const tab = await targetTab(tabId);
+    const tab = await toolTab(tabId);
     await reloadAndWait(tab.id);
     return "reloaded";
   },
@@ -1101,25 +1220,30 @@ const tools = {
       throw new Error(`Not a URL: ${url}`);
     }
     if (target.protocol !== "http:" && target.protocol !== "https:") throw new Error("Only http and https pages can be opened.");
-    const tab = await targetTab(tabId);
+    const tab = await toolTab(tabId);
     await loadAndWait(tab.id, () => chrome.tabs.update(tab.id, { url: target.href }));
     const now = await chrome.tabs.get(tab.id);
-    // The agent moved the tab on purpose: later results shouldn't warn that it navigated.
-    urlAtMessage.set(tab.id, now.url);
+    // On a page Eyepatch has no workspace for, the agent moved the user's tab
+    // on purpose: later results shouldn't warn that it navigated.
+    if (now.id === tabId) urlAtMessage.set(tab.id, now.url);
     return { url: now.url, title: now.title, status: now.status };
   },
 };
+
+/** Whether a tool's result is about the user's tab, so their navigating it matters. */
+const aboutUserTab = (method, params) =>
+  params?.tab === "user" || (params?.tabId != null && !workspaces.has(params.tabId) && !["apply_mods", "get_tab", "ask_user"].includes(method));
 
 async function runTool({ id, method, params }) {
   try {
     const fn = tools[method];
     if (!fn) throw new Error(`Unknown browser method ${method}`);
     const result = await fn(params ?? {});
-    const warning = method === "apply_mods" ? undefined : await navigationWarning(params?.tabId);
+    const warning = aboutUserTab(method, params) ? await navigationWarning(params?.tabId) : undefined;
     send({ type: "tool_result", id, result, warning });
   } catch (e) {
     // Navigation often explains the failure (e.g. the tab is now on chrome://).
-    const warning = method === "apply_mods" ? undefined : await navigationWarning(params?.tabId).catch(() => undefined);
+    const warning = aboutUserTab(method, params) ? await navigationWarning(params?.tabId).catch(() => undefined) : undefined;
     send({ type: "tool_result", id, error: [warning, String(e?.message ?? e)].filter(Boolean).join("\n") });
   }
 }
@@ -1275,15 +1399,26 @@ async function syncMods(mods, changed, reloadTabs = null) {
         if (live(after) && !live(before)) hotSwaps.push(chrome.userScripts.execute({ target: { tabId: t.id }, js: [{ code: reportCode(after) }] }).catch(() => {}));
       }
     } else {
+      const targets = reloadTabs && [...reloadTabs, ...reloadTabs.map((t) => workspaces.get(t)?.tabId).filter((t) => t != null)];
       for (const m of [before, after]) {
         if (!m?.matches?.length) continue;
-        for (const t of await tabsMatching(m)) if (!reloadTabs || reloadTabs.includes(t.id)) toReload.add(t.id);
+        for (const t of await tabsMatching(m)) if (!targets || targets.includes(t.id)) toReload.add(t.id);
       }
     }
   }
   if (!countedOpenTabs) {
     countedOpenTabs = true;
     await countModsInOpenTabs(mods);
+  }
+
+  // While an agent works, its own changes reach the user's tab when its turn
+  // ends (workspaceTurnEnded), not in the middle of whatever they're doing;
+  // the agent checks them in its workspace.
+  for (const tabId of reloadTabs ?? []) {
+    if (!toReload.has(tabId) || !chats.get(tabId)?.busy) continue;
+    toReload.delete(tabId);
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (tab?.url) pendingReloads.set(tabId, pageKey(tab.url));
   }
 
   // Resolve only once changes are visible, so the agent's next tool call
