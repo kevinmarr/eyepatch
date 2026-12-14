@@ -335,10 +335,28 @@ check("…the page sees each width", seen.includes(390) && seen.includes(2000), 
 for (let i = 0; i < 20 && (await layoutPage.evaluate(() => document.documentElement.dataset.widths)).split(" ").at(-1) !== String(widthBefore); i++) await layoutPage.waitForTimeout(100);
 const after = await layoutPage.evaluate(() => [innerWidth, document.documentElement.dataset.widths]);
 check("…and gets its width back", after[0] === widthBefore && after[1].endsWith(` ${widthBefore}`), after.join(" / "));
-// (Playwright has its own debugger session on every page, so check that ours
-// is gone by attaching again.)
-const reattach = await worker().evaluate((t) => chrome.debugger.attach({ tabId: t }, "1.3").then(() => chrome.debugger.detach({ tabId: t })).then(() => "ok", (e) => e.message), layoutTab);
-check("…and detaches", reattach === "ok", reattach);
+// The debugger stays attached for a few seconds, so a run of screenshots
+// shows Chrome's bar once, then detaches. (Playwright has its own debugger
+// session on every page, so check ours by attaching again.)
+const reattach = () =>
+  worker().evaluate((t) => chrome.debugger.attach({ tabId: t }, "1.3").then(() => chrome.debugger.detach({ tabId: t })).then(() => "ok", (e) => e.message), layoutTab);
+const lingering = await reattach();
+check("…stays attached for a moment", /already attached/i.test(lingering), lingering);
+await layoutPage.waitForTimeout(5500);
+const detached = await reattach();
+check("…then detaches", detached === "ok", detached);
+
+// The tab doesn't need to be in front: the user is on another tab.
+await worker().evaluate((t) => chrome.tabs.update(t, { active: true }), tabId);
+const behind = await worker()
+  .evaluate(async (t) => {
+    const plain = await __eyepatchTest.tools.screenshot({ tabId: t });
+    const narrow = await __eyepatchTest.tools.screenshot({ tabId: t, widths: [390] });
+    const { active } = await chrome.tabs.get(t);
+    return { active, plain: plain.shots?.map((s) => s.viewportWidth), narrow: narrow.shots?.map((s) => s.viewportWidth) };
+  }, layoutTab)
+  .catch((e) => ({ error: e.message }));
+check("screenshot of a background tab", behind.active === false && behind.plain?.[0] === widthBefore && behind.narrow?.[0] === 390, JSON.stringify(behind));
 await layoutPage.close();
 
 // Mods keep running with Agent Bridge stopped (and gone, so the extension

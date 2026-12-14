@@ -62,16 +62,16 @@ fn tools() -> Value {
         },
         {
             "name": "screenshot",
-            "description": "Capture the visible part of the tab as a PNG, scaled to CSS pixels (so image coordinates match getBoundingClientRect / elementFromPoint unless a scale factor is reported). With `widths`, capture it once at each of those viewport widths instead, the way DevTools' device toolbar does: media queries and resize handlers see that width, so it shows the layouts the page has at other widths (another column, a sidebar that's hidden at the user's width, a mobile menu). The tab goes back to the user's width afterwards, but the user sees it resize while this runs. If the user has switched to another tab, they're asked to switch back and this waits until they do (or decline, in which case verify with the other tools instead).",
+            "description": "Capture the tab's viewport as a PNG, scaled to CSS pixels (so image coordinates match getBoundingClientRect / elementFromPoint unless a scale factor is reported). Works whether or not the user is looking at the tab. With `widths` (1 to 8 of them, each 240-3840), capture it once at each of those viewport widths instead, the way DevTools' device toolbar does: media queries and resize handlers see that width, so it shows the layouts the page has at other widths (another column, a sidebar that's hidden at the user's width, a mobile menu). The tab gets the user's width back right after; if they're looking at it, they see it resize meanwhile.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "widths": {
                         "type": "array",
                         "minItems": 1,
-                        "maxItems": 4,
+                        "maxItems": 8,
                         "items": { "type": "integer", "exclusiveMinimum": 239, "maximum": 3840 },
-                        "description": "Viewport widths in CSS px (240-3840), e.g. [390, 768, 1280]. Omit to capture the tab as the user sees it.",
+                        "description": "1 to 8 viewport widths in CSS px, each 240-3840, e.g. [390, 768, 1280]. Omit to capture the tab at the user's width.",
                     },
                 },
             },
@@ -255,8 +255,10 @@ async fn call_tool(call: &BrowserCall, name: &str, args: &Value) -> Value {
         Err(e) => return error_result(&format!("Invalid arguments for tool {name}: {e}")),
     };
     let timeout = match name {
-        // Wait for the user (to switch back to the tab, to answer), which has no time limit.
-        "screenshot" | "ask_user" => None,
+        // Wait for the user to answer, which has no time limit.
+        "ask_user" => None,
+        // Up to 8 widths, each given time to lay out.
+        "screenshot" => Some(Duration::from_secs(60)),
         _ => Some(DEFAULT_TIMEOUT),
     };
     match call(name.to_string(), args, timeout).await {
@@ -353,7 +355,8 @@ mod tests {
         assert_eq!(validate(&schema, &json!({ "widths": [390, 1280] })).unwrap(), json!({ "widths": [390, 1280] }));
         assert!(validate(&schema, &json!({ "widths": [] })).is_err());
         assert!(validate(&schema, &json!({ "widths": [100] })).is_err());
-        assert!(validate(&schema, &json!({ "widths": [390, 768, 1024, 1280, 1920] })).is_err());
+        assert!(validate(&schema, &json!({ "widths": [390, 768, 1024, 1280, 1920, 2000, 2400, 3000] })).is_ok());
+        assert!(validate(&schema, &json!({ "widths": [390, 768, 1024, 1280, 1920, 2000, 2400, 3000, 3840] })).unwrap_err().contains("1 to 8 items"));
 
         let shot = |w: u32| json!({ "base64": "x", "width": w, "height": 600, "viewportWidth": w, "cssPxPerImagePx": 1 });
         let both = render_screenshot(&json!({ "shots": [shot(390), shot(1280)] }));

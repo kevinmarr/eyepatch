@@ -36,8 +36,6 @@ const queues = new Map(); // tab id -> messages sent while the agent worked: [{ 
 const sendingQueued = new Set(); // tabs whose queued message went to Agent Bridge, until it starts or fails
 const transcripts = new Map(); // tab id -> chat events, replayed when its panel opens
 const urlAtMessage = new Map(); // tab id -> the tab's URL when its latest message was sent
-const tabRequests = new Map(); // id -> { tabId, event, finish }, for "switch to tab" cards
-let tabRequestSeq = 0;
 let modErrors = {}; // mod id -> registration error
 let lastMods = new Map(); // mod id -> mod, to tell CSS-only changes apart
 let modList = []; // every mod, without its code (for the side panel and Options page)
@@ -77,7 +75,6 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   send({ type: "close_chat", tabId });
   forgetModsRan(tabId);
   gm.forgetTab(tabId);
-  for (const [id, r] of tabRequests) if (r.tabId === tabId) r.finish({ accepted: false, reason: "the tab was closed" });
   chats.delete(tabId);
   queues.delete(tabId);
   sendingQueued.delete(tabId);
@@ -235,7 +232,6 @@ function bridgeGone() {
   bridge = null;
   connected = false;
   bridgeVersion = null;
-  declineTabRequests("Eyepatch Agent Bridge disconnected");
   agents = null;
   modsFolder = null;
   auths.clear();
@@ -341,7 +337,6 @@ async function onBridgeMessage(msg) {
       return sendQueued(msg.tabId);
     case "transcript":
       transcripts.set(msg.tabId, msg.events);
-      for (const [id, r] of tabRequests) if (r.tabId === msg.tabId) transcripts.get(msg.tabId).push(r.event);
       return initPanels(msg.tabId);
     case "session_update":
     case "turn_end":
@@ -590,7 +585,6 @@ chrome.runtime.onConnect.addListener((port) => {
         if (i < 0) break;
         q.unshift(...q.splice(i, 1));
         broadcastState(tabId);
-        declineTabRequests("the user interrupted the agent", tabId);
         send({ type: "cancel", tabId });
         break;
       }
@@ -602,14 +596,12 @@ chrome.runtime.onConnect.addListener((port) => {
           port.postMessage({ type: "queue_restore", items: q });
           broadcastState(tabId);
         }
-        declineTabRequests("the user stopped the agent", tabId);
         send({ type: "cancel", tabId });
         break;
       }
       case "new_session":
         queues.delete(tabId);
         turnOutcomes.delete(tabId);
-        declineTabRequests("the user started a new chat", tabId);
         send({ type: "new_session", tabId });
         break;
       case "set_model":
@@ -641,9 +633,6 @@ chrome.runtime.onConnect.addListener((port) => {
       }
       case "pick_cancel":
         cancelPick(tabId);
-        break;
-      case "tab_response":
-        tabRequests.get(msg.id)?.finish(msg.accept ? { accepted: true } : { accepted: false, reason: "the user chose Not now" });
         break;
       case "permission_response":
         send({ type: "permission_response", id: msg.id, optionId: msg.optionId });
@@ -818,57 +807,6 @@ async function targetTab(tabId) {
   }
 }
 
-const BACKGROUND_TAB_HELP =
-  "Chrome can only screenshot the tab the user is looking at, and they're on another tab. get_page_content, query_selector_all, run_js and get_console_logs still work on this tab; use them to verify instead.";
-
-/**
- * Ask the user (via a card in the side panel, plus a notification if they're
- * not watching it) to switch back to `tab` so it can be screenshotted. There's
- * deliberately no timeout: the agent waits until the user acts. Resolves
- * { ok: true } once the tab is visible: they clicked "Switch to tab" or
- * switched to it themselves. Otherwise { ok: false, reason }.
- */
-function requestTabSwitch(tab) {
-  const id = `t${++tabRequestSeq}`;
-  const event = { type: "tab_request", id, tabId: tab.id, title: tab.title, url: tab.url, purpose: "take a screenshot" };
-  return new Promise((resolve) => {
-    // byUser: they activated the tab themselves, so there's nothing to switch.
-    const finish = async ({ accepted, reason, byUser = false }) => {
-      if (!tabRequests.has(id)) return;
-      tabRequests.delete(id);
-      chrome.tabs.onActivated.removeListener(onActivated);
-      if (accepted) {
-        try {
-          if (!byUser) {
-            await chrome.tabs.update(tab.id, { active: true });
-            await chrome.windows.update(tab.windowId, { focused: true });
-          }
-          await new Promise((r) => setTimeout(r, 400)); // let it paint
-        } catch (e) {
-          // Only a failure if the tab didn't end up in front anyway.
-          const now = await chrome.tabs.get(tab.id).catch(() => null);
-          if (!now?.active) {
-            accepted = false;
-            reason = `switching to the tab failed: ${e?.message ?? e}`;
-          }
-        }
-      }
-      console.log(`[eyepatch] tab request ${id}:`, accepted ? "switched" : reason);
-      record(tab.id, { type: "tab_request_resolved", id, accepted, reason });
-      resolve(accepted ? { ok: true } : { ok: false, reason });
-    };
-    const onActivated = (info) => info.tabId === tab.id && finish({ accepted: true, byUser: true });
-    chrome.tabs.onActivated.addListener(onActivated);
-    tabRequests.set(id, { tabId: tab.id, event, finish });
-    record(tab.id, event);
-  });
-}
-
-/** Resolve open tab requests (for one tab, or all) as declined. */
-function declineTabRequests(reason, tabId) {
-  for (const r of [...tabRequests.values()]) if (tabId == null || r.tabId === tabId) r.finish({ accepted: false, reason });
-}
-
 /** Origin + path, ignoring query and hash (tracking params, in-page anchors). */
 function pageKey(url) {
   try {
@@ -939,44 +877,78 @@ async function fitScreenshot(blob, cssWidth) {
   return { base64: await blobToBase64(out), width, height, cssPxPerImagePx: cssWidth ? cssWidth / width : null };
 }
 
-/**
- * Screenshot the tab with its viewport set to each of `widths` (CSS px), the
- * way DevTools' device toolbar does, so the page's media queries and resize
- * handlers see that width. The viewport keeps the tab's current height.
- *
- * Uses the debugger only for this: attach, resize and capture, then put the
- * viewport back and detach, so Chrome's "started debugging this browser" bar
- * shows only during the capture. The agent never sends debugger commands of
- * its own, only widths.
- */
-async function screenshotAtWidths(tab, widths) {
-  const target = { tabId: tab.id };
-  const height = (await inPage(tab.id, () => window.innerHeight).catch(() => null)) ?? tab.height ?? 800;
-  try {
-    await chrome.debugger.attach(target, "1.3");
-  } catch (e) {
-    throw new Error(
-      `Couldn't change the page's width: ${String(e?.message ?? e).replace(/\.+$/, "")} (another extension may be debugging this tab). screenshot without widths still works.`,
-    );
+// The debugger, attached to a tab only while screenshots need it. Chrome
+// shows "Eyepatch started debugging this browser" while any tab is attached,
+// so it stays attached for a few seconds after a screenshot, letting a run of
+// them share one bar instead of flashing it for each.
+const DEBUGGER_LINGER_MS = 5000;
+const debuggees = new Map(); // tab id -> { ready, timer, queue, pending }: see withDebugger
+
+chrome.debugger.onDetach.addListener(({ tabId }) => debuggees.delete(tabId)); // closed, or the user clicked Cancel
+
+/** Run `fn(cdp)` with the debugger attached to the tab, one run per tab at a time. */
+function withDebugger(tabId, fn) {
+  let d = debuggees.get(tabId);
+  if (!d) {
+    const ready = chrome.debugger.attach({ tabId }, "1.3").catch((e) => {
+      debuggees.delete(tabId);
+      throw new Error(`Couldn't attach to the tab: ${String(e?.message ?? e).replace(/\.+$/, "")} (another extension may be debugging it).`);
+    });
+    debuggees.set(tabId, (d = { ready, timer: null, queue: Promise.resolve(), pending: 0 }));
   }
-  const cdp = (method, params) => chrome.debugger.sendCommand(target, method, params);
+  clearTimeout(d.timer);
+  d.pending++;
+  const cdp = (method, params) => chrome.debugger.sendCommand({ tabId }, method, params);
+  const run = d.queue.then(() => d.ready).then(() => fn(cdp));
+  d.queue = run.catch(() => {});
+  run
+    .finally(() => {
+      if (--d.pending || debuggees.get(tabId) !== d) return;
+      d.timer = setTimeout(() => {
+        debuggees.delete(tabId);
+        chrome.debugger.detach({ tabId }).catch(() => {});
+      }, DEBUGGER_LINGER_MS);
+    })
+    .catch(() => {});
+  return run;
+}
+
+/**
+ * Screenshot the tab through the debugger, whether or not anyone is looking
+ * at it: once per entry of `widths` (CSS px), with the viewport set to that
+ * width the way DevTools' device toolbar does, so the page's media queries and
+ * resize handlers see it; or, for a null entry, as it is. The viewport keeps
+ * the tab's height, and gets its own width back right after.
+ *
+ * The agent never sends debugger commands of its own, only widths.
+ */
+async function debuggerScreenshots(tab, widths) {
+  const size = await inPage(tab.id, () => [window.innerWidth, window.innerHeight]).catch(() => null);
+  const [ownWidth, height] = size ?? [tab.width, tab.height ?? 800];
+  // A hidden tab's timers run at most once a second, so give resize handlers
+  // (often debounced with one) longer to lay the page out.
+  const settle = tab.active ? 500 : 1100;
   try {
-    const shots = [];
-    for (const width of widths) {
-      await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-      // Let the page react: media queries apply at once, but resize handlers
-      // and the layout changes they make take a moment.
-      await new Promise((r) => setTimeout(r, 500));
-      const { data } = await cdp("Page.captureScreenshot", { format: "png" });
-      const blob = await (await fetch(`data:image/png;base64,${data}`)).blob();
-      shots.push({ ...(await fitScreenshot(blob, width)), viewportWidth: width });
-    }
-    return shots;
+    return await withDebugger(tab.id, async (cdp) => {
+      const shots = [];
+      try {
+        for (const width of widths) {
+          if (width != null) {
+            await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+            await new Promise((r) => setTimeout(r, settle));
+          }
+          const { data } = await cdp("Page.captureScreenshot", { format: "png" });
+          const blob = await (await fetch(`data:image/png;base64,${data}`)).blob();
+          const cssWidth = width ?? ownWidth;
+          shots.push({ ...(await fitScreenshot(blob, cssWidth)), viewportWidth: cssWidth });
+        }
+      } finally {
+        if (widths.some((w) => w != null)) await cdp("Emulation.clearDeviceMetricsOverride").catch(() => {});
+      }
+      return shots;
+    });
   } catch (e) {
-    throw new Error(`Couldn't screenshot the page at other widths: ${e?.message ?? e}`);
-  } finally {
-    await cdp("Emulation.clearDeviceMetricsOverride").catch(() => {});
-    await chrome.debugger.detach(target).catch(() => {});
+    throw new Error(`Couldn't screenshot the tab: ${e?.message ?? e}`);
   }
 }
 
@@ -1069,14 +1041,14 @@ const tools = {
   },
 
   async screenshot({ tabId, widths }) {
-    let tab = await targetTab(tabId);
-    if (!tab.active) {
-      const { ok, reason } = await requestTabSwitch(tab);
-      if (!ok) throw new Error(`The user didn't switch back to the tab (${reason}). ${BACKGROUND_TAB_HELP}`);
-      tab = await targetTab(tabId);
-    }
-    if (widths?.length) return { shots: await screenshotAtWidths(tab, widths) };
-    const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+    const tab = await targetTab(tabId);
+    // In front: capture what's on screen, with no debugger (and so no bar).
+    // Otherwise, or at other widths, through the debugger, which can capture
+    // a tab nobody is looking at.
+    if (widths?.length || !tab.active) return { shots: await debuggerScreenshots(tab, widths?.length ? widths : [null]) };
+    // (Chrome can refuse, e.g. for a minimized window.)
+    const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" }).catch(() => null);
+    if (!dataUrl) return { shots: await debuggerScreenshots(tab, [null]) };
     // Capture is in device pixels (2x on Retina). Scale to CSS pixels so image
     // coordinates match getBoundingClientRect, capped at the model's image size.
     const cssWidth = (await inPage(tab.id, () => window.innerWidth).catch(() => null)) ?? tab.width;
@@ -1424,16 +1396,6 @@ async function attend(tabId, event) {
       a.permissions.delete(event.id);
       clearNotification(`perm:${event.id}`);
       break;
-    case "tab_request":
-      await notify(tabId, `tab:${event.id}`, {
-        title: "Come back to this tab",
-        message: clip(`The agent is waiting to ${event.purpose} of “${event.title || event.url}”.`),
-        sticky: true,
-      });
-      break;
-    case "tab_request_resolved":
-      clearNotification(`tab:${event.id}`);
-      break;
     case "turn_end": {
       if (event.stopReason === "cancelled") break; // the user stopped it; they know
       a.unseenTurnEnd = !(await userIsWatching(tabId));
@@ -1460,7 +1422,7 @@ const BADGE = {
 
 function updateBadge(tabId) {
   const a = attention.get(tabId);
-  const waiting = a?.permissions.size || [...tabRequests.values()].some((r) => r.tabId === tabId);
+  const waiting = a?.permissions.size;
   let badge = ["", BADGE.mods[1]];
   if (waiting) badge = BADGE.needsYou;
   else if (chats.get(tabId)?.busy) badge = BADGE.working;

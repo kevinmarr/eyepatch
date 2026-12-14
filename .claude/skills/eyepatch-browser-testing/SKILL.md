@@ -30,12 +30,14 @@ notice.
   extension itself.
 - **The test's mods match `127.0.0.1`.** Serve pages that shouldn't run them
   (or bump their GM storage counts) from `localhost:8123`.
-- **The welcome tab opens on install** and can be the active tab. Before
-  anything that needs the tab in front (`screenshot`), call
-  `chrome.tabs.update(tabId, { active: true })` from the worker.
+- **The welcome tab opens on install** and can be the active tab. To test
+  something with the tab in front (a plain `screenshot` captures it without
+  the debugger), call `chrome.tabs.update(tabId, { active: true })` from the
+  worker.
 - **Playwright attaches its own debugger session to every page.**
   `chrome.debugger.getTargets()` shows them all as attached. To check the
-  extension detached, attach again from the worker and expect no error.
+  extension detached, attach again from the worker and expect no error. It
+  stays attached for 5 seconds after a screenshot (`DEBUGGER_LINGER_MS`).
 
 ## In a window: HEADED and RECORD
 

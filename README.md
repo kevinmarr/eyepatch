@@ -182,12 +182,17 @@ pipe to Agent Bridge over a local socket (`~/.eyepatch/tools-<pid>.sock`,
 owner-only),
 with a per-chat token that ties its tool calls to that chat's tab.
 
-The agent can screenshot its tab at other viewport widths, to see layouts the
-page only has at those widths. Eyepatch resizes the tab's viewport the way
-DevTools' device toolbar does, through Chrome's `debugger` API, and puts it
-back right after. While it does, the page visibly resizes and Chrome shows
-"Eyepatch started debugging this browser". The agent only chooses the widths;
-it can't send debugger commands of its own.
+The agent can screenshot its tab whether or not you're looking at it, and at
+other viewport widths, to see layouts the page only has at those widths. A
+screenshot of the tab you're looking at, at its own width, is an ordinary
+capture. The others go through Chrome's `debugger` API: Eyepatch attaches to
+that one tab, resizes its viewport the way DevTools' device toolbar does if
+asked, captures, and puts the width back right after. While it's attached,
+Chrome shows "Eyepatch started debugging this browser" (in every tab; it
+doesn't mean Eyepatch can see them), and it stays attached for 5 seconds
+after a screenshot so a run of them shows the bar once. If you're looking at
+the tab, you see it resize. The agent only chooses the widths; it can't send
+debugger commands of its own.
 
 ## Signing in
 
@@ -215,9 +220,8 @@ Agents keep working when the side panel is closed or you switch tabs. When
 you're not watching a tab's panel, Chrome notifications (naming the tab) tell
 you when its agent:
 
-- finishes a turn,
-- needs permission, or
-- needs you to switch back to a tab so it can take a screenshot.
+- finishes a turn, or
+- needs permission or has a question.
 
 Clicking a notification brings up that tab with its side panel open.
 
