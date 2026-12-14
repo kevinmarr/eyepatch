@@ -33,6 +33,9 @@ const env = { ...process.env, EYEPATCH_HOME: HOME };
 delete env.ANTHROPIC_BASE_URL;
 delete env.ANTHROPIC_AUTH_TOKEN;
 delete env.EYEPATCH_AGENT; // the real agent, not a custom command
+// Claude Code's own settings and sign-in (~/.claude) stay out of it, so the
+// agent can only use the key.
+env.CLAUDE_CONFIG_DIR = path.join(HOME, "claude-config");
 
 let failures = 0;
 const check = (name, ok, detail = "") => {
