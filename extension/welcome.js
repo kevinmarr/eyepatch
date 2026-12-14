@@ -1,5 +1,6 @@
-import { mark } from "./icons.js";
+import { fillIcons, mark } from "./icons.js";
 
+fillIcons();
 document.getElementById("mark").outerHTML = mark({ size: 40 });
 
 const setup = import("./welcome-setup.js");

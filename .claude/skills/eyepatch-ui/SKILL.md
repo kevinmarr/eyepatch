@@ -174,9 +174,13 @@ at `--fs-meta` too.
   folder, and a primary "Change…". Shows once Eyepatch Agent Bridge runs.
   Every browser and profile on the computer shares the mods folder.
 - **Setup:** first-run setup lives on the welcome page (`welcome.html`).
-  Its first screen is the heading, the three setup steps with a muted line
-  each, and "Get started": short enough that the button is always above
-  the fold. No demo: whoever sees it has already installed Eyepatch.
+  Its first screen is "Let’s set up Eyepatch", "Takes about 2 minutes",
+  one card per step in a row (like the progress bar that follows: names
+  only, their explanations wait for the step itself) and "Get started".
+  The last card, "Make your first mod", is the payoff and the page's one
+  playful touch: inverse, sparkles instead of a number, tilted until hovered.
+  Short enough that the button stays above the fold. No demo: whoever sees
+  it has already installed Eyepatch.
   Until it's finished once (`onboarded` in storage), Settings shows only
   "Finish setting up Eyepatch" and a "Continue setup" button back to it.
   After that, anything that breaks (Eyepatch Agent Bridge missing, outdated
