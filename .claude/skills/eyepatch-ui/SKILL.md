@@ -179,8 +179,9 @@ at `--fs-meta` too.
   only, their explanations wait for the step itself) and "Let’s go".
   Cards are hairline outlines on the page background, not gray fills, so
   they don't read as buttons. The last, "Make your first mod", has
-  sparkles instead of a number and is otherwise the same: a stronger
-  border reads as selected.
+  sparkles instead of a number and a scatter of outlined sparkles in
+  `--line` gray, clear of its icon and name; no stronger border (it reads
+  as selected).
   Short enough that the button stays above the fold. No demo: whoever sees
   it has already installed Eyepatch.
   Until it's finished once (`onboarded` in storage), Settings shows only
