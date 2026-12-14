@@ -309,8 +309,8 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
   });
 });
 /**
- * First run: the welcome page shows what Eyepatch does, then walks through
- * setup. Unless Eyepatch Agent Bridge is already installed (Eyepatch was
+ * First run: the welcome page lists the setup steps, then walks through
+ * them. Unless Eyepatch Agent Bridge is already installed (Eyepatch was
  * reinstalled, and it kept the mods): then there's nothing to set up, so
  * nothing opens, or Settings if user scripts need allowing again.
  */

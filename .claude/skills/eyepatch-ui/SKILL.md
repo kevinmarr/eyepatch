@@ -75,7 +75,7 @@ them rather than a new size:
 | Item | `--fs-item` | 15 / 500 | one thing: an agent, a mod, a setting, an option |
 
 The welcome page's heading uses the title size and each setup step's the
-section size, with its lead text, steps and "Get started" at `--fs-body` (15) and the
+section size, with its lead text, steps and "Let’s go" at `--fs-body` (15) and the
 "Set up Eyepatch" label at `--fs-meta`.
 
 Under those: body, buttons and fields at `--fs-ui` (14.5), sub lines and
@@ -188,6 +188,16 @@ at `--fs-meta` too.
   folder, and a primary "Change…". Shows once Eyepatch Agent Bridge runs.
   Every browser and profile on the computer shares the mods folder.
 - **Setup:** first-run setup lives on the welcome page (`welcome.html`).
+  Its first screen is "Let’s set up Eyepatch", "Setup takes about 2 minutes.",
+  one card per step in a row (like the progress bar that follows: names
+  only, their explanations wait for the step itself) and "Let’s go".
+  Cards are hairline outlines on the page background, not gray fills, so
+  they don't read as buttons. The last, "Make your first mod", has
+  sparkles instead of a number and a scatter of outlined sparkles in
+  `--line` gray, clear of its icon and name; no stronger border (it reads
+  as selected).
+  Short enough that the button stays above the fold. No demo: whoever sees
+  it has already installed Eyepatch.
   Until it's finished once (`onboarded` in storage), Settings shows only
   "Finish setting up Eyepatch" and a "Continue setup" button back to it.
   After that, anything that breaks (Eyepatch Agent Bridge missing, outdated

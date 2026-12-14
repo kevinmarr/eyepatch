@@ -29,8 +29,8 @@ messaging), and stops it when Chrome quits. Nothing listens on a port.
    ([zip](https://github.com/kevinmarr/eyepatch/archive/refs/heads/main.zip)),
    open `chrome://extensions`, turn on **Developer mode**, click **Load
    unpacked** and pick the `extension/` folder.
-2. Chrome opens Eyepatch's welcome page, which shows what Eyepatch does and
-   then walks through setup. Its first step is installing Eyepatch Agent
+2. Chrome opens Eyepatch's welcome page, which lists the setup steps and
+   then walks through them. Its first step is installing Eyepatch Agent
    Bridge, and you don't need to download anything yourself. On macOS and
    Windows it's an **Install** button: it downloads a signed installer from
    the [release](https://github.com/kevinmarr/eyepatch/releases) (a
