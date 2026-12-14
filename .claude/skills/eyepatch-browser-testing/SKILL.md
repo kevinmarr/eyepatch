@@ -87,3 +87,14 @@ which drives Agent Bridge as the extension would with a fake ACP agent
 
 It's Linux Chromium at 1x scale: not macOS or Windows, not Retina, no OS
 notifications and no Chrome Web Store. Say so when a change depends on them.
+
+Nor how Chrome treats background tabs: Playwright starts Chromium with
+`--disable-renderer-backgrounding`, `--disable-backgrounding-occluded-windows`
+and `--disable-background-timer-throttling`, and attaches to every page, so
+hidden tabs are never frozen or throttled the way they are for users (Chrome
+freezes a tab in a collapsed group within seconds, and on macOS one in a
+covered or minimized window). To see that, start Chrome for Testing yourself,
+without those flags (add `--use-mock-keychain` on macOS, or it asks for the
+keychain), with `--remote-debugging-port`, and drive only the extension's
+service worker over CDP (`Runtime.evaluate` on its target), never its pages.
+`chrome.tabs.get(id).frozen` says whether Chrome froze a tab.

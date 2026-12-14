@@ -368,6 +368,28 @@ await layoutPage.waitForTimeout(5500);
 const detached = await reattach();
 check("…then detaches", detached === "ok", detached);
 
+// Chrome freezes a tab in a collapsed group (and on macOS, one in a covered
+// window): its page runs nothing, so injected scripts and screenshots wait
+// forever. The workspace holds a Web Lock, which Chrome doesn't freeze pages
+// for. (Playwright's Chromium doesn't freeze tabs, so this can't check that.)
+const locks = await tool("run_js", { tabId: layoutTab, code: "navigator.locks.query().then((q) => q.held.map((l) => l.name).join())", world: "main" });
+check("the workspace holds a Web Lock against freezing", /^eyepatch-workspace-/.test(locks), JSON.stringify(locks));
+
+// A background tab keeps the size it opened at, while the user's follows the
+// window (and the side panel). The workspace is laid out at the user's size.
+// (Headed only: headless, Playwright sets every page's viewport itself.)
+if (headed) {
+  const win = await worker().evaluate((t) => chrome.tabs.get(t).then((t) => chrome.windows.get(t.windowId)), layoutTab);
+  await worker().evaluate(([id, w]) => chrome.windows.update(id, { width: w }), [win.id, win.width - 200]);
+  await layoutPage.waitForTimeout(500);
+  const userSize = await layoutPage.evaluate(() => `${innerWidth}x${innerHeight}`);
+  const wsSize = await tool("run_js", { tabId: layoutTab, code: "`${innerWidth}x${innerHeight}`" });
+  check("the workspace is laid out at the user's viewport size", wsSize === userSize, `${wsSize} vs the user's ${userSize}`);
+  const shot = await tool("screenshot", { tabId: layoutTab });
+  check("…and screenshotted at it", shot.shots?.[0]?.viewportWidth === Number(userSize.split("x")[0]), JSON.stringify(shot.error ?? shot.shots?.map(({ base64, ...s }) => s)));
+  await worker().evaluate(([id, w]) => chrome.windows.update(id, { width: w }), [win.id, win.width]);
+}
+
 await tool("navigate", { tabId: layoutTab, url: "http://localhost:8123/layout.html?moved" });
 await tool("reload_tab", { tabId: layoutTab });
 check("navigate and reload_tab leave the user's tab alone", layoutPage.url() === "http://localhost:8123/layout.html" && (await layoutPage.evaluate(() => window.marker)) === "user", layoutPage.url());

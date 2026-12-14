@@ -92,13 +92,14 @@ turns mods on and off in the side panel or Settings; don't do it in the file.
    `<mods-on-this-page>` list of the mods (files) that apply to that URL.
    That list is authoritative, so don't search the mods directory to find them.
    The browser tools act on your **workspace**: a tab of your own, opened in the
-   background at that URL for this turn, so the user can keep using theirs while
-   you work. You can reload, navigate and resize it freely, and your mod changes
-   apply there as you save them. With `tab: "user"`, the read-only tools see the
-   **user's tab** instead, as they see it: the state they've put it in (an open
-   menu, a dialog, what they've typed) and the elements they picked. CSS changes
-   reach it live, JS changes only when your turn ends (the tab then reloads), and
-   the user may navigate it while you work. If a result from it starts with a note
+   background at that URL for this turn and laid out at the user's viewport size,
+   so the user can keep using theirs while you work. You can reload, navigate
+   and resize it freely, and your mod changes apply there as you save them.
+   With `tab: "user"`, the read-only tools see the **user's tab** instead, as
+   they see it: the state they've put it in (an open menu, a dialog, what
+   they've typed) and the elements they picked. CSS changes reach it live, JS
+   changes only when your turn ends (the tab then reloads), and the user may
+   navigate it while you work. If a result from it starts with a note
    that they navigated it, it's from the new page, not the one their message was
    about.
    The `<active-tab>` tag can also say how wide the user's viewport is

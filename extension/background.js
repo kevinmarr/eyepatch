@@ -74,6 +74,7 @@ chrome.action.onClicked.addListener((tab) => {
 chrome.tabs.onRemoved.addListener((tabId) => {
   closeWorkspace(tabId);
   forgetWorkspaceTab(tabId);
+  debuggerRefused.delete(tabId);
   pendingReloads.delete(tabId);
   send({ type: "close_chat", tabId });
   forgetModsRan(tabId);
@@ -91,7 +92,10 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 // Chrome clears a tab's badge when it navigates; put it back.
 // Console capture is per page load, too: start it again on each new page.
 chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
-  if (info.status === "complete") return checkPage(tabId);
+  if (info.status === "complete") {
+    if (isWorkspace(tabId)) keepAwake(tabId);
+    return checkPage(tabId);
+  }
   if (info.status !== "loading") return;
   gm.navigationStarted(tabId);
   if (attention.has(tabId) || modsRan.has(tabId)) updateBadge(tabId);
@@ -863,6 +867,16 @@ async function inPage(tabId, func, args) {
   return res?.result;
 }
 
+/** `promise`, or a rejection with `message` if it hasn't settled within `ms`. */
+function withTimeout(promise, ms, message) {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(message)), ms)))]).finally(() => clearTimeout(timer));
+}
+
+/** The tab's viewport in CSS px, or null if it can't be read quickly. */
+const viewportOf = (tabId) =>
+  withTimeout(inPage(tabId, () => ({ width: window.innerWidth, height: window.innerHeight })), 3000, "timed out").catch(() => null);
+
 async function blobToBase64(blob) {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let bin = "";
@@ -884,14 +898,38 @@ async function fitScreenshot(blob, cssWidth) {
   return { base64: await blobToBase64(out), width, height, cssPxPerImagePx: cssWidth ? cssWidth / width : null };
 }
 
-// The debugger, attached to a tab only while screenshots need it. Chrome
-// shows "Eyepatch started debugging this browser" while any tab is attached,
-// so it stays attached for a few seconds after a screenshot, letting a run of
-// them share one bar instead of flashing it for each.
+// The debugger, attached to a tab only while it's needed: for screenshots, to
+// wake a frozen tab, and to hold a workspace at the user's viewport size (see
+// matchViewport). Chrome shows "Eyepatch started debugging this browser" while
+// any tab is attached, so it stays attached for a few seconds after a
+// screenshot, letting a run of them share one bar instead of flashing it for
+// each.
 const DEBUGGER_LINGER_MS = 5000;
+// A command Chrome doesn't answer in this long won't be answered: a capture of
+// a tab Chrome isn't drawing waits forever.
+const CDP_TIMEOUT_MS = 8000;
 const debuggees = new Map(); // tab id -> { ready, timer, queue, pending }: see withDebugger
+// Workspace tab id -> { width, height }: the user's viewport, which it's held at
+// with the debugger attached until the turn ends. See matchViewport.
+const heldViewports = new Map();
+// Tabs whose debugger bar the user cancelled: don't attach again to hold their size.
+const debuggerRefused = new Set();
 
-chrome.debugger.onDetach.addListener(({ tabId }) => debuggees.delete(tabId)); // closed, or the user clicked Cancel
+chrome.debugger.onDetach.addListener(({ tabId }, reason) => {
+  // Closed, or the user clicked Cancel.
+  debuggees.delete(tabId);
+  heldViewports.delete(tabId);
+  if (reason === "canceled_by_user") debuggerRefused.add(tabId);
+});
+
+/** Detach now, e.g. after a command that hung, so the next run starts clean. */
+function detachDebugger(tabId) {
+  const d = debuggees.get(tabId);
+  if (d) clearTimeout(d.timer);
+  debuggees.delete(tabId);
+  heldViewports.delete(tabId);
+  return chrome.debugger.detach({ tabId }).catch(() => {});
+}
 
 /** Run `fn(cdp)` with the debugger attached to the tab, one run per tab at a time. */
 function withDebugger(tabId, fn) {
@@ -905,19 +943,29 @@ function withDebugger(tabId, fn) {
   }
   clearTimeout(d.timer);
   d.pending++;
-  const cdp = (method, params) => chrome.debugger.sendCommand({ tabId }, method, params);
+  const cdp = (method, params) =>
+    withTimeout(chrome.debugger.sendCommand({ tabId }, method, params), CDP_TIMEOUT_MS, `Chrome didn't answer ${method} within ${CDP_TIMEOUT_MS / 1000} s`).catch((e) => {
+      // Whatever it was stuck on would hold up every later run on this tab.
+      if (/didn't answer/.test(e.message)) detachDebugger(tabId);
+      throw e;
+    });
   const run = d.queue.then(() => d.ready).then(() => fn(cdp));
   d.queue = run.catch(() => {});
   run
     .finally(() => {
-      if (--d.pending || debuggees.get(tabId) !== d) return;
-      d.timer = setTimeout(() => {
-        debuggees.delete(tabId);
-        chrome.debugger.detach({ tabId }).catch(() => {});
-      }, DEBUGGER_LINGER_MS);
+      if (--d.pending || debuggees.get(tabId) !== d || heldViewports.has(tabId)) return;
+      d.timer = setTimeout(() => detachDebugger(tabId), DEBUGGER_LINGER_MS);
     })
     .catch(() => {});
   return run;
+}
+
+/** The viewport override that holds a workspace at the user's size, or none. */
+function restoreViewport(cdp, tabId) {
+  const held = heldViewports.get(tabId);
+  return held
+    ? cdp("Emulation.setDeviceMetricsOverride", { ...held, deviceScaleFactor: 0, mobile: false })
+    : cdp("Emulation.clearDeviceMetricsOverride");
 }
 
 /**
@@ -930,8 +978,9 @@ function withDebugger(tabId, fn) {
  * The agent never sends debugger commands of its own, only widths.
  */
 async function debuggerScreenshots(tab, widths) {
-  const size = await inPage(tab.id, () => [window.innerWidth, window.innerHeight]).catch(() => null);
-  const [ownWidth, height] = size ?? [tab.width, tab.height ?? 800];
+  const size = heldViewports.get(tab.id) ?? (await viewportOf(tab.id));
+  const ownWidth = size?.width ?? tab.width;
+  const height = size?.height ?? tab.height ?? 800;
   // A hidden tab's timers run at most once a second, so give resize handlers
   // (often debounced with one) longer to lay the page out.
   const settle = tab.active ? 500 : 1100;
@@ -944,19 +993,49 @@ async function debuggerScreenshots(tab, widths) {
             await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
             await new Promise((r) => setTimeout(r, settle));
           }
-          const { data } = await cdp("Page.captureScreenshot", { format: "png" });
+          const { data } = await cdp("Page.captureScreenshot", { format: "png" }).catch((e) => {
+            throw new Error(/didn't answer/.test(e.message) ? `Chrome didn't draw the tab within ${CDP_TIMEOUT_MS / 1000} s.` : e.message);
+          });
           const blob = await (await fetch(`data:image/png;base64,${data}`)).blob();
           const cssWidth = width ?? ownWidth;
           shots.push({ ...(await fitScreenshot(blob, cssWidth)), viewportWidth: cssWidth });
         }
       } finally {
-        if (widths.some((w) => w != null)) await cdp("Emulation.clearDeviceMetricsOverride").catch(() => {});
+        if (widths.some((w) => w != null)) await restoreViewport(cdp, tab.id).catch(() => {});
       }
       return shots;
     });
   } catch (e) {
     throw new Error(`Couldn't screenshot the tab: ${e?.message ?? e}`);
   }
+}
+
+// ---------- frozen tabs ----------
+//
+// Chrome freezes a tab it isn't showing: within seconds in a collapsed tab
+// group, as a workspace is, and on macOS in a covered or minimized window. Its
+// page then runs nothing, so every script Eyepatch injects waits until the tab
+// is shown again, and so does a screenshot. A workspace is never shown, so from
+// each page load on it holds a Web Lock, which Chrome doesn't freeze pages for.
+// A tab that's frozen anyway (the user's, or a workspace between a load and its
+// lock) is woken through the debugger.
+
+/** Hold a Web Lock in the tab's page, so Chrome doesn't freeze it. */
+function keepAwake(tabId) {
+  const hold = () => {
+    if (globalThis.__eyepatchAwake || !navigator.locks) return;
+    globalThis.__eyepatchAwake = true;
+    navigator.locks.request(`eyepatch-workspace-${crypto.randomUUID()}`, () => new Promise(() => {}));
+  };
+  return withTimeout(chrome.scripting.executeScript({ target: { tabId }, func: hold, injectImmediately: true }), 3000, "timed out").catch(() => {});
+}
+
+/** If Chrome froze the tab, wake it, so scripts can run there. */
+async function wake(tab) {
+  if (!tab.frozen) return;
+  await withDebugger(tab.id, (cdp) => cdp("Page.setWebLifecycleState", { state: "active" })).catch((e) => {
+    throw new Error(`The tab is frozen (Chrome froze it in the background) and couldn't be woken: ${e?.message ?? e}`);
+  });
 }
 
 // ---------- the agent's workspace tab ----------
@@ -1015,8 +1094,13 @@ async function workspaceTab(chatTabId) {
     const tab = await create({ windowId: chatTab.windowId }).catch(() => create({}));
     w.tabId = tab.id;
     saveWorkspaces();
+    const load = () => loadAndWait(tab.id, () => chrome.tabs.update(tab.id, { url }));
+    const loaded = load();
     await groupWorkspace(tab).catch((e) => console.warn("[eyepatch] workspace group:", e));
-    await loadAndWait(tab.id, () => chrome.tabs.update(tab.id, { url }));
+    await loaded;
+    // Chrome can unload a blank tab it collapses into a group before its
+    // page starts loading, dropping the navigation.
+    if ((await chrome.tabs.get(tab.id)).url === "about:blank") await load();
   })();
   workspaces.set(chatTabId, w);
   try {
@@ -1061,9 +1145,44 @@ async function workspaceTurnEnded(chatTabId) {
   if (tab?.url && pageKey(tab.url) === page) await reloadAndWait(chatTabId);
 }
 
-/** The tab a tool acts on: the workspace, or with `tab: "user"`, the user's. */
+/**
+ * The tab a tool acts on: the workspace, or with `tab: "user"`, the user's.
+ * Woken if Chrome froze it, and a workspace laid out at the user's size.
+ */
 async function toolTab(chatTabId, which) {
-  return targetTab(which === "user" ? chatTabId : await workspaceTab(chatTabId));
+  const tab = await targetTab(which === "user" ? chatTabId : await workspaceTab(chatTabId));
+  if (tab.frozen) {
+    await wake(tab);
+    if (tab.id !== chatTabId) await keepAwake(tab.id);
+  }
+  if (tab.id !== chatTabId) await matchViewport(tab.id, chatTabId);
+  return tab;
+}
+
+/**
+ * Lay the workspace out at the user's viewport size, so what the agent reads
+ * and sees there is what the user would. A background tab keeps the size it
+ * was opened at, while the user's changes with the window or the side panel;
+ * Chrome has no way to resize one tab, so when their widths differ the
+ * workspace is held at the user's size through the debugger (with its bar)
+ * until the turn ends, or the user's tab is its size again. (Heights alone
+ * aren't worth that: they also change while Chrome shows a bar, the
+ * debugger's own included, which only the tab in front makes room for.)
+ */
+async function matchViewport(workspaceId, chatTabId) {
+  if (debuggerRefused.has(workspaceId)) return;
+  const [ws, user] = await Promise.all([chrome.tabs.get(workspaceId), chrome.tabs.get(chatTabId)]).catch(() => []);
+  if (!ws?.width || !user?.width) return;
+  const want = ws.width === user.width ? null : { width: user.width, height: user.height };
+  const held = heldViewports.get(workspaceId);
+  if (!want && !held) return;
+  if (want && held?.width === want.width && held.height === want.height) return;
+  if (want) heldViewports.set(workspaceId, want);
+  else heldViewports.delete(workspaceId);
+  await withDebugger(workspaceId, (cdp) => restoreViewport(cdp, workspaceId)).catch((e) => {
+    heldViewports.delete(workspaceId);
+    console.warn("[eyepatch] workspace size:", e);
+  });
 }
 
 const tools = {
@@ -1261,8 +1380,9 @@ function loadAndWait(tabId, start, timeoutMs = 15000) {
       chrome.tabs.onUpdated.removeListener(listener);
       resolve();
     }
-    function listener(id, info) {
-      if (id === tabId && info.status === "complete") done();
+    function listener(id, info, tab) {
+      // (A tab opened blank finishes loading that first.)
+      if (id === tabId && ((info.status === "complete" && tab.url !== "about:blank") || info.status === "unloaded")) done();
     }
     chrome.tabs.onUpdated.addListener(listener);
     Promise.resolve(start()).catch(done);
