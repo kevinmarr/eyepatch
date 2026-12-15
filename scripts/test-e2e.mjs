@@ -457,9 +457,12 @@ check("…until the turn ends", (await page.evaluate(() => window.marker).catch(
     await side.locator("#input").fill(text);
     await side.locator("#send").click({ timeout: 5000 }).catch((e) => check(`send "${text.slice(0, 40)}"`, false, e.message.split("\n")[0]));
   };
+  // What the agent said (its replies; the user's messages quote the scripts,
+  // so they'd match too), once `text` shows up in it.
+  const replies = () => thread.locator(".md").allInnerTexts().then((t) => t.join("\n"));
   const shows = async (text, ms = 10000) => {
-    await thread.getByText(text).first().waitFor({ timeout: ms }).catch(() => {});
-    return thread.innerText();
+    await thread.locator(".md", { hasText: text }).first().waitFor({ timeout: ms }).catch(() => {});
+    return replies();
   };
   // The agent starts when the panel opens.
   await side.locator("#agent").waitFor({ timeout: 10000 }).catch(() => {});
@@ -496,8 +499,9 @@ check("…until the turn ends", (await page.evaluate(() => window.marker).catch(
   await say("wait");
   await shows("Waiting");
   await side.locator("#stop").click({ timeout: 5000 }).catch(() => {});
-  text = await shows("Stopped.");
-  check("chat: stopping ends the turn", /Stopped\./.test(text), text.slice(-300));
+  const stopped = thread.locator(".note", { hasText: "Stopped." });
+  await stopped.waitFor({ timeout: 10000 }).catch(() => {});
+  check("chat: stopping ends the turn", await stopped.isVisible().catch(() => false), (await thread.innerText()).slice(-300));
   await side.close();
   await chatPage.close();
   fs.rmSync(path.join(MODS, "chat.user.css"), { force: true });
