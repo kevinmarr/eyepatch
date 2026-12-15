@@ -21,7 +21,7 @@ fn tools() -> Value {
     json!([
         {
             "name": "get_tab",
-            "description": "Get the tab you're working on (the one this conversation belongs to): id, current URL and title, the URL when the message was sent, whether it has navigated since, and whether the user is still viewing it.",
+            "description": "Get both tabs: the user's (the one this conversation belongs to: its URL and title now, its URL when the user's message was sent, whether it has navigated since, whether the user is viewing it) and your workspace's (URL and title, if it's open).",
             "inputSchema": empty,
         },
         {
@@ -30,6 +30,7 @@ fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "tab": { "type": "string", "enum": ["workspace", "user"], "default": "workspace", "description": "workspace (default): your own tab, with your latest mod changes. user: the user's tab, as they see it" },
                     "selector": { "type": "string" },
                     "format": { "type": "string", "enum": ["text", "html"], "default": "html" },
                     "maxChars": { "type": "integer", "exclusiveMinimum": 0, "maximum": 200000, "default": 30000 },
@@ -42,6 +43,7 @@ fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "tab": { "type": "string", "enum": ["workspace", "user"], "default": "workspace", "description": "workspace (default): your own tab, with your latest mod changes. user: the user's tab, as they see it" },
                     "selector": { "type": "string" },
                     "limit": { "type": "integer", "exclusiveMinimum": 0, "maximum": 200, "default": 20 },
                 },
@@ -54,6 +56,7 @@ fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "tab": { "type": "string", "enum": ["workspace", "user"], "default": "workspace", "description": "workspace (default): your own tab, with your latest mod changes. user: the user's tab, as they see it" },
                     "code": { "type": "string" },
                     "world": { "type": "string", "enum": ["isolated", "main"], "default": "isolated" },
                 },
@@ -62,8 +65,20 @@ fn tools() -> Value {
         },
         {
             "name": "screenshot",
-            "description": "Capture the visible part of the tab as a PNG, scaled to CSS pixels (so image coordinates match getBoundingClientRect / elementFromPoint unless a scale factor is reported). If the user has switched to another tab, they're asked to switch back and this waits until they do (or decline, in which case verify with the other tools instead).",
-            "inputSchema": empty,
+            "description": "Capture the tab's viewport as a PNG, scaled to CSS pixels (so image coordinates match getBoundingClientRect / elementFromPoint unless a scale factor is reported). With `widths` (1 to 8 of them, each 240-3840; workspace only), capture it once at each of those viewport widths instead, the way DevTools' device toolbar does: media queries and resize handlers see that width, so it shows the layouts the page has at other widths (another column, a sidebar that's hidden at the user's width, a mobile menu).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "tab": { "type": "string", "enum": ["workspace", "user"], "default": "workspace", "description": "workspace (default): your own tab, with your latest mod changes. user: the user's tab, as they see it" },
+                    "widths": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 8,
+                        "items": { "type": "integer", "exclusiveMinimum": 239, "maximum": 3840 },
+                        "description": "1 to 8 viewport widths in CSS px, each 240-3840, e.g. [390, 768, 1280]. Omit to capture the tab at the user's width.",
+                    },
+                },
+            },
         },
         {
             "name": "get_console_logs",
@@ -71,6 +86,7 @@ fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "tab": { "type": "string", "enum": ["workspace", "user"], "default": "workspace", "description": "workspace (default): your own tab, with your latest mod changes. user: the user's tab, as they see it" },
                     "limit": { "type": "integer", "exclusiveMinimum": 0, "maximum": 300, "default": 50 },
                     "levels": {
                         "type": "array",
@@ -82,7 +98,7 @@ fn tools() -> Value {
         },
         {
             "name": "navigate",
-            "description": "Load another http(s) URL in this tab and wait for it to finish loading; returns the final URL and title. Use it to check a mod on other sites or pages it applies to. The tab stays on the new page, and the other tools act on it from then on.",
+            "description": "Load another http(s) URL in your workspace and wait for it to finish loading; returns the final URL and title. Use it to check a mod on other sites or pages it applies to. The workspace stays on the new page. The user's tab doesn't move.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "url": { "type": "string", "description": "Absolute http(s) URL" } },
@@ -91,7 +107,7 @@ fn tools() -> Value {
         },
         {
             "name": "reload_tab",
-            "description": "Reload the tab (e.g. to see a JS mod run from a clean page).",
+            "description": "Reload your workspace (e.g. to see a JS mod run from a clean page). The user's tab isn't reloaded.",
             "inputSchema": empty,
         },
         {
@@ -215,13 +231,19 @@ fn error_result(message: &str) -> Value {
     json!({ "isError": true, "content": [{ "type": "text", "text": message }] })
 }
 
-fn render_screenshot(shot: &Value) -> Vec<Value> {
+/// A screenshot, or one per width (`shots`), each followed by how to read it.
+fn render_screenshot(result: &Value) -> Vec<Value> {
+    let Some(shots) = result["shots"].as_array() else { return render_shot(result, "Screenshot") };
+    shots.iter().flat_map(|shot| render_shot(shot, &format!("At a {}px-wide viewport: screenshot", shot["viewportWidth"]))).collect()
+}
+
+fn render_shot(shot: &Value, what: &str) -> Vec<Value> {
     let ratio = shot["cssPxPerImagePx"].as_f64().unwrap_or(1.0);
     let (w, h) = (&shot["width"], &shot["height"]);
     let note = if (ratio - 1.0).abs() < 0.01 {
-        format!("Screenshot {w}x{h}; 1 image px = 1 CSS px.")
+        format!("{what} {w}x{h}; 1 image px = 1 CSS px.")
     } else {
-        format!("Screenshot {w}x{h} of a {}px-wide viewport; multiply image coordinates by {ratio:.3} to get CSS px.", shot["viewportWidth"])
+        format!("{what} {w}x{h} of a {}px-wide viewport; multiply image coordinates by {ratio:.3} to get CSS px.", shot["viewportWidth"])
     };
     vec![json!({ "type": "image", "data": shot["base64"], "mimeType": "image/png" }), json!({ "type": "text", "text": note })]
 }
@@ -238,8 +260,10 @@ async fn call_tool(call: &BrowserCall, name: &str, args: &Value) -> Value {
         Err(e) => return error_result(&format!("Invalid arguments for tool {name}: {e}")),
     };
     let timeout = match name {
-        // Wait for the user (to switch back to the tab, to answer), which has no time limit.
-        "screenshot" | "ask_user" => None,
+        // Wait for the user to answer, which has no time limit.
+        "ask_user" => None,
+        // Up to 8 widths, each given time to lay out.
+        "screenshot" => Some(Duration::from_secs(60)),
         _ => Some(DEFAULT_TIMEOUT),
     };
     match call(name.to_string(), args, timeout).await {
@@ -294,11 +318,12 @@ mod tests {
     fn arguments_get_defaults_and_are_checked() {
         let tools = tools();
         let schema = |name: &str| tools.as_array().unwrap().iter().find(|t| t["name"] == name).unwrap()["inputSchema"].clone();
-        assert_eq!(validate(&schema("get_page_content"), &Value::Null).unwrap(), json!({ "format": "html", "maxChars": 30000 }));
+        assert_eq!(validate(&schema("get_page_content"), &Value::Null).unwrap(), json!({ "tab": "workspace", "format": "html", "maxChars": 30000 }));
+        assert!(validate(&schema("get_page_content"), &json!({ "tab": "other" })).is_err());
         assert!(validate(&schema("get_page_content"), &json!({ "format": "pdf" })).is_err());
         assert!(validate(&schema("get_page_content"), &json!({ "maxChars": 0 })).is_err());
         assert!(validate(&schema("query_selector_all"), &json!({})).unwrap_err().contains("selector"));
-        assert_eq!(validate(&schema("run_js"), &json!({ "code": "1" })).unwrap(), json!({ "code": "1", "world": "isolated" }));
+        assert_eq!(validate(&schema("run_js"), &json!({ "code": "1" })).unwrap(), json!({ "tab": "workspace", "code": "1", "world": "isolated" }));
         assert!(validate(&schema("get_console_logs"), &json!({ "levels": ["error", "nope"] })).is_err());
     }
 
@@ -326,5 +351,24 @@ mod tests {
         assert_eq!(one[1]["text"], "Screenshot 800x600; 1 image px = 1 CSS px.");
         let scaled = render_screenshot(&json!({ "base64": "x", "width": 800, "height": 600, "viewportWidth": 1600, "cssPxPerImagePx": 2 }));
         assert_eq!(scaled[1]["text"], "Screenshot 800x600 of a 1600px-wide viewport; multiply image coordinates by 2.000 to get CSS px.");
+    }
+
+    #[test]
+    fn screenshots_at_widths() {
+        let tools = tools();
+        let schema = tools.as_array().unwrap().iter().find(|t| t["name"] == "screenshot").unwrap()["inputSchema"].clone();
+        assert_eq!(validate(&schema, &Value::Null).unwrap(), json!({ "tab": "workspace" }));
+        assert_eq!(validate(&schema, &json!({ "widths": [390, 1280] })).unwrap(), json!({ "tab": "workspace", "widths": [390, 1280] }));
+        assert!(validate(&schema, &json!({ "widths": [] })).is_err());
+        assert!(validate(&schema, &json!({ "widths": [100] })).is_err());
+        assert!(validate(&schema, &json!({ "widths": [390, 768, 1024, 1280, 1920, 2000, 2400, 3000] })).is_ok());
+        assert!(validate(&schema, &json!({ "widths": [390, 768, 1024, 1280, 1920, 2000, 2400, 3000, 3840] })).unwrap_err().contains("1 to 8 items"));
+
+        let shot = |w: u32| json!({ "base64": "x", "width": w, "height": 600, "viewportWidth": w, "cssPxPerImagePx": 1 });
+        let both = render_screenshot(&json!({ "shots": [shot(390), shot(1280)] }));
+        assert_eq!(both.len(), 4);
+        assert_eq!(both[0]["type"], "image");
+        assert_eq!(both[1]["text"], "At a 390px-wide viewport: screenshot 390x600; 1 image px = 1 CSS px.");
+        assert_eq!(both[3]["text"], "At a 1280px-wide viewport: screenshot 1280x600; 1 image px = 1 CSS px.");
     }
 }

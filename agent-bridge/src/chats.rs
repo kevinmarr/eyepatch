@@ -147,9 +147,6 @@ fn attr(s: &str) -> String {
     s.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;")
 }
 
-/// Context prepended to each user message: the tab, and the mods that apply
-/// to it (matched the same way Chrome does), so the agent knows what's already
-/// running without searching.
 /// Session params plus the agent guide as the system prompt, for agents that take one.
 fn with_guide(agent: &AgentProcess, mut params: Value) -> Value {
     if agent.system_prompt() {
@@ -158,9 +155,30 @@ fn with_guide(agent: &AgentProcess, mut params: Value) -> Value {
     params
 }
 
+/// The `<active-tab>` tag: the tab's URL and title, and, when the extension
+/// could read them, the width the user sees it at and the widths where its
+/// stylesheets change layout.
+fn active_tab_tag(url: &str, page: &Value) -> String {
+    let mut tag = format!(r#"<active-tab url="{}" title="{}""#, attr(url), attr(page["title"].as_str().unwrap_or("")));
+    if let Some(w) = page["viewportWidth"].as_u64() {
+        tag += &format!(r#" viewport-width="{w}""#);
+    }
+    if let Some(widths) = page["breakpoints"].as_array().filter(|b| !b.is_empty()) {
+        let widths: Vec<String> = widths.iter().filter_map(Value::as_u64).map(|w| w.to_string()).collect();
+        tag += &format!(r#" layout-breakpoints="{}""#, widths.join(" "));
+    }
+    if page["breakpointsPartial"] == true {
+        tag += r#" layout-breakpoints-partial="true""#;
+    }
+    tag + " />"
+}
+
+/// Context prepended to each user message: the tab, and the mods that apply
+/// to it (matched the same way Chrome does), so the agent knows what's already
+/// running without searching.
 async fn page_context(page: &Value) -> String {
     let Some(url) = page["url"].as_str() else { return String::new() };
-    let mut lines = vec![format!(r#"<active-tab url="{}" title="{}" />"#, attr(url), attr(page["title"].as_str().unwrap_or("")))];
+    let mut lines = vec![active_tab_tag(url, page)];
     let mods = match load_mods(false).await {
         Ok(mods) => mods.into_iter().filter(|m| (!m.matches.is_empty() || m.filter.is_some()) && mod_applies(m, url)).collect(),
         Err(e) => {
@@ -1368,6 +1386,21 @@ async fn apply_option(chat: &ChatRef, conn: &RpcConn, session_id: &str, kind: Se
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn active_tab_says_how_wide_and_where_layout_changes() {
+        use super::*;
+        let tag = |page: Value| active_tab_tag("https://a.test/?q=\"x\"", &page);
+        assert_eq!(tag(json!({ "title": "A" })), r#"<active-tab url="https://a.test/?q=&quot;x&quot;" title="A" />"#);
+        assert_eq!(
+            tag(json!({ "title": "A", "viewportWidth": 1280, "breakpoints": [720, 1000], "breakpointsPartial": true })),
+            r#"<active-tab url="https://a.test/?q=&quot;x&quot;" title="A" viewport-width="1280" layout-breakpoints="720 1000" layout-breakpoints-partial="true" />"#
+        );
+        assert_eq!(
+            tag(json!({ "title": "A", "viewportWidth": 800, "breakpoints": [], "breakpointsPartial": false })),
+            r#"<active-tab url="https://a.test/?q=&quot;x&quot;" title="A" viewport-width="800" />"#
+        );
+    }
+
     #[test]
     fn reopened_chats_drop_requests_nobody_answered() {
         let events = vec![

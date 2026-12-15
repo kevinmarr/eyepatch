@@ -26,7 +26,7 @@ const html =
   '<body><div><h1>Example Domain</h1><p>This domain is for use in illustrative examples.</p><p><a href="https://iana.org/domains/example">More information...</a></p></div></body>';
 
 const tools = {
-  get_tab: (p) => ({ ...page, tabId: p.tabId, userIsViewingIt: true }),
+  get_tab: () => ({ user: { ...page, userIsViewingIt: true }, workspace: { url: page.url, title: page.title, status: "complete" } }),
   get_page_content: (p) => ({ length: html.length, truncated: false, content: p.format === "text" ? "Example Domain\nThis domain is for use in illustrative examples." : html }),
   query_selector_all: (p) => ({ total: 1, elements: [{ tag: "h1", classes: [], text: "Example Domain", html: "<h1>Example Domain</h1>", selector: p.selector }] }),
   run_js: () => "ok",

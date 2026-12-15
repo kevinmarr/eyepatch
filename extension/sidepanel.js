@@ -794,7 +794,7 @@ let thought = null; // { row, detail, text, start }
 let run = null; // { el, tools: [] } current run of tool calls and thoughts
 let planEl = null;
 const tools = new Map(); // toolCallId -> tool
-const requests = new Map(); // permission / tab request id -> element
+const requests = new Map(); // permission / question / rating prompt id -> element
 let lastAt = 0;
 
 function resetThread() {
@@ -910,12 +910,6 @@ function render(e, { replay = false } = {}) {
       break;
     case "question_resolved":
       settleQuestion(e.id, e.answers);
-      break;
-    case "tab_request":
-      renderTabRequest(e);
-      break;
-    case "tab_request_resolved":
-      settleTabRequest(e);
       break;
     case "error":
       breakRun();
@@ -1535,26 +1529,6 @@ function renderRatePrompt(e) {
     sec.remove();
     requests.delete(e.id);
   });
-}
-
-// ---------- screenshots of a tab the user left ----------
-
-/**
- * Chrome can only screenshot the tab in front. When the user is elsewhere the
- * screenshot waits; a notification and the toolbar badge bring them back.
- */
-function renderTabRequest(e) {
-  breakText();
-  const line = append(el("p", "tool-wait", "Waiting for you to come back to this tab"));
-  line._start = e.at ?? Date.now();
-  requests.set(e.id, line);
-}
-function settleTabRequest(e) {
-  const line = requests.get(e.id);
-  if (!line) return;
-  line.textContent = e.accepted
-    ? `Waited ${duration((e.at ?? Date.now()) - line._start)} for you to come back to this tab`
-    : `Not switched (${e.reason ?? "declined"}); the agent will check another way.`;
 }
 
 // ---------- copy buttons in code blocks ----------

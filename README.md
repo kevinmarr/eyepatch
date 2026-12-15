@@ -126,7 +126,8 @@ a standalone build instead, `cargo build --release`, then run
 Each tab has its own side panel and its own chat. Switching tabs hides the
 panel, and switching back shows it again with the conversation intact.
 Several tabs can have chats going at once, each with its own agent and model,
-and each agent's browser tools act only on its own tab. A chat continues if
+and each agent's browser tools act only on its own tab (and its workspace,
+below). A chat continues if
 the tab navigates to another page. Closing the tab ends the chat; it's saved
 in `~/.eyepatch/sessions/`.
 
@@ -182,6 +183,30 @@ pipe to Agent Bridge over a local socket (`~/.eyepatch/tools-<pid>.sock`,
 owner-only),
 with a per-chat token that ties its tool calls to that chat's tab.
 
+While it works, the agent uses a **workspace**: a tab of its own, opened in
+the background at the page your message was about, in a collapsed "Eyepatch"
+tab group right after your tab, and laid out at your tab's viewport size. It
+reloads, navigates and resizes the workspace, so you can keep using your tab; it can also read your tab, as you
+see it, but never reloads, navigates or resizes it. Its CSS changes reach
+your tab live; its script changes reload your tab once, when its turn ends.
+The workspace closes then too. Where Eyepatch can't run mods (chrome://
+pages, the Web Store) there's no workspace, and the tools read your tab.
+
+The agent can screenshot either tab whether or not you're looking at it, and
+its workspace at other viewport widths, to see layouts the page only has at
+those widths. A screenshot of the tab you're looking at is an ordinary
+capture. The others go through Chrome's `debugger` API: Eyepatch attaches to
+that one tab, resizes its viewport the way DevTools' device toolbar does if
+asked, captures, and puts the width back. While it's attached, Chrome shows
+"Eyepatch started debugging this browser" (in every tab; it doesn't mean
+Eyepatch can see them), and it stays attached for 5 seconds after a
+screenshot so a run of them shows the bar once. Eyepatch also attaches to
+the workspace to wake it if Chrome froze it in the background, and, if you
+resize the window or side panel mid-turn so your tab's width no longer
+matches it, to hold it at your size until the turn ends (with the bar up).
+The agent only chooses the widths; it can't send debugger commands of its
+own.
+
 ## Signing in
 
 Eyepatch uses your agent's existing sign-in; it doesn't manage credentials.
@@ -208,9 +233,8 @@ Agents keep working when the side panel is closed or you switch tabs. When
 you're not watching a tab's panel, Chrome notifications (naming the tab) tell
 you when its agent:
 
-- finishes a turn,
-- needs permission, or
-- needs you to switch back to a tab so it can take a screenshot.
+- finishes a turn, or
+- needs permission or has a question.
 
 Clicking a notification brings up that tab with its side panel open.
 
@@ -356,10 +380,12 @@ and preprocessors (`@preprocessor stylus`/`less`) aren't supported.
   in Playwright's Chromium, which starts a real Agent Bridge (registered as
   the test profile's native messaging host), and checks that mods run: styles,
   hot swap, userscripts and their GM functions, menu commands, install from a
-  URL, import, and a chat in the side panel with the fake agent (tools, a
-  permission, a question, the mod it writes, stopping); `CHROMIUM_PATH` runs
-  another Chromium than Playwright's. CI runs it on Linux
-  (`.github/workflows/e2e.yml`). `npm run test:gm` runs `scripts/gm/suite.user.js` and
+  URL, import, the browser tools, and a chat in the side panel with the fake
+  agent (tools, a permission, a question, the mod it writes, stopping);
+  `CHROMIUM_PATH` runs another Chromium than Playwright's. CI runs it on Linux
+  (`.github/workflows/e2e.yml`). `HEADED=1` runs it in a window (under
+  `xvfb-run` where there's no display) and `RECORD=out.mp4` records the
+  screen; see `.claude/skills/eyepatch-browser-testing`. `npm run test:gm` runs `scripts/gm/suite.user.js` and
   compares every result with `scripts/gm/reference.json`, recorded from
   Violentmonkey (`npm run test:gm -- --reference <unpacked Violentmonkey MV3>`
   records it again). Differences on purpose are in
