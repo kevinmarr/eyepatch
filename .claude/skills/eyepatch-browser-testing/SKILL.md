@@ -8,7 +8,10 @@ description: Run Eyepatch in a real Chromium, headless or in a window on a virtu
 Use this to see a change working in Chromium, not just in unit tests. It works
 in a cloud session too: Chromium, Playwright, Xvfb and ffmpeg are already
 installed there. Don't run `playwright install`; it would fetch a browser the
-installed Playwright can't find.
+installed Playwright can't find. If the repository's Playwright wants another
+Chromium than the preinstalled one ("Executable doesn't exist"), point the
+test at it: `CHROMIUM_PATH=/opt/pw-browsers/chromium` (the cloud environment
+sets this).
 
 ## The end-to-end test
 
@@ -32,6 +35,15 @@ notice.
   made on first use; see "the agent's workspace tab" in `background.js`), or
   the user's with `tab: "user"`. The test drives turns by setting
   `__eyepatchTest.chats` busy and calling `workspaceTurnEnded(tabId)`.
+- **Chats use a scripted fake agent** (`agent-bridge/tests/fake-agent.mjs`,
+  through `EYEPATCH_AGENT`): each message in the side panel is its script,
+  e.g. `call get_tab; say done`; its header lists the steps. Wait for and
+  read the agent's replies (`.md` in `#thread`), not the whole thread: the
+  user's message quotes the script, so it matches too.
+- **The real agent** (Claude Code over ACP) works in a cloud session with no
+  API key: `LIVE_AGENT=1 npm run test:live` runs two checked turns without
+  Chrome, and `FAKE_AGENT=claude-acp npm run fake-extension "<message>"`
+  tries any message.
 - **The test's mods match `127.0.0.1`.** Serve pages that shouldn't run them
   (or bump their GM storage counts) from `localhost:8123`.
 - **The welcome tab opens on install** and can be the active tab. To test
