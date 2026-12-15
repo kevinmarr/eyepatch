@@ -2,10 +2,10 @@
 
 /* The mark sits at the top of every screen, so moving from the intro to the
    steps keeps it still and both screens start at the same line under it. */
-.welcome-top { display: flex; justify-content: center; padding-top: 40px; }
+.welcome-top { display: flex; justify-content: center; padding-top: clamp(40px, 9vh, 96px); }
 .welcome {
   display: flex; flex-direction: column; align-items: center;
-  gap: 32px; padding: clamp(40px, 9vh, 96px) 24px 40px; text-align: center;
+  gap: 32px; padding: 36px 24px 40px; text-align: center;
 }
 .hero { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .hero h1 { margin: 0; font-size: var(--fs-title); line-height: 1.2; font-weight: 600; letter-spacing: -0.025em; }
