@@ -78,9 +78,9 @@ The welcome page's heading uses the title size and each setup step's the
 section size, with its lead text, steps and "Let’s go" at `--fs-body` (15) and the
 "Set up Eyepatch" label at `--fs-meta` in Geist Mono (`--mono`), uppercase.
 The 32 px mark sits at the top center of every welcome screen
-(`.welcome-top`), 36 px above where each screen's content starts
-the same line on every screen, so moving from the intro to the steps
-shifts nothing.
+(`.welcome-top`), 36 px above the content. The content starts on the
+same line on every screen, so moving from the intro to the steps shifts
+nothing.
 
 Under those: body, buttons and fields at `--fs-ui` (14.5), sub lines and
 meta at `--fs-meta` (13), and values in mono (paths, `@var` values, commands)
