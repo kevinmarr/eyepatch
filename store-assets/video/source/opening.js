@@ -1,14 +1,20 @@
 const W=1920,H=1080,cv=document.querySelector('canvas'),g=cv.getContext('2d',{alpha:false})
+// Keep choreography in logical coordinates and rasterize directly at the delivery size.
+function setSceneTransform(zoom=1){
+ const k=renderScale*zoom
+ g.setTransform(k,0,0,k,0,0)
+}
 const pi=Math.PI,{sin,cos,exp,pow,abs}=Math
 let t
 const clamp=x=>Math.max(0,Math.min(1,x)),mix=(a,b,k)=>a+k*(b-a),s=x=>(x=clamp(x),x*x*x*(10+x*(-15+6*x))),q=(a,b)=>s((t-a)/(b-a)),ease=(a,b)=>clamp((t-a)/(b-a)),pulse=(a,b,c)=>q(a,b)-q(b,c),arc=(a,b)=>sin(pi*ease(a,b)),ring=(start,f,d)=>t<start?0:sin(f*(t-start))*exp(-d*(t-start))
 const fill=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)}
 function circle(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,2*pi);g.fill()}
 function grad(x,y,u,v,...stops){let gg=g.createLinearGradient(x,y,u,v);for(let i=0;i<stops.length;i++)gg.addColorStop(i/(stops.length-1),stops[i]);return gg}
-const bg=document.createElement('canvas');bg.width=W;bg.height=H
-const bc=bg.getContext('2d'),paper=bc.createImageData(W,H)
-for(let y=0;y<H;y++)for(let x=0;x<W;x++){
- let k=(x+y*W)*4, a=253-4*(y/H)**2-4.9*((x-860)/1050)**2-3.6*((y-420)/755)**2+(rand()-.5)*4.3
+const bg=document.createElement('canvas');bg.width=cv.width;bg.height=cv.height
+const bc=bg.getContext('2d'),paper=bc.createImageData(bg.width,bg.height)
+for(let row=0;row<bg.height;row++)for(let col=0;col<bg.width;col++){
+ let x=col/renderScale,y=row/renderScale
+ let k=(col+row*bg.width)*4, a=253-4*(y/H)**2-4.9*((x-860)/1050)**2-3.6*((y-420)/755)**2+(rand()-.5)*4.3
  paper.data[k]=a;paper.data[k+1]=a;paper.data[k+2]=a-.7;paper.data[k+3]=255
 }
 bc.putImageData(paper,0,0)
@@ -96,7 +102,7 @@ function fly(f){
 }
 function draw(sec){
  t=sec
- g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.drawImage(bg,0,0)
+ g.globalAlpha=1;g.drawImage(bg,0,0,W,H)
  g.imageSmoothingQuality='high'
  let enter=q(-.16,.53),move1=q(.85,1.39),move2=q(1.56,2.15),move3=q(2.38,3.23)
  let push=q(2.37,3.24),split=q(4.38,5.01),close=q(4.82,5.88),wide=q(6.97,7.93)

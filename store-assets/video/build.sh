@@ -3,11 +3,13 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 project=$PWD
+scale=1
 case "${1:-preview}" in
-  master) fps=60 ;;
+  master) fps=60; scale=2 ;;
+  web) fps=60 ;;
   x) fps=30 ;;
   preview|verify|audio) ;;
-  *) echo "Usage: $0 [preview|verify|master|x|audio]" >&2; exit 2 ;;
+  *) echo "Usage: $0 [preview|verify|master|web|x|audio]" >&2; exit 2 ;;
 esac
 mkdir -p build
 out=$(mktemp -d "$project/build/${1:-preview}.XXXXXXXX")
@@ -23,8 +25,9 @@ case "${1:-preview}" in
   verify)
     node CameraCheck.cjs
     compile verify verify
-    ./verify "$project/Eyepatch-Master-1080p60.mp4" 60
-    ./verify "$project/Eyepatch-X-1080p30.mp4" 30
+    ./verify "$project/Eyepatch-Master-4K60.mp4" 60 2
+    ./verify "$project/Eyepatch-Web-1080p60.mp4" 60 1
+    ./verify "$project/Eyepatch-X-1080p30.mp4" 30 1
     ;;
   audio)
     node sound.cjs
@@ -32,14 +35,14 @@ case "${1:-preview}" in
     ./extract assets/backbeat.m4a Song.f32
     python3 Arrange.py
     ;;
-  master|x)
+  master|web|x)
     node CameraCheck.cjs
     compile encode encode
     compile mux mux
     compile verify verify
-    node render.cjs "$fps"
+    node render.cjs "$fps" "$scale"
     ./mux
-    ./verify Eyepatch.mp4 "$fps"
+    ./verify Eyepatch.mp4 "$fps" "$scale"
     ;;
 esac
 echo "Finished in $out"

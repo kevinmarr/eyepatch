@@ -36,12 +36,12 @@ for(let y=0;y<960;y++){
  }
 }
 const flagCanvas=document.createElement('canvas')
-flagCanvas.width=1000;flagCanvas.height=750
+flagCanvas.width=1000*renderScale;flagCanvas.height=750*renderScale
 const fc=flagCanvas.getContext('2d')
-const buf=fc.createImageData(1000,750),dd=buf.data
+const buf=fc.createImageData(flagCanvas.width,flagCanvas.height),dd=buf.data
 function cloth(g,t,L,open,rush){
  if(open<.001)return
- let S=Math.min(820,Math.ceil(L*1.85)),ox=8,oy=Math.round(.207*S),N=L<170?48:150,M=L<170?24:76
+ let S=Math.min(820*renderScale,Math.ceil(L*(renderScale===2?2.2:1.85))),ox=8,oy=Math.round(.207*S),N=L<170?48:150,M=L<170?24:76
  const tau=2*Math.PI,elapsed=t-5.66
  const phase=elapsed*6.2+1.5*rush, ripple=Math.sin(phase)
  const release=1-open, gust=Math.exp(-Math.max(0,elapsed-.52)*2.8)
@@ -71,13 +71,13 @@ function cloth(g,t,L,open,rush){
   }
   rows.push(row)
  }
- dd.fill(0,0,Math.min(dd.length,(S+24)*4000))
+ dd.fill(0,0,Math.min(dd.length,(S+24)*flagCanvas.width*4))
  for(let j=0;j<M;j++){
   let a=rows[j],b=rows[j+1]
   for(let i=0;i<N;i++){
    let A=a[i],B=a[i+1],C=b[i],D=b[i+1]
    let lx=Math.max(0,Math.floor(Math.min(A[0],B[0],C[0],D[0]))),rx=Math.ceil(Math.max(A[0],B[0],C[0],D[0]))
-   let ly=Math.max(0,Math.floor(Math.min(A[1],B[1],C[1],D[1]))),ry=Math.min(750,Math.ceil(Math.max(A[1],B[1],C[1],D[1])))
+   let ly=Math.max(0,Math.floor(Math.min(A[1],B[1],C[1],D[1]))),ry=Math.min(flagCanvas.height,Math.ceil(Math.max(A[1],B[1],C[1],D[1])))
    let dx=B[0]-A[0],dy=B[1]-A[1],ex=C[0]-A[0],ey=C[1]-A[1],fx=D[0]-C[0]-dx,fy=D[1]-C[1]-dy
    let inv=1/(dx*ey-dy*ex)
    for(let y=ly;y<ry;y++)for(let x=lx;x<rx;x++){
@@ -91,11 +91,11 @@ function cloth(g,t,L,open,rush){
     let base=A[2]+(B[2]-A[2])*u+(C[2]-A[2])*v
     let lum=A[3]+(B[3]-A[3])*u+(C[3]-A[3])*v
     if(open<.99&&u0>.84)base+=Math.sin((u0-.84)*41)*17*(1-open);let val=(base+weave*(16+.39*base))*(1-ink)+(lum*254+weave*32)*ink
-    let ix=(y*1000+x)*4;dd[ix]=val;dd[ix+1]=val+.25;dd[ix+2]=val+2-ink*4;dd[ix+3]=255
+    let ix=(y*flagCanvas.width+x)*4;dd[ix]=val;dd[ix+1]=val+.25;dd[ix+2]=val+2-ink*4;dd[ix+3]=255
    }
   }
  }
- fc.putImageData(buf,0,0,0,0,Math.min(1000,S+24),Math.min(750,S+24))
- let ww=Math.min(1000,Math.ceil(xmax)+12),hh=Math.min(S+10,750)
+ fc.putImageData(buf,0,0,0,0,Math.min(flagCanvas.width,S+24),Math.min(flagCanvas.height,S+24))
+ let ww=Math.min(flagCanvas.width,Math.ceil(xmax)+12),hh=Math.min(S+10,flagCanvas.height)
  g.drawImage(flagCanvas,0,0,ww,hh,(-ox+.4)*L/S,-oy*L/S,ww*L/S,hh*L/S)
 }

@@ -5,9 +5,11 @@ let asset=AVURLAsset(url:URL(fileURLWithPath:CommandLine.arguments[1]))
 let track=asset.tracks(withMediaType:.video)[0]
 print(asset.duration.seconds,track.naturalSize,track.nominalFrameRate)
 let fps = Int(CommandLine.arguments[2])!
+let scale=Int(CommandLine.arguments[3])!
+precondition(scale == 1 || scale == 2)
 precondition(fps == 60 || fps == 30)
 precondition(track.nominalFrameRate == Float(fps))
-precondition(track.naturalSize == CGSize(width:1920,height:1080))
+precondition(track.naturalSize == CGSize(width:1920*scale,height:1080*scale))
 precondition(abs(asset.duration.seconds - 51.5) < 0.00001)
 precondition(asset.tracks(withMediaType:.audio).count == 1)
 let reader=try AVAssetReader(asset:asset)
@@ -26,7 +28,7 @@ while let sample=o.copyNextSampleBuffer(){
   CVPixelBufferLockBaseAddress(pb,.readOnly)
   let bytes=CVPixelBufferGetBaseAddress(pb)!.assumingMemoryBound(to:UInt8.self)
   let strideY=CVPixelBufferGetBytesPerRow(pb)
-  let edge=(10...128).first{bytes[$0*strideY+835*4+1]<170}!
+  let edge=(10...128).first{bytes[($0*strideY+835*4)*scale+1]<170}!
   cameraEdge.append(edge)
   CVPixelBufferUnlockBaseAddress(pb,.readOnly)
  }
@@ -38,7 +40,7 @@ while let sample=o.copyNextSampleBuffer(){
    var lo=1080,hi=0
    for y in 300..<750{
     for x in stride(from:360,to:1560,by:3) {
-     if bytes[y*strideY+x*4+1]<199 {lo=min(lo,y);hi=max(hi,y);break}
+     if bytes[(y*strideY+x*4)*scale+1]<199 {lo=min(lo,y);hi=max(hi,y);break}
     }
    }
    print("Brand bounds",frame,lo,hi,"center",Double(lo+hi+1)/2)
@@ -46,7 +48,7 @@ while let sample=o.copyNextSampleBuffer(){
   var ink=0
   for y in stride(from:0,to:1080,by:4) {
    for x in stride(from:0,to:1920,by:4) {
-    let px=bytes[y*strideY+x*4+1]
+    let px=bytes[(y*strideY+x*4)*scale+1]
     if x<44 && y<44 {precondition(px>220)}
     ink+=max(0,218-Int(px))
    }
@@ -82,6 +84,6 @@ gen.requestedTimeToleranceAfter = .zero
 gen.requestedTimeToleranceBefore = .zero
 for i in [677,678,967,995,1029,1100,1214,1247,1256,1267,1284,1297,1310,1325,1339,1359,1428,1649,1716,1805,1895,1910,1927,1949,1957,1975,1994,2006,2030,2178,2300,2911,3089]{
  let im=try gen.copyCGImage(at:CMTime(value:Int64(i/(60/fps)),timescale:Int32(fps)),actualTime:nil)
- let dest=CGImageDestinationCreateWithURL(URL(fileURLWithPath:"frame-\(fps)-\(i).jpg") as CFURL,"public.jpeg" as CFString,1,nil)!
+ let dest=CGImageDestinationCreateWithURL(URL(fileURLWithPath:"frame-\(1080*scale)p\(fps)-\(i).jpg") as CFURL,"public.jpeg" as CFString,1,nil)!
  CGImageDestinationAddImage(dest,im,nil);CGImageDestinationFinalize(dest)
 }

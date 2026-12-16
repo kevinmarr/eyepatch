@@ -3,11 +3,14 @@ import AVFoundation
 import CoreGraphics
 import ImageIO
 let out = URL(fileURLWithPath: CommandLine.arguments[1])
-let w=1920,h=1080,fps=Int(CommandLine.arguments[2])!
+let fps=Int(CommandLine.arguments[2])!,scale=Int(CommandLine.arguments[3])!
+precondition(scale == 1 || scale == 2)
+let w=1920*scale,h=1080*scale
+let bitRate = scale == 2 ? 60000000 : (fps == 30 ? 8000000 : 13200000)
 precondition(fps == 30 || fps == 60)
 let av=try AVAssetWriter(outputURL:out,fileType:.mp4)
 av.shouldOptimizeForNetworkUse=true
-let inp=AVAssetWriterInput(mediaType:.video,outputSettings:[AVVideoCodecKey:AVVideoCodecType.h264,AVVideoWidthKey:w,AVVideoHeightKey:h,AVVideoCompressionPropertiesKey:[AVVideoAverageBitRateKey:(fps == 30 ? 8000000 : 13200000),AVVideoMaxKeyFrameIntervalKey:30,AVVideoAllowFrameReorderingKey:false]])
+let inp=AVAssetWriterInput(mediaType:.video,outputSettings:[AVVideoCodecKey:AVVideoCodecType.h264,AVVideoWidthKey:w,AVVideoHeightKey:h,AVVideoCompressionPropertiesKey:[AVVideoAverageBitRateKey:bitRate,AVVideoMaxKeyFrameIntervalKey:30,AVVideoAllowFrameReorderingKey:false]])
 let adapter=AVAssetWriterInputPixelBufferAdaptor(assetWriterInput:inp,sourcePixelBufferAttributes:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA,kCVPixelBufferWidthKey as String:w,kCVPixelBufferHeightKey as String:h])
 av.add(inp)
 guard av.startWriting() else{fatalError("\(String(describing:av.error))")}
@@ -20,6 +23,7 @@ autoreleasepool{
 let n=read(4).reduce(0){$0*256+Int($1)}
 let bytes=read(n)
 let im=CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithData(bytes as CFData,nil)!,0,nil)!
+precondition(im.width == w && im.height == h, "Expected a native-resolution frame")
 while !inp.isReadyForMoreMediaData{if av.status == .failed{fatalError("\(String(describing:av.error))")};Thread.sleep(forTimeInterval:0.004)}
 var pix:CVPixelBuffer?
 CVPixelBufferPoolCreatePixelBuffer(nil,adapter.pixelBufferPool!,&pix)

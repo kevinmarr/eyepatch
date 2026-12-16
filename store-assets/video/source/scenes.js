@@ -56,7 +56,7 @@ function windowAt(x,y,z){
 }
 // The composer floats in display coordinates while the page moves under it.
 function overlayPrompt(...args){
- g.save();g.setTransform(1.2,0,0,1.2,0,0)
+ g.save();setSceneTransform(1.2)
  const pos=reveal(...args)
  g.restore()
  return pos
@@ -297,7 +297,7 @@ function desktopCamera(sec){
  return {z,tx:lerp(close.tx,wide.tx,p),ty:lerp(close.ty,wide.ty,p),radius:27*ease(p*3)}
 }
 function screen(sec){
- g.setTransform(1.2,0,0,1.2,0,0);g.globalAlpha=1;g.imageSmoothingQuality='high'
+ setSceneTransform(1.2);g.globalAlpha=1;g.imageSmoothingQuality='high'
  t=sec
  const {z,tx:worldX,ty:worldY,radius}=desktopCamera(sec),exit=q(38.76,.79)
  function desk(night){

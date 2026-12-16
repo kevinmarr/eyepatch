@@ -20,7 +20,7 @@ function route(path,progress,alpha,width=4){
 }
 function home(sec){
  t=sec
- g.drawImage(bg,0,0)
+ g.drawImage(bg,0,0,W,H)
  const fade=q(39.5,39.98),arrive=q(39.53,40.77)
  const landing=u=>[2020-1786*(1-(1-u)**1.45),1012-219*s((u-.760)/.240)+33*sin(3.4*pi*u)*sin(pi*u)]
  route(landing,arrive,1-q(41.04,41.66),5.3)
@@ -92,7 +92,7 @@ function timeGain(sec,a,b){
  return (u-r/2)/(1-r)
 }
 function film(sec){
- g.save();g.setTransform(1,0,0,1,0,0);t=sec
+ g.save();setSceneTransform();t=sec
  // Coast at normal speed under the headline, then accelerate into YouTube.
  if(sec<11.3)draw(sec+.3*timeGain(sec,7.28,8.13)+.7*timeGain(sec,9.52,11.30))
  else if(sec<39)pages.screen(sec+.5)

@@ -1,16 +1,16 @@
 # Eyepatch · A tiny mutiny
 
-The approved film is 51.5 seconds long. Both exports are 1920 × 1080 H.264 MP4s with stereo AAC audio. The film works muted.
+The approved film is 51.5 seconds long. All three exports are H.264 MP4s with stereo AAC audio. The film works muted.
 
-[![Customize any website. A cursor flies a pirate flag and leaves a dashed trail.](Eyepatch-Poster.jpg)](Eyepatch-Master-1080p60.mp4)
+[![Customize any website. A cursor flies a pirate flag and leaves a dashed trail.](Eyepatch-Poster.jpg)](Eyepatch-Master-4K60.mp4)
 
 ## Publishing
 
 | Destination | File | How to use it |
 | --- | --- | --- |
-| Chrome Web Store | [Master · 60 fps](Eyepatch-Master-1080p60.mp4) | Upload to [YouTube](https://support.google.com/youtube/answer/1722171?hl=en) with embedding enabled. Paste the video URL into the [store listing](https://developer.chrome.com/docs/webstore/cws-dashboard-listing). |
-| eyepatch.dev | [Master · 60 fps](Eyepatch-Master-1080p60.mp4) | Upload the same file to [Cloudflare Stream](https://developers.cloudflare.com/stream/uploading-videos/) and embed its player on the homepage. |
-| X | [Social · 30 fps](Eyepatch-X-1080p30.mp4) | Upload directly. The [web uploader](https://help.x.com/en/using-x/x-videos) lists a 40 fps limit. |
+| Chrome Web Store | [4K60 master](Eyepatch-Master-4K60.mp4) | Upload to [YouTube](https://support.google.com/youtube/answer/1722171?hl=en) with embedding enabled. Paste the video URL into the [store listing](https://developer.chrome.com/docs/webstore/cws-dashboard-listing). |
+| eyepatch.dev | [1080p60 web video](Eyepatch-Web-1080p60.mp4) | Upload this file to [Cloudflare Stream](https://developers.cloudflare.com/stream/uploading-videos/) and embed its player on the homepage. |
+| X | [1080p30 social video](Eyepatch-X-1080p30.mp4) | Upload directly. The [web uploader](https://help.x.com/en/using-x/x-videos) lists a 40 fps limit. |
 
 Use [the poster](Eyepatch-Poster.jpg) as the thumbnail or cover. It comes from the film at 8.8 seconds. Include the Wikimedia attributions from [Credits.txt](Credits.txt) in the YouTube description and on the site. For social posts, link to the published credits.
 
@@ -30,13 +30,14 @@ The renderer uses Node, Chromium and macOS fonts. Encoding and verification use 
 
 | Command | Output |
 | --- | --- |
-| `./build.sh verify` | Check the camera curves and decode both published files to check frame counts, timestamps and audio. |
+| `./build.sh verify` | Check the camera curves and decode all three exports to check frame counts, timestamps and audio. |
 | `./build.sh preview` | Render the poster and review frames. |
-| `./build.sh master` | Render the 60 fps master from source. |
+| `./build.sh master` | Render the 3840 × 2160 master at 60 fps directly from source. |
+| `./build.sh web` | Render the 1920 × 1080 website version at 60 fps. |
 | `./build.sh x` | Render the 30 fps social version from source. |
 | `./build.sh audio` | Rebuild the music, effects and final mix from the original recording and sound samples. |
 
-Each run writes to a fresh ignored folder under `build/`. Review the result there before replacing the approved files. Both video builds produce `Eyepatch.mp4` and a silent picture track. They use [the approved mix](source/Mix-Backbeat.wav). To use a new mix, replace that WAV with the rebuilt one before rendering.
+Each run writes to a fresh ignored folder under `build/`. Review the result there before replacing the approved files. All three video builds produce `Eyepatch.mp4` and a silent picture track. They use [the approved mix](source/Mix-Backbeat.wav). To use a new mix, replace that WAV with the rebuilt one before rendering.
 
 ### Source guide
 
