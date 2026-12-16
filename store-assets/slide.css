@@ -1,17 +1,108 @@
-@font-face { font-family: "Geist"; src: url("../extension/ui/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
-html, body { margin: 0; background: #000; }
-.slide {
-  position: relative; width: 1280px; height: 800px; overflow: hidden;
-  background: #000; color: #fff;
-  font-family: "Geist", sans-serif;
+@font-face {
+  font-family: Geist;
+  src: url(/extension/ui/fonts/Geist-Variable.woff2);
+  font-weight: 100 900;
 }
-.slide > * { position: absolute; margin: 0; }
+@font-face {
+  font-family: Roboto;
+  src: url(/store-assets/video/source/assets/font1.ttf);
+  font-weight: 400;
+}
+@font-face {
+  font-family: Roboto;
+  src: url(/store-assets/video/source/assets/font2.ttf);
+  font-weight: 500;
+}
+@font-face {
+  font-family: Roboto;
+  src: url(/store-assets/video/source/assets/font3.ttf);
+  font-weight: 700;
+}
+@font-face {
+  font-family: Oxanium;
+  src: url(/store-assets/video/source/assets/font0.ttf);
+  font-weight: 700;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+p {
+  margin: 0;
+}
+body {
+  overflow: hidden;
+}
+main {
+  width: 1280px;
+  height: 800px;
+  position: relative;
+  overflow: hidden;
+  transform-origin: 0 0;
+  color: #131315;
+  background: radial-gradient(ellipse at 45% 30%, #fff 0%, #f5f4f0 85%);
+  font: 400 24px/1.4 Geist;
+}
+main.dark {
+  background: #111113;
+  color: white;
+}
 h1 {
-  font: 600 60px/1.08 "Geist", sans-serif; letter-spacing: -0.035em;
-  text-wrap: balance;
+  position: absolute;
+  left: 64px;
+  top: 48px;
+  font: 545 74px/1.075 Geist;
+  letter-spacing: -0.026em;
+  z-index: 1;
+}
+.route,
+canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.route path {
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 4.2;
+  stroke-dasharray: 10 14;
+  stroke-linecap: round;
+}
+.pointer {
+  position: absolute;
+  filter: drop-shadow(1px 4px 3px #0004);
+  overflow: visible;
+  pointer-events: none;
+}
+iframe {
+  display: block;
+  border: 0;
+  transform-origin: left top;
 }
 .win {
-  border-radius: 12px; overflow: hidden; background: #fff;
-  box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 30px 80px rgba(0,0,0,.7);
+  position: absolute;
+  background: white;
+  color: #19191b;
+  overflow: hidden;
+  box-shadow:
+    0 18px 65px #17130f22,
+    0 0 0 1px #23221c12;
+  border-radius: 23px;
 }
-.win img { display: block; width: 100%; height: auto; }
+.browser {
+  font: 500 19px Geist;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 23px;
+  height: 59px;
+  background: #f2f3f5;
+  letter-spacing: -0.022em;
+}
+.browser svg:nth-child(2) {
+  margin-left: auto;
+}

@@ -1,78 +1,261 @@
 <!doctype html>
-<meta charset="utf-8">
-<title>Screenshot 1</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@600;700&display=block">
-<link rel="stylesheet" href="slide.css">
+<meta charset="utf-8" />
+<title>Google without sponsored results</title>
+<link rel="stylesheet" href="slide.css" />
 <style>
-.win { display: flex; }
-
-/* Before: the old site, peeking out behind */
-.before { left: 700px; top: 56px; width: 560px; height: 420px; background: #fff; color: #000;
-  font: 13px/1.35 Verdana, sans-serif; }
-.before nav { padding: 14px 0 0 12px; display: flex; flex-direction: column; gap: 3px; }
-.before nav span { width: 82px; padding: 2px 5px; background: #6b6fa8; color: #fff; font: bold 12px Verdana;
-  box-shadow: inset -2px -2px 0 #3b3d6b, inset 2px 2px 0 #9fa2d4; }
-.before .body { padding: 16px 0 0 26px; }
-.before h2 { margin: 30px 0 12px; color: #a03020; font: 18px Verdana; font-variant: small-caps; letter-spacing: .02em; }
-.before p { margin: 0 0 12px; width: 380px; }
-
-/* After: restyled page with the side panel */
-.after { left: 64px; top: 264px; width: 1152px; height: 560px; background: #fff; color: #19191b; }
-.page { flex: 1; background: #fcfbf9; }
-.page nav { display: flex; gap: 22px; align-items: center; height: 58px; padding: 0 32px;
-  font: 500 16px "Geist"; color: #6a6a6e; box-shadow: 0 1px 0 #ece9e4; }
-.page nav b { color: #19191b; font-weight: 600; margin-right: 10px; }
-.page article { padding: 40px 0 0 96px; font-family: Charter, "Iowan Old Style", Georgia, serif; }
-.page h2 { margin: 0 0 8px; font: bold 44px/1.1 Charter, Georgia, serif; }
-.page .date { margin: 0 0 22px; font-size: 19px; color: #555; }
-.page p { margin: 0 0 18px; width: 500px; font-size: 21px; line-height: 1.7; }
-
-.panel { width: 470px; display: flex; flex-direction: column; padding: 22px 26px; gap: 22px;
-  box-shadow: -1px 0 0 #ececea; font: 400 19px/1.55 "Geist"; }
-.panel header { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 19px; }
-.panel header svg { width: 22px; height: 22px; }
-.bubble { align-self: flex-end; max-width: 88%; padding: 14px 20px; border-radius: 20px;
-  background: #f4f4f2; font-size: 22px; line-height: 1.45; }
-.reply { margin: 0; color: #19191b; }
-.composer { margin-top: auto; margin-bottom: 24px; padding: 16px 18px; border-radius: 18px;
-  box-shadow: 0 0 0 1px #e4e4e2, 0 4px 16px rgba(0,0,0,.06); display: flex; align-items: center; justify-content: space-between;
-  color: #737378; font-size: 18px; }
-.composer i { width: 36px; height: 36px; border-radius: 50%; background: #19191b; display: grid; place-items: center; }
-.composer i svg { width: 18px; height: 18px; }
-.meta { margin: -8px 0 0; font-size: 15px; color: #737378; }
+  .google {
+    background: white;
+    padding-top: 33px;
+    min-height: 693px;
+    font:
+      21px/1.36 Arial,
+      sans-serif;
+  }
+  .gsearch {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 0 32px;
+  }
+  .google-logo {
+    width: 128px;
+    margin-top: 9px;
+    display: block;
+  }
+  .field {
+    flex: 1;
+    background: #fff;
+    border-radius: 100px;
+    box-shadow: 0 1px 9px #2021242b;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    gap: 17px;
+    padding: 0 22px;
+    color: #202124;
+    font-size: 23px;
+  }
+  .field svg:first-of-type {
+    margin-left: auto;
+    color: #64696f;
+  }
+  .field svg:last-of-type {
+    color: #4285f4;
+  }
+  .tabs {
+    display: flex;
+    align-items: center;
+    gap: 26px;
+    padding: 30px 38px 0;
+    color: #62656a;
+    border-bottom: 1px solid #dedede;
+    font: 19px/1.25 Arial;
+  }
+  .tabs span {
+    padding-bottom: 18px;
+  }
+  .tabs span:nth-child(2) {
+    font-weight: 600;
+    border-bottom: 3px solid #161616;
+    color: #202124;
+    padding-bottom: 15px;
+  }
+  .origin {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    line-height: 1.25;
+    font-size: 21px;
+    color: #222;
+  }
+  .origin small {
+    display: block;
+    font: 17px/1.35 Arial;
+    color: #50545b;
+  }
+  .fav {
+    width: 45px;
+    height: 45px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: white;
+    background: #212020;
+    font: 600 20px Geist;
+  }
+  .result h2 {
+    font: 400 30px/1.26 Arial;
+    letter-spacing: -0.024em;
+    color: #1a0dab;
+    margin: 13px 0 5px;
+  }
+  .result p {
+    font-size: 20px;
+    line-height: 1.4;
+    color: #45484b;
+  }
+  .thumb {
+    width: 125px;
+    height: 101px;
+    object-fit: cover;
+    border-radius: 14px;
+    float: right;
+    margin: 16px 0 0 20px;
+  }
+  .win {
+    left: 64px;
+    top: 180px;
+    width: 1152px;
+    display: grid;
+    grid-template-columns: 651px 501px;
+  }
+  .side {
+    position: relative;
+    border-left: 1px solid #dadce0;
+  }
+  iframe {
+    width: 388px;
+    height: 432px;
+    transform: scale(1.2886);
+  }
+  .paid {
+    padding: 24px 38px 0;
+    position: relative;
+  }
+  .paid .sponsored {
+    font: 600 23px/1.26 Arial;
+    color: #202124;
+    margin-bottom: 18px;
+  }
+  .paid .origin {
+    font-size: 20px;
+    gap: 12px;
+  }
+  .paid .fav {
+    background: #394e60;
+    font: 500 23px Georgia;
+  }
+  .paid h2 {
+    font: 400 29px/1.25 Arial;
+    color: #1a0dab;
+    margin-top: 10px;
+    letter-spacing: -0.01em;
+  }
+  .paid p {
+    margin: 5px 0 0;
+    font: 20px/1.4 Arial;
+    color: #45484b;
+  }
+  .paid + div.result {
+    border-top: 1px solid #e3e3e3;
+    margin: 24px 38px 0;
+    padding: 24px 0 0;
+  }
+  .ink {
+    position: absolute;
+    left: 16px;
+    top: 61px;
+    width: 614px;
+    height: 154px;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .ink .mark {
+    fill: none;
+    stroke: #121215;
+    stroke-width: 10;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    filter: url(#rough);
+  }
+  .ink .hair {
+    fill: none;
+    stroke: #101012;
+    stroke-width: 2;
+    stroke-linecap: round;
+    opacity: 0.85;
+  }
 </style>
-<div class="slide">
-  <h1 style="left: 64px; top: 72px; width: 600px;">Change any website with&nbsp;AI</h1>
-
-  <div class="win before">
-    <nav><span>Home</span><span>Essays</span><span>H&amp;P</span><span>Books</span><span>YC</span><span>Arc</span><span>Bel</span><span>Lisp</span><span>Spam</span><span>Responses</span><span>FAQs</span></nav>
-    <div class="body">
-      <h2>The Brand Age</h2>
-      <p>March 2026</p>
-      <p>In the early 1970s, disaster struck the Swiss watch industry. Now people call it the quartz crisis, but in fact it was a compound of three separate disasters.</p>
+<main class="dark">
+  <h1>Hide what gets in the way.</h1>
+  <div class="win">
+    <div class="google">
+      <div class="gsearch">
+        <img class="google-logo" src="source/sites/google.png" alt="Google" />
+        <div class="field">listening room ideas <svg data-icon="x" data-size="23"></svg> <svg data-icon="search" data-size="26"></svg></div>
+      </div>
+      <div class="tabs">
+        <span>AI Mode</span><span>All</span><span>Images</span><span>Videos</span><span>Shopping</span><span>Forums</span
+        ><span>More</span>
+      </div>
+      <div class="paid">
+        <div class="sponsored">Sponsored</div>
+        <div class="origin">
+          <div class="fav">A</div>
+          <div>Acoustica<small>https://www.acoustica.example › hi-fi</small></div>
+          <svg data-icon="ellipsis-vertical" data-size="20"></svg>
+        </div>
+        <h2>Shop Premium Speakers &amp; Hi-Fi Systems</h2>
+        <p>Upgrade your sound. Free shipping on all orders.</p>
+        <svg class="ink" viewBox="0 0 614 154">
+          <defs>
+            <filter id="rough" x="-10%" y="-25%" width="120%" height="150%">
+              <feTurbulence type="fractalNoise" baseFrequency=".31 .45" numOctaves="3" seed="8" result="noise" />
+              <feDisplacementMap in="SourceGraphic" in2="noise" scale="4.2" xChannelSelector="R" yChannelSelector="G" />
+            </filter>
+          </defs>
+          <path
+            class="mark"
+            d="M28 24 Q163 12 338 13 C389 14 429 12 393 18 Q245 34 37 53 Q-17 61 90 54 Q352 31 507 35 Q560 36 485 46 C302 69 191 65 31 91 Q-19 99 82 92 C240 78 424 61 557 64 Q591 65 539 74 C342 96 247 98 108 121 Q22 138 115 130 Q354 110 522 107"
+          />
+          <path
+            class="hair"
+            d="M23 20 Q278 1 414 12 M16 49 Q160 40 308 25 M58 61 Q247 40 516 30 M45 88 Q244 60 449 48 M8 101 Q389 56 561 71 M63 128 Q270 91 551 77 M43 139 Q313 110 510 113"
+          />
+        </svg>
+        <canvas
+          id="sail"
+          width="336"
+          height="410"
+          style="position: absolute; inset: auto; left: 474px; top: 2px; width: 168px; height: 205px"
+        ></canvas>
+        <svg class="pointer" style="left: 532px; top: 162px" width="67" height="82" viewBox="-3 -3 46 60">
+          <path fill="#111" stroke="#fff" stroke-width="3" stroke-linejoin="round" d="M0 0L2 42L13 32L22 52L31 48L22 29L38 28Z" />
+        </svg>
+      </div>
+      <div class="result">
+        <div class="origin">
+          <div class="fav">SL</div>
+          <div>Still Life<small>https://stilllife.studio › interiors</small></div>
+          <svg data-icon="ellipsis-vertical" data-size="20"></svg>
+        </div>
+        <img class="thumb" src="/store-assets/video/source/assets/room.png" />
+        <h2>Inside a Tokyo listening room</h2>
+        <p>How a record collector turned a small apartment into a quiet place to listen.</p>
+      </div>
     </div>
-  </div>
-
-  <div class="win after">
-    <div class="page">
-      <nav><b>Paul Graham</b><span>Essays</span><span>H&amp;P</span><span>Books</span><span>YC</span><span>Arc</span></nav>
-      <article>
-        <h2>The Brand Age</h2>
-        <p class="date">March 2026</p>
-        <p>In the early 1970s, disaster struck the Swiss watch industry. Now people call it the quartz crisis, but in fact it was a compound of three separate disasters.</p>
-        <p>The first was competition from Japan.</p>
-      </article>
-    </div>
-    <aside class="panel">
-      <header>
-        <svg viewBox="0 0 100 100"><mask id="m2"><rect width="100" height="100" fill="white"/><rect x="-82" y="39" width="240" height="6" fill="black" transform="rotate(-24 38 42)"/><rect x="23" y="28.5" width="30" height="27" rx="10" fill="black" transform="rotate(-24 38 42)"/></mask><rect x="4" y="4" width="92" height="92" rx="24" fill="currentColor" mask="url(#m2)"/></svg>
-        Eyepatch
-      </header>
-      <div class="bubble">Make this site look more&nbsp;modern</div>
-      <p class="reply">Done. Every page now has a serif font, a centered column and a modern nav&nbsp;bar.</p>
-      <p class="meta">Worked for 2m 40s</p>
-      <div class="composer">Ask for a change to this page<i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></i></div>
+    <aside class="side">
+      <div class="browser"><svg data-mark></svg> Eyepatch <svg data-icon="pin" data-size="19"></svg> <svg data-icon="x" data-size="22"></svg></div>
+      <iframe src="/extension/sidepanel.html?demo"></iframe>
     </aside>
   </div>
-
-</div>
+</main>
+<script>
+  const renderScale = 2;
+</script>
+<script src="video/source/flag.js"></script>
+<script>
+  const ctx = document.querySelector("#sail").getContext("2d");
+  ctx.scale(2, 2);
+  ctx.translate(85, 188);
+  ctx.rotate(-0.145);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(-4, -161, 8, 160);
+  ctx.fillStyle = "#151517";
+  ctx.fillRect(-1.8, -161, 3.6, 162);
+  ctx.beginPath();
+  ctx.arc(0, -161, 4.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.translate(0, -155);
+  cloth(ctx, 9.07, 97, 1, 1);
+</script>
