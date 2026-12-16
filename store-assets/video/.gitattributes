@@ -1,0 +1,5 @@
+# Keep large film and production assets out of ordinary Git history.
+/*.mp4 filter=lfs diff=lfs merge=lfs -text
+/source/*.wav filter=lfs diff=lfs merge=lfs -text
+/source/assets/*.m4a filter=lfs diff=lfs merge=lfs -text
+/source/assets/*.png filter=lfs diff=lfs merge=lfs -text
