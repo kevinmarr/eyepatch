@@ -431,7 +431,7 @@ one, bump `version` in `agent-bridge/Cargo.toml` (and run `cargo build` so
 matching tag:
 
 ```bash
-git tag v0.2.2 && git push origin v0.2.2
+git tag v0.2.3 && git push origin v0.2.3
 ```
 
 It builds every platform, signs and notarizes the macOS builds, signs the
