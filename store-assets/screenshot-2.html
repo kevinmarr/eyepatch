@@ -1,46 +1,383 @@
 <!doctype html>
-<meta charset="utf-8">
-<title>Screenshot 2</title>
-<link rel="stylesheet" href="slide.css">
+<meta charset="utf-8" />
+<title>Copy availability from Google Calendar</title>
+<link rel="stylesheet" href="slide.css" />
 <style>
-.sub { font-size: 22px; line-height: 1.45; color: #a3a3a8; }
-.modal { left: 640px; top: 72px; width: 580px; height: 760px; padding: 28px 26px; box-sizing: border-box;
-  border-radius: 18px; background: #fff; color: #19191b;
-  box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 30px 80px rgba(0,0,0,.7); }
-.modal header { display: flex; justify-content: space-between; align-items: center; margin: 0 0 20px; }
-.modal h2 { margin: 0; font: 600 26px/1 "Geist"; letter-spacing: -0.02em; }
-.modal header svg { width: 22px; height: 22px; }
-.search { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 16px; margin-bottom: 14px;
-  border-radius: 12px; background: #f4f4f2; color: #737378; font-size: 18px; }
-.search svg { width: 20px; height: 20px; }
-ul { list-style: none; margin: 0; padding: 0; }
-li { display: flex; align-items: center; gap: 16px; height: 62px; font-size: 20px; }
-.tile { width: 42px; height: 42px; border-radius: 11px; background: #f4f4f2; display: grid; place-items: center; flex: none; }
-.tile img { width: 22px; height: 22px; }
-.done { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 17px; color: #737378; }
-.done svg { width: 17px; height: 17px; }
+  h1 {
+    top: 42px;
+    left: 59px;
+  }
+  .sub {
+    position: absolute;
+    left: 65px;
+    top: 143px;
+    font: 420 32px/1.3 Geist;
+    letter-spacing: -0.012em;
+  }
+  .calendar {
+    left: 63px;
+    top: 244px;
+    width: 1048px;
+    height: 665px;
+    background: #f8fafd;
+    font-family: Roboto;
+    color: #242729;
+  }
+  .calendar header {
+    display: flex;
+    align-items: center;
+    height: 94px;
+    gap: 18px;
+    padding: 0 29px;
+    color: #353839;
+  }
+  .calmark {
+    position: relative;
+    width: 50px;
+    height: 50px;
+    display: grid;
+    place-items: center;
+    margin-left: 9px;
+  }
+  .calmark svg {
+    width: 100%;
+    height: 100%;
+  }
+  .calmark b {
+    position: absolute;
+    color: #1a73e8;
+    font: 500 25px Roboto;
+    letter-spacing: -1.5px;
+    left: 11px;
+  }
+  .logo {
+    font: 410 30px Geist;
+    letter-spacing: -1.1px;
+    margin-left: -6px;
+  }
+  .today {
+    font: 500 20px Roboto;
+    border: 1.6px solid #76797c;
+    border-radius: 25px;
+    padding: 10px 24px;
+    margin-left: 17px;
+  }
+  .month {
+    font: 400 27px Geist;
+    letter-spacing: -0.9px;
+    margin-left: -2px;
+  }
+  .copy {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    font: 510 23px Geist;
+    letter-spacing: -0.65px;
+    color: white;
+    background: #151517;
+    padding: 13px 23px;
+    border-radius: 35px;
+    box-shadow: 0 2px 3px #0002;
+    white-space: nowrap;
+  }
+  .week {
+    position: absolute;
+    top: 94px;
+    left: 11px;
+    right: 11px;
+    border-radius: 25px;
+    background: white;
+    padding-left: 101px;
+    height: 588px;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    padding-right: 10px;
+  }
+  .times {
+    position: absolute;
+    left: 0;
+    top: 101px;
+    font: 400 16px/1 Roboto;
+    color: #62666a;
+    width: 89px;
+    text-align: right;
+  }
+  .times span {
+    display: block;
+    height: 66px;
+  }
+  .times em {
+    display: block;
+    position: absolute;
+    top: -38px;
+    right: 0;
+    font: 400 15px Roboto;
+  }
+  .weekday {
+    text-align: center;
+    font: 500 16px Roboto;
+    color: #45474b;
+    letter-spacing: 0.04em;
+    height: 110px;
+    padding-top: 14px;
+  }
+  .weekday span {
+    display: block;
+    margin: 4px auto;
+    font: 400 36px/54px Roboto;
+    width: 54px;
+    letter-spacing: -1px;
+    border-radius: 100%;
+  }
+  .first .weekday {
+    color: #0b57d0;
+  }
+  .first .weekday span {
+    color: white;
+    background: #0b57d0;
+  }
+  .grid {
+    position: relative;
+    height: 432px;
+    border-left: 1.5px solid #d5d9de;
+    background: repeating-linear-gradient(#d5d9de 0 1.5px, transparent 1.5px 66px);
+  }
+  .event {
+    position: absolute;
+    top: calc(var(--n) * 66px + 2px);
+    left: 3px;
+    right: 8px;
+    height: 62px;
+    font: 500 18px/1.23 Roboto;
+    letter-spacing: -0.2px;
+    padding: 8px 11px;
+    border-radius: 8px;
+    color: white;
+    background: #3f71dc;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .event small {
+    display: block;
+    font: 400 16px/1.35 Roboto;
+  }
+  .sel {
+    color: #111114;
+    background: #fafaf9;
+    border: 2.5px dashed #171719;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    font: 570 20px Geist;
+    padding: 0;
+    letter-spacing: -0.6px;
+  }
+  .sel i {
+    flex-shrink: 0;
+    background: #19191b;
+    font-style: normal;
+    color: white;
+    display: grid;
+    place-items: center;
+    width: 25px;
+    height: 25px;
+    border-radius: 50%;
+  }
+  .mail {
+    left: 724px;
+    top: 443px;
+    width: 494px;
+    font:
+      23px/1.5 Arial,
+      sans-serif;
+    letter-spacing: -0.15px;
+    box-shadow:
+      0 12px 49px #18213132,
+      0 3px 9px #0001,
+      0 0 0 1px #10171a0a;
+    border-radius: 20px 20px 0 0;
+    height: 430px;
+  }
+  .mail header {
+    background: #f0f4f9;
+    display: flex;
+    align-items: center;
+    height: 59px;
+    padding: 0 24px;
+    gap: 16px;
+    color: #202834;
+    font: 500 21px Roboto;
+  }
+  .mail header span {
+    margin-right: auto;
+  }
+  .mail section {
+    padding: 25px 29px 8px;
+  }
+  .mail ul {
+    padding: 0 0 0 31px;
+    margin: 13px 0 20px;
+    line-height: 1.65;
+  }
+  .mail li:last-child:after {
+    content: "";
+    display: inline-block;
+    width: 2px;
+    background: #111;
+    height: 25px;
+    vertical-align: middle;
+    margin-left: 3px;
+  }
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 0 28px;
+    color: #4a4e52;
+  }
+  .send {
+    display: flex;
+    align-items: center;
+    gap: 27px;
+    padding: 11px 19px 11px 27px;
+    font: 500 21px Roboto;
+    background: #0b57d0;
+    color: white;
+    border-radius: 30px;
+  }
 </style>
-<div class="slide">
-  <h1 style="left: 64px; top: 232px; width: 520px;">Use your existing AI&nbsp;subscription</h1>
-  <p class="sub" style="left: 64px; top: 396px; width: 480px;">Supports Claude, ChatGPT, Gemini, and many others. No API keys needed.</p>
-  <div class="modal">
+<main>
+  <h1>“When are you free?”</h1>
+  <div class="sub">Add a “Copy availability” button to Google Calendar.</div>
+  <svg class="route" viewBox="0 0 1280 800"><path d="M1290 61 C1225 66 1220 149 1112 175 Q1050 181 987 174" /></svg>
+  <canvas id="character" width="2560" height="1600"></canvas>
+  <div class="win calendar">
     <header>
-      <h2>Add an agent</h2>
-      <svg viewBox="0 0 24 24" fill="none" stroke="#5c5c61" stroke-width="1.75" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+        <path d="M3 6h18M3 12h18M3 18h18" />
+      </svg>
+      <div class="calmark">
+        <svg viewBox="0 0 50 50">
+          <path fill="#4285f4" d="M1 10V6Q1 1 6 1H40V10Z" />
+          <path fill="#1967d2" d="M1 10H10V40H1Z" />
+          <path fill="#188038" d="M1 40H10V49H6Q1 49 1 44Z" />
+          <path fill="#34a853" d="M10 40H40V49H10Z" />
+          <path fill="#ea4335" d="M40 40H49L40 49Z" />
+          <path fill="#fbbc04" d="M40 10H49V40H40Z" />
+          <path fill="#1967d2" d="M40 1H44Q49 1 49 6V10H40Z" /></svg
+        ><b>31</b>
+      </div>
+      <div class="logo">Calendar</div>
+      <div class="today">Today</div>
+      <svg data-icon="chevron-left" data-size="26"></svg> <svg data-icon="chevron-right" data-size="26"></svg>
+      <div class="month">April 2027</div>
+      <div style="flex: 1"></div>
+      <div class="copy"><svg data-icon="copy" data-size="24"></svg> Copy availability</div>
+      <svg data-icon="search" data-size="29"></svg> <svg data-icon="settings" data-size="29"></svg>
     </header>
-    <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Search agents</div>
-    <ul>
-      <li><span class="tile"><img src="source/agents/claude-acp.svg" alt=""></span>Claude Agent
-        <span class="done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Installed</span></li>
-      <li><span class="tile"><img src="source/agents/codex-acp.svg" alt=""></span>Codex</li>
-      <li><span class="tile"><img src="source/agents/gemini.svg" alt=""></span>Gemini CLI</li>
-      <li><span class="tile"><img src="source/agents/cursor.svg" alt=""></span>Cursor</li>
-      <li><span class="tile"><img src="source/agents/github-copilot-cli.svg" alt=""></span>GitHub Copilot</li>
-      <li><span class="tile"><img src="source/agents/mistral-vibe.svg" alt=""></span>Mistral Vibe</li>
-      <li><span class="tile"><img src="source/agents/grok-build.svg" alt=""></span>Grok Build</li>
-      <li><span class="tile"><img src="source/agents/qwen-code.svg" alt=""></span>Qwen Code</li>
-      <li><span class="tile"><img src="source/agents/opencode.svg" alt=""></span>OpenCode</li>
-      <li><span class="tile"><img src="source/agents/amp-acp.svg" alt=""></span>Amp</li>
-    </ul>
+    <div class="week">
+      <div class="times">
+        <em>GMT−07</em><span>9 AM</span><span>10 AM</span><span>11 AM</span><span>12 PM</span><span>1 PM</span><span>2 PM</span>
+      </div>
+    </div>
   </div>
-</div>
+  <div class="mail win">
+    <header>
+      <span>Re: Design review</span
+      ><svg width="19" height="19" viewBox="0 0 18 18" stroke="currentColor" stroke-width="2"><path d="M2 15H16" /></svg
+      ><svg width="19" height="19" stroke="currentColor" stroke-width="1.7" fill="none" viewBox="0 0 20 20">
+        <path d="M3 17L17 3M3 10V17H10M10 3H17V10" /></svg
+      ><svg data-icon="x" data-size="21"></svg>
+    </header>
+    <section>
+      I’m free at these times (PT):
+      <ul id="times"></ul>
+    </section>
+    <div class="actions">
+      <div class="send">
+        Send <svg width="12" height="8"><path fill="white" d="M0 0H12L6 7Z" /></svg>
+      </div>
+      <u>A</u><svg data-icon="paperclip" data-size="23"></svg>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M10 7H7a5 5 0 0 0 0 10h3M14 7H17a5 5 0 0 1 0 10h-3M7 12h10" /></svg
+      ><svg data-icon="ellipsis-vertical" data-size="23"></svg>
+    </div>
+  </div>
+  <svg class="pointer" width="62" height="75" style="top: 299px; left: 961px; transform: rotate(-8deg)" viewBox="-3 -3 46 60">
+    <path fill="#111" stroke="#fff" stroke-width="3" stroke-linejoin="round" d="M0 0L2 42L13 32L22 52L31 48L22 29L38 28Z" />
+  </svg>
+</main>
+<script>
+  // Hours are offsets from 9 AM. Open slots also supply the times in the email draft.
+  const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+  const events = [
+    [[0, "Team sync", "#4573d7"], [1], [3, "Lunch", "#f6c451"]],
+    [[0, "Standup", "#4573d7"], [2, "1:1 with Jo", "#ab74e2"], [4]],
+    [[1, "Research", "#0b8a73"], [2], [4, "Design crit", "#4573d7"]],
+    [
+      [0, "Standup", "#4573d7"],
+      [3, "Lunch", "#f6c451"],
+    ],
+    [[1, "1:1", "#7863c4"]],
+  ];
+  const range = (i) => (i === 2 ? "11 AM–noon" : ((i + 8) % 12) + 1 + "–" + (((i + 9) % 12) + 1) + (i < 3 ? " AM" : " PM"));
+  days.forEach((day, d) => {
+    const col = document.createElement("div");
+    col.className = d ? "" : "first";
+    col.innerHTML =
+      '<div class="weekday">' + day.slice(0, 3).toUpperCase() + "<span>" + (12 + d) + '</span></div><div class="grid"></div>';
+    document.querySelector(".week").append(col);
+    for (const [n, name, color] of events[d]) {
+      const v = document.createElement("div");
+      v.className = "event" + (name ? "" : " sel");
+      v.style.setProperty("--n", n);
+      if (name) {
+        v.style.background = color;
+        if (name === "Lunch") v.style.color = "#3e351e";
+        v.innerHTML = name + "<small>" + range(n).toLowerCase() + "</small>";
+      } else {
+        v.innerHTML =
+          '<i><svg width="19" height="19" viewBox="0 0 24 24" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M5 12l5 5L20 6"/></svg></i>' +
+          range(n);
+        document.querySelector("#times").innerHTML += "<li>" + day + ", " + range(n) + "</li>";
+      }
+      col.lastChild.append(v);
+    }
+  });
+</script>
+<script>
+  const renderScale = 2;
+</script>
+<script src="video/source/flag.js"></script>
+<script>
+  const ctx = document.querySelector("#character").getContext("2d");
+  ctx.scale(2, 2);
+  ctx.translate(285, -2);
+  ctx.scale(0.761, 0.761);
+  ctx.save();
+  ctx.translate(900, 220);
+  ctx.rotate(0.095);
+  ctx.fillStyle = "#18181a";
+  ctx.fillRect(-2, -172, 4, 170);
+  ctx.beginPath();
+  ctx.arc(0, -172, 5.7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.translate(0, -163);
+  cloth(ctx, 9.1, 182, 1, 1);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(906, 245);
+  ctx.rotate(-0.41);
+  ctx.scale(0.89, 0.89);
+  ctx.fillStyle = "#111114";
+  ctx.shadowBlur = 8;
+  ctx.shadowColor = "#0002";
+  ctx.shadowOffsetY = 5;
+  ctx.fill(
+    new Path2D(
+      "M-38 -99 Q-38 -101 -36.45 -99.65 L34.2 -35.5 Q35.7 -34.1 33.6 -34.1 L5.6 -34.1 L20 -6.2 Q20.5 -5.2 19.5 -4.8 L7.9 1 Q6.8 1.5 6.3 .5 L-8 -27.8 L-36.4 -7.1 Q-38 -6 -38 -8Z",
+    ),
+  );
+  ctx.restore();
+</script>
