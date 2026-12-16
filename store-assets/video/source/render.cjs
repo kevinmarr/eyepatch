@@ -17,7 +17,9 @@ const poster = await page.evaluate(() => {
   film(8.8)
   return cv.toDataURL('image/jpeg', .94).split(',')[1]
 })
-fs.writeFileSync('Eyepatch-Poster.jpg', Buffer.from(poster, 'base64'))
+const posterName = scale === 2 ? 'Eyepatch-Poster-4K.jpg' : 'Eyepatch-Poster-1080p.jpg'
+fs.writeFileSync(posterName, Buffer.from(poster, 'base64'))
+if (process.argv[2] === 'poster') return
 if(!process.argv[2]){
 const groups=[
  [20.58,20.8,20.95,21.08,21.21,21.36,21.5,21.64,21.78,21.96,22.13,22.32],

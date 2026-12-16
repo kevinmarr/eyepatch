@@ -2,7 +2,7 @@
 
 The approved film is 51.5 seconds long. All three exports are H.264 MP4s with stereo AAC audio. The film works muted.
 
-[![Customize any website. A cursor flies a pirate flag and leaves a dashed trail.](Eyepatch-Poster.jpg)](Eyepatch-Master-4K60.mp4)
+[![Customize any website. A cursor flies a pirate flag and leaves a dashed trail.](Eyepatch-Poster-1080p.jpg)](Eyepatch-Master-4K60.mp4)
 
 ## Publishing
 
@@ -12,7 +12,9 @@ The approved film is 51.5 seconds long. All three exports are H.264 MP4s with st
 | eyepatch.dev | [1080p60 web video](Eyepatch-Web-1080p60.mp4) | Upload this file to [Cloudflare Stream](https://developers.cloudflare.com/stream/uploading-videos/) and embed its player on the homepage. |
 | X | [1080p30 social video](Eyepatch-X-1080p30.mp4) | Upload directly. The [web uploader](https://help.x.com/en/using-x/x-videos) lists a 40 fps limit. |
 
-Use [the poster](Eyepatch-Poster.jpg) as the thumbnail or cover. It comes from the film at 8.8 seconds. Include the Wikimedia attributions from [Credits.txt](Credits.txt) in the YouTube description and on the site. For social posts, link to the published credits.
+Use the [4K thumbnail](Eyepatch-Poster-4K.jpg) for YouTube and the Chrome Web Store. Use the [1080p poster](Eyepatch-Poster-1080p.jpg) for the website and social posts. Both JPEGs show the frame at 8.8 seconds.
+
+Include the Wikimedia attributions from [Credits.txt](Credits.txt) in the YouTube description and on the site. For social posts, link to the published credits.
 
 ## Editing
 
@@ -31,7 +33,8 @@ The renderer uses Node, Chromium and macOS fonts. Encoding and verification use 
 | Command | Output |
 | --- | --- |
 | `./build.sh verify` | Check the camera curves and decode all three exports to check frame counts, timestamps and audio. |
-| `./build.sh preview` | Render the poster and review frames. |
+| `./build.sh posters` | Render both standalone JPEGs from source without encoding video. |
+| `./build.sh preview` | Render the 1080p poster and review frames. |
 | `./build.sh master` | Render the 3840 × 2160 master at 60 fps directly from source. |
 | `./build.sh web` | Render the 1920 × 1080 website version at 60 fps. |
 | `./build.sh x` | Render the 30 fps social version from source. |

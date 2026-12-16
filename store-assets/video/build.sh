@@ -8,8 +8,8 @@ case "${1:-preview}" in
   master) fps=60; scale=2 ;;
   web) fps=60 ;;
   x) fps=30 ;;
-  preview|verify|audio) ;;
-  *) echo "Usage: $0 [preview|verify|master|web|x|audio]" >&2; exit 2 ;;
+  posters|preview|verify|audio) ;;
+  *) echo "Usage: $0 [posters|preview|verify|master|web|x|audio]" >&2; exit 2 ;;
 esac
 mkdir -p build
 out=$(mktemp -d "$project/build/${1:-preview}.XXXXXXXX")
@@ -18,6 +18,10 @@ cp -R source/. "$out/"
 cd "$out"
 compile() { swiftc -O -suppress-warnings "$1.swift" -o "$2"; }
 case "${1:-preview}" in
+  posters)
+    node render.cjs poster 1
+    node render.cjs poster 2
+    ;;
   preview)
     node CameraCheck.cjs
     node render.cjs
