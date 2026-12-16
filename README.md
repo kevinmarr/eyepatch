@@ -335,6 +335,8 @@ and preprocessors (`@preprocessor stylus`/`less`) aren't supported.
 
 ## Dev loop
 
+- **Coding agents:** [AGENTS.md](AGENTS.md) describes the shared project skills.
+  Claude Code uses the same files through relative symlinks.
 - **Agent Bridge:** `cargo run -- dev` (in `agent-bridge/`) runs it in your
   terminal with its log on screen; rerun it after changing its source. Chrome
   reaches it through the shim `cargo run -- install --dev` registered, so the
@@ -358,7 +360,7 @@ and preprocessors (`@preprocessor stylus`/`less`) aren't supported.
   `?demo=update_failed`, `?demo=extension_outdated`, plus `&os=win`) for
   Settings, and
   `design.html` for every component. The design rules are in
-  `.claude/skills/eyepatch-ui`.
+  [eyepatch-ui](.agents/skills/eyepatch-ui/SKILL.md).
 - **Without Chrome:** `npm run fake-extension "make the h1 red"` starts an
   Agent Bridge and drives it with canned page data. Add `FAKE_AGENT=claude-acp` (any registry
   id) to pick and install that agent first.
@@ -385,7 +387,8 @@ and preprocessors (`@preprocessor stylus`/`less`) aren't supported.
   `CHROMIUM_PATH` runs another Chromium than Playwright's. CI runs it on Linux
   (`.github/workflows/e2e.yml`). `HEADED=1` runs it in a window (under
   `xvfb-run` where there's no display) and `RECORD=out.mp4` records the
-  screen; see `.claude/skills/eyepatch-browser-testing`. `npm run test:gm` runs `scripts/gm/suite.user.js` and
+  screen. See [eyepatch-browser-testing](.agents/skills/eyepatch-browser-testing/SKILL.md).
+  `npm run test:gm` runs `scripts/gm/suite.user.js` and
   compares every result with `scripts/gm/reference.json`, recorded from
   Violentmonkey (`npm run test:gm -- --reference <unpacked Violentmonkey MV3>`
   records it again). Differences on purpose are in
