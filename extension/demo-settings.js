@@ -19,7 +19,7 @@ const list = [
   agent("gemini", "Gemini CLI", "Google", "0.21.0"),
   agent("cursor", "Cursor", "SpaceXSI", "1.2.0", ["Grok", "SpaceXAI", "xAI", "Anysphere"]),
   agent("opencode", "OpenCode", "Anomaly", "0.15.0", ["SST"]),
-  agent("antigravity-acp", "Antigravity", "Google", null, ["Gemini", "Google Antigravity"]),
+  { ...agent("antigravity-acp", "Antigravity", "Google", null, ["Gemini", "Google Antigravity"]), free: { note: "Google accounts include free usage.", methodId: "oauth-personal" } },
   agent("cline", "Cline", null),
   agent("goose", "goose", "Block"),
   agent("github-copilot", "Copilot CLI", "GitHub", null, ["Microsoft", "GitHub Copilot"]),
@@ -30,6 +30,11 @@ const list = [
 const methods = [
   { id: "claude", name: "Claude subscription", description: "Pro, Max, Team or Enterprise" },
   { id: "console", name: "Anthropic Console", description: "API usage billing" },
+];
+// Antigravity's own, so ?demo=walk shows its free tier choosing "Continue with Google".
+const googleMethods = [
+  { id: "oauth-personal", name: "Continue with Google", description: "Log in with your Google account" },
+  { id: "gemini-api-key", name: "Gemini API key", description: "Use an API key with Gemini Developer API" },
 ];
 
 const full = {
@@ -141,9 +146,16 @@ function dialogState() {
 // ?demo=walk: first run, where each step finishes a moment after you act on it.
 const walk = { ...setup };
 
+// Sign-ins under way in ?demo=walk, by agent, so Back (auth_cancel) can stop them.
+const signIns = {};
+
 /** Plays out what Agent Bridge and Chrome would do, for ?demo=walk. */
 function simulate(state, msg, emit) {
   const later = (ms, fn) => setTimeout(() => (fn(), emit()), ms);
+  if (msg.type === "auth_cancel") {
+    (signIns[msg.agentId] ?? []).forEach(clearTimeout);
+    emit();
+  }
   if (msg.type === "demo_bridge") {
     later(2000, () => Object.assign(state, { connected: true, agents: { list: list.map((a) => ({ ...a, installedVersion: null })) } }));
   }
@@ -156,17 +168,23 @@ function simulate(state, msg, emit) {
     later(4000, () => {
       state.agents.installing = null;
       a.installedVersion = "1.0.0";
-      state.auths[a.id] = { agent: a.name, state: "unknown", accounts: [], methods, checking: true };
+      state.auths[a.id] = { agent: a.name, state: "unknown", accounts: [], methods: a.free ? googleMethods : methods, checking: true };
     });
     later(5000, () => Object.assign(state.auths[a.id], { state: "unauthenticated", checking: false }));
   }
   if (msg.type === "auth_start") {
     const auth = state.auths[msg.agentId];
-    later(400, () => (auth.signIn = { methodId: msg.methodId, name: msg.methodId, output: "" }));
-    later(3500, () => {
-      delete auth.signIn;
-      Object.assign(auth, { state: "authenticated", accounts: [{ label: "Claude Max", email: "person@example.com" }] });
-    });
+    const account = msg.methodId === "oauth-personal" ? { label: "person@gmail.com" } : { label: "Claude Max", email: "person@example.com" };
+    // Antigravity signs out first when it's signed in (agents::sign_out_args).
+    const out = auth.state === "authenticated" && state.agents.list.find((a) => a.id === msg.agentId)?.free ? 1500 : 0;
+    signIns[msg.agentId] = [
+      ...(out ? [later(100, () => (auth.signIn = { methodId: msg.methodId, name: msg.methodId, output: "", signingOut: true }))] : []),
+      later(out + 400, () => (auth.signIn = { methodId: msg.methodId, name: msg.methodId, output: "" })),
+      later(out + 3500, () => {
+        delete auth.signIn;
+        Object.assign(auth, { state: "authenticated", accounts: [account] });
+      }),
+    ];
   }
 }
 

@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use tokio::process::Command;
 use tokio::sync::mpsc;
 
-use crate::agents::{auth_methods_override, AgentManager};
+use crate::agents::{auth_methods_override, sign_out_args, AgentManager};
 use crate::auth::{agent_title, Auth, AuthDeps};
 use crate::chats::Chats;
 use crate::config::{mods_dir, VERSION};
@@ -50,7 +50,7 @@ pub struct AgentProcess {
 impl AgentProcess {
     pub fn new(id: &str, agents: Rc<AgentManager>, chats: Weak<Chats>, send: Rc<dyn Fn(Value)>) -> Rc<AgentProcess> {
         Rc::new_cyclic(|me: &Weak<AgentProcess>| {
-            let (m1, m2, m3) = (me.clone(), me.clone(), me.clone());
+            let (m1, m2, m3, m4, m5) = (me.clone(), me.clone(), me.clone(), me.clone(), me.clone());
             let agent_id = id.to_string();
             let auth = Auth::new(AuthDeps {
                 send: Box::new(move |mut msg| {
@@ -68,6 +68,15 @@ impl AgentProcess {
                             chats.restart_when_idle(&me.id);
                         }
                     }
+                }),
+                sign_out_args: Box::new(move || sign_out_args(&m4.upgrade()?.id)),
+                restart_now: Box::new(move || {
+                    let me = m5.upgrade();
+                    Box::pin(async move {
+                        if let Some(me) = me {
+                            me.restart().await;
+                        }
+                    })
                 }),
             });
             AgentProcess {

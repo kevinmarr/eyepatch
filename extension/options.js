@@ -5,7 +5,7 @@
 import { fillIcons, icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
 import {
-  AgentFlow, DEMO, EXAMPLES, accountLine, agentChoices, agentOption, bridgeStep, copyFrom, installProgress, installedAgents,
+  AgentFlow, DEMO, EXAMPLES, accountLine, agentChoices, agentOption, freeAgent, freeLine, bridgeStep, copyFrom, installProgress, installedAgents,
   openExtensionSettings, openWithPanel, tile,
 } from "./setup-ui.js";
 const demo = DEMO ? await import("./demo-settings.js") : null;
@@ -184,7 +184,7 @@ function renderAgents(s) {
       openAuth(a.id);
     }
     // Rebuild only rows whose content changed, so an open ⋮ menu isn't lost.
-    const key = JSON.stringify([a, agents.installing?.id === a.id && agents.installing, auth && { ...auth, signIn: Boolean(auth.signIn) }, menuFor === a.id, confirming === `agent:${a.id}`]);
+    const key = JSON.stringify([a, agents.installing?.id === a.id && agents.installing, auth && { ...auth, signIn: auth.signIn && (auth.signIn.signingOut ? "out" : true) }, menuFor === a.id, confirming === `agent:${a.id}`]);
     if (rowKeys.get(a.id) === key) continue;
     rowKeys.set(a.id, key);
     box.innerHTML = agentRow(a, auth, agents);
@@ -205,7 +205,7 @@ function agentRow(a, auth, agents) {
   const busy = (text) => `<span class="sub">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}${text}</span>`;
 
   let sub = "";
-  if (auth?.signIn) sub = `<span class="sub">Authenticating</span>`;
+  if (auth?.signIn) sub = `<span class="sub">${auth.signIn.signingOut ? "Signing out" : "Authenticating"}</span>`;
   else if (auth?.restartPending) sub = busy("Restarting after the current reply…");
   else if (auth?.checking) sub = busy("Checking…");
   else if (failed) sub = `<span class="sub danger">Authentication failed: ${esc(auth.error)}</span>`;
@@ -325,7 +325,7 @@ if (demo?.dialogFlow !== undefined && new URLSearchParams(location.search).get("
 
 function openAddDialog() {
   const ins = state?.agents?.installing;
-  agentFlow.flow = ins && !ins.update ? { screen: "install", id: ins.id } : null;
+  agentFlow.flow = ins && !ins.update ? { screen: "install", id: ins.id, fromList: true } : null;
   $("add-filter").value = "";
   $("add-dialog").showModal();
   renderAddDialog();
@@ -345,13 +345,24 @@ function renderAddDialog() {
   $("add-h").textContent = "Add an agent";
   $("add-pick").hidden = false;
   $("add-flow").hidden = true;
-  const html = agentChoices(state, $("add-filter").value.trim().toLowerCase()).map(agentOption).join("") || `<p class="muted" style="padding: 8px 14px">No agents match.</p>`;
+  const html = agentChoices(state, $("add-filter").value.trim().toLowerCase()).map((a) => agentOption(a, state)).join("") || `<p class="muted" style="padding: 8px 14px">No agents match.</p>`;
   if ($("add-list").dataset.html !== html) $("add-list").innerHTML = $("add-list").dataset.html = html;
+  const free = freeAgent(state);
+  const offer = free ? freeLine(free) : "";
+  if ($("add-free").dataset.html !== offer) $("add-free").innerHTML = $("add-free").dataset.html = offer;
 }
+$("add-free").addEventListener("click", (e) => {
+  const id = e.target.closest("[data-free]")?.dataset.free;
+  if (!id) return;
+  agentFlow.install(id, state.agents.list.find((a) => a.id === id)?.free?.methodId);
+  renderAddDialog();
+});
 $("add-list").addEventListener("click", (e) => {
   const id = e.target.closest("[data-add]")?.dataset.add;
-  if (!id) return;
-  agentFlow.install(id);
+  const auth = e.target.closest("[data-auth]")?.dataset.auth;
+  if (id) agentFlow.install(id);
+  else if (auth) agentFlow.openAuth(auth, { fromList: true });
+  else return;
   renderAddDialog();
 });
 
@@ -366,13 +377,14 @@ function renderFlow() {
     flowKey = key;
     $("add-h").innerHTML = `<span>${screen.title}</span>`;
     $("add-flow").innerHTML = html;
-    $("add-flow").querySelector(".code-form input, .flow-actions .btn.primary")?.focus();
+    ($("add-flow").querySelector(".code-form input, .flow-actions .btn.primary") ?? $("add-flow").querySelector(".flow-actions .btn"))?.focus();
   }
 }
 
 $("add-flow").addEventListener("click", (e) => {
   if (agentFlow.click(e) === "close") return $("add-dialog").close();
   rerender();
+  if (!agentFlow.flow) $("add-filter").focus(); // Back to the list
 });
 $("add-flow").addEventListener("submit", (e) => agentFlow.submit(e));
 
