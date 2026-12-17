@@ -197,14 +197,15 @@ const FEATURED: &[&str] = &["claude-acp", "codex-acp", "gemini", "github-copilot
 /// them. Free tiers change: reviewed Dec 2026, and only ones tried with
 /// Eyepatch.
 struct FreeTier {
-    /// Who it's free for, after "<name> is free with".
-    with: &'static str,
+    /// Who gets it, after "No AI subscription?" and before "Set up <name>".
+    note: &'static str,
     method: &'static str,
 }
 
 fn free_tier(id: &str) -> Option<FreeTier> {
     match id {
-        "antigravity-acp" => Some(FreeTier { with: "a Google account", method: "oauth-personal" }),
+        // A usage limit that resets, not credits.
+        "antigravity-acp" => Some(FreeTier { note: "Google accounts include free usage.", method: "oauth-personal" }),
         _ => None,
     }
 }
@@ -1176,7 +1177,7 @@ impl AgentManager {
                 "kind": match how { How::Binary(_) => json!("download"), How::Npx(_) => json!("npm"), How::Unavailable(_) => Value::Null },
                 "unavailable": match how { How::Unavailable(r) => json!(r), _ => Value::Null },
                 "featured": FEATURED.contains(&a.id.as_str()),
-                "free": free_tier(&a.id).map(|f| json!({ "note": format!("{name} is free with {}", f.with), "methodId": f.method })),
+                "free": free_tier(&a.id).map(|f| json!({ "note": f.note, "methodId": f.method })),
             })
         };
         let featured_rank = |a: &RegistryAgent| FEATURED.iter().position(|f| *f == a.id).unwrap_or(FEATURED.len());
@@ -1250,7 +1251,7 @@ mod tests {
             // A free tier says who it's free for and how to authenticate for it.
             assert_eq!(
                 find("antigravity-acp").unwrap()["free"],
-                json!({ "note": "Antigravity is free with a Google account", "methodId": "oauth-personal" })
+                json!({ "note": "Google accounts include free usage.", "methodId": "oauth-personal" })
             );
             assert_eq!(find("nova").unwrap()["free"], Value::Null);
         });

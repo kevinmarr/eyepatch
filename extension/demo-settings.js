@@ -19,7 +19,7 @@ const list = [
   agent("gemini", "Gemini CLI", "Google", "0.21.0"),
   agent("cursor", "Cursor", "SpaceXSI", "1.2.0", ["Grok", "SpaceXAI", "xAI", "Anysphere"]),
   agent("opencode", "OpenCode", "Anomaly", "0.15.0", ["SST"]),
-  { ...agent("antigravity-acp", "Antigravity", "Google", null, ["Gemini", "Google Antigravity"]), free: { note: "Antigravity is free with a Google account", methodId: "oauth-personal" } },
+  { ...agent("antigravity-acp", "Antigravity", "Google", null, ["Gemini", "Google Antigravity"]), free: { note: "Google accounts include free usage.", methodId: "oauth-personal" } },
   agent("cline", "Cline", null),
   agent("goose", "goose", "Block"),
   agent("github-copilot", "Copilot CLI", "GitHub", null, ["Microsoft", "GitHub Copilot"]),
@@ -146,9 +146,16 @@ function dialogState() {
 // ?demo=walk: first run, where each step finishes a moment after you act on it.
 const walk = { ...setup };
 
+// Sign-ins under way in ?demo=walk, by agent, so Back (auth_cancel) can stop them.
+const signIns = {};
+
 /** Plays out what Agent Bridge and Chrome would do, for ?demo=walk. */
 function simulate(state, msg, emit) {
   const later = (ms, fn) => setTimeout(() => (fn(), emit()), ms);
+  if (msg.type === "auth_cancel") {
+    (signIns[msg.agentId] ?? []).forEach(clearTimeout);
+    emit();
+  }
   if (msg.type === "demo_bridge") {
     later(2000, () => Object.assign(state, { connected: true, agents: { list: list.map((a) => ({ ...a, installedVersion: null })) } }));
   }
@@ -167,11 +174,14 @@ function simulate(state, msg, emit) {
   }
   if (msg.type === "auth_start") {
     const auth = state.auths[msg.agentId];
-    later(400, () => (auth.signIn = { methodId: msg.methodId, name: msg.methodId, output: "" }));
-    later(3500, () => {
-      delete auth.signIn;
-      Object.assign(auth, { state: "authenticated", accounts: [{ label: "Claude Max", email: "person@example.com" }] });
-    });
+    const account = msg.methodId === "oauth-personal" ? { label: "person@gmail.com" } : { label: "Claude Max", email: "person@example.com" };
+    signIns[msg.agentId] = [
+      later(400, () => (auth.signIn = { methodId: msg.methodId, name: msg.methodId, output: "" })),
+      later(3500, () => {
+        delete auth.signIn;
+        Object.assign(auth, { state: "authenticated", accounts: [account] });
+      }),
+    ];
   }
 }
 

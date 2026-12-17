@@ -5,7 +5,7 @@
 import { fillIcons, icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
 import {
-  AgentFlow, DEMO, EXAMPLES, accountLine, agentChoices, agentOption, freeAgent, freeOffer, bridgeStep, copyFrom, installProgress, installedAgents,
+  AgentFlow, DEMO, EXAMPLES, accountLine, agentChoices, agentOption, freeAgent, freeLine, bridgeStep, copyFrom, installProgress, installedAgents,
   openExtensionSettings, openWithPanel, tile,
 } from "./setup-ui.js";
 const demo = DEMO ? await import("./demo-settings.js") : null;
@@ -325,7 +325,7 @@ if (demo?.dialogFlow !== undefined && new URLSearchParams(location.search).get("
 
 function openAddDialog() {
   const ins = state?.agents?.installing;
-  agentFlow.flow = ins && !ins.update ? { screen: "install", id: ins.id } : null;
+  agentFlow.flow = ins && !ins.update ? { screen: "install", id: ins.id, fromList: true } : null;
   $("add-filter").value = "";
   $("add-dialog").showModal();
   renderAddDialog();
@@ -345,10 +345,10 @@ function renderAddDialog() {
   $("add-h").textContent = "Add an agent";
   $("add-pick").hidden = false;
   $("add-flow").hidden = true;
-  const html = agentChoices(state, $("add-filter").value.trim().toLowerCase()).map(agentOption).join("") || `<p class="muted" style="padding: 8px 14px">No agents match.</p>`;
+  const html = agentChoices(state, $("add-filter").value.trim().toLowerCase()).map((a) => agentOption(a, state)).join("") || `<p class="muted" style="padding: 8px 14px">No agents match.</p>`;
   if ($("add-list").dataset.html !== html) $("add-list").innerHTML = $("add-list").dataset.html = html;
   const free = freeAgent(state);
-  const offer = free && !$("add-filter").value.trim() ? freeOffer(free) : "";
+  const offer = free ? freeLine(free) : "";
   if ($("add-free").dataset.html !== offer) $("add-free").innerHTML = $("add-free").dataset.html = offer;
 }
 $("add-free").addEventListener("click", (e) => {
@@ -359,8 +359,10 @@ $("add-free").addEventListener("click", (e) => {
 });
 $("add-list").addEventListener("click", (e) => {
   const id = e.target.closest("[data-add]")?.dataset.add;
-  if (!id) return;
-  agentFlow.install(id);
+  const auth = e.target.closest("[data-auth]")?.dataset.auth;
+  if (id) agentFlow.install(id);
+  else if (auth) agentFlow.openAuth(auth, { fromList: true });
+  else return;
   renderAddDialog();
 });
 
@@ -375,13 +377,14 @@ function renderFlow() {
     flowKey = key;
     $("add-h").innerHTML = `<span>${screen.title}</span>`;
     $("add-flow").innerHTML = html;
-    $("add-flow").querySelector(".code-form input, .flow-actions .btn.primary")?.focus();
+    ($("add-flow").querySelector(".code-form input, .flow-actions .btn.primary") ?? $("add-flow").querySelector(".flow-actions .btn"))?.focus();
   }
 }
 
 $("add-flow").addEventListener("click", (e) => {
   if (agentFlow.click(e) === "close") return $("add-dialog").close();
   rerender();
+  if (!agentFlow.flow) $("add-filter").focus(); // Back to the list
 });
 $("add-flow").addEventListener("submit", (e) => agentFlow.submit(e));
 
