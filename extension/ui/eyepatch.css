@@ -562,6 +562,14 @@ button.tool:hover { background: var(--surface); }
 .option .name { font-size: var(--fs-item); font-weight: 500; line-height: 1.4; }
 .option .sub { font-size: var(--fs-ui); line-height: 1.45; color: var(--text-muted); }
 .option > .icon { color: var(--text-faint); }
+/* Under the agent list: a free agent for people without an AI subscription.
+   A hairline sets it apart from the list, which scrolls above it. */
+.free-offer { display: flex; align-items: center; gap: 12px; padding: 14px 24px 20px; border-top: 1px solid var(--line); }
+.free-offer .tile { width: 28px; height: 28px; border-radius: var(--r-md); font-size: 13px; }
+.free-offer .tile img { width: 18px; height: 18px; }
+.free-offer .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.free-offer .name { font-size: var(--fs-item); font-weight: 500; line-height: 1.4; }
+.free-offer .sub { font-size: var(--fs-meta); line-height: 1.45; color: var(--text-muted); }
 /* Inline confirmation: the row turns into a gray band. */
 .confirm { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--r-xl); background: var(--surface); }
 .confirm .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }

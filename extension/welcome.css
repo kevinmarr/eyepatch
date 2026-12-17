@@ -54,6 +54,7 @@
 .step-body .error-text { margin: 0; text-align: center; }
 .step-body .add-list { max-height: 360px; padding: 0; margin: 0 -12px; }
 .step-body .none { padding: 8px 14px; margin: 0; }
+.step-body .free-offer { padding: 16px 0 0; }
 .step-body .agent-flow { padding: 0; }
 .step-body .agent-flow .flow-actions { justify-content: center; }
 .numbered { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 16px; }

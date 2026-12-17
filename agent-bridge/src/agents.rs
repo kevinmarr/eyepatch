@@ -192,6 +192,23 @@ fn branding(a: &RegistryAgent) -> (String, Option<String>, Vec<String>) {
 /// Shown first in the picker; the rest are under "More agents".
 const FEATURED: &[&str] = &["claude-acp", "codex-acp", "gemini", "github-copilot-cli", "cursor", "opencode"];
 
+/// An agent with a free tier, offered to people without an AI subscription,
+/// and the authentication method the free tier needs, so it's chosen for
+/// them. Free tiers change: reviewed Dec 2026, and only ones tried with
+/// Eyepatch.
+struct FreeTier {
+    /// Who it's free for, after "<name> is free with".
+    with: &'static str,
+    method: &'static str,
+}
+
+fn free_tier(id: &str) -> Option<FreeTier> {
+    match id {
+        "antigravity-acp" => Some(FreeTier { with: "a Google account", method: "oauth-personal" }),
+        _ => None,
+    }
+}
+
 /// Id used for the agent given by EYEPATCH_AGENT.
 pub const CUSTOM: &str = "custom";
 
@@ -1159,6 +1176,7 @@ impl AgentManager {
                 "kind": match how { How::Binary(_) => json!("download"), How::Npx(_) => json!("npm"), How::Unavailable(_) => Value::Null },
                 "unavailable": match how { How::Unavailable(r) => json!(r), _ => Value::Null },
                 "featured": FEATURED.contains(&a.id.as_str()),
+                "free": free_tier(&a.id).map(|f| json!({ "note": format!("{name} is free with {}", f.with), "methodId": f.method })),
             })
         };
         let featured_rank = |a: &RegistryAgent| FEATURED.iter().position(|f| *f == a.id).unwrap_or(FEATURED.len());
@@ -1171,7 +1189,7 @@ impl AgentManager {
             if !list.iter().any(|a| a["id"] == *id) {
                 list.push(json!({
                     "id": id, "name": id, "maker": null, "tags": [], "description": null, "icon": null, "website": null,
-                    "version": info.version, "installedVersion": info.version, "kind": null, "unavailable": null, "featured": false,
+                    "version": info.version, "installedVersion": info.version, "kind": null, "unavailable": null, "featured": false, "free": null,
                 }));
             }
         }
@@ -1207,7 +1225,7 @@ mod tests {
     }
 
     #[test]
-    fn agents_eyepatch_cant_run_are_hidden_others_say_why_theyre_unavailable() {
+    fn agents_eyepatch_cant_run_are_hidden_others_say_why_theyre_unavailable_free_ones_say_so() {
         crate::testing::LocalTest::run(async {
             std::env::set_var("EYEPATCH_REGISTRY_URL", "http://127.0.0.1:9/registry.json"); // nothing listens there
                                                                                             // The real registry isn't fetched in tests.
@@ -1216,6 +1234,7 @@ mod tests {
                 { "id": "nova", "name": "Nova", "version": "1.0.0", "distribution": { "npx": { "package": "nova@1.0.0" } } },
                 { "id": "py", "name": "Py Agent", "version": "1.0.0", "distribution": { "uvx": { "package": "py-agent" } } },
                 { "id": "elsewhere", "name": "Elsewhere", "version": "1.0.0", "distribution": { "binary": { "plan9-mips": { "archive": "https://example.com/a.zip", "cmd": "a" } } } },
+                { "id": "antigravity-acp", "name": "Google Antigravity", "version": "1.0.0", "distribution": { "npx": { "package": "antigravity@1.0.0" } } },
             ]});
             std::fs::create_dir_all(home()).unwrap();
             std::fs::write(registry_cache(), agents.to_string()).unwrap();
@@ -1228,6 +1247,12 @@ mod tests {
             assert_eq!(find("nova").unwrap()["kind"], "npm"); // runs on Node now
             assert_eq!(find("py").unwrap()["unavailable"], "Not supported for Py Agent");
             assert_eq!(find("elsewhere").unwrap()["unavailable"], "Not available for this OS/CPU");
+            // A free tier says who it's free for and how to authenticate for it.
+            assert_eq!(
+                find("antigravity-acp").unwrap()["free"],
+                json!({ "note": "Antigravity is free with a Google account", "methodId": "oauth-personal" })
+            );
+            assert_eq!(find("nova").unwrap()["free"], Value::Null);
         });
     }
 

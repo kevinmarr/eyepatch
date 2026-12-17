@@ -6,7 +6,7 @@
 import { icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
 import {
-  AgentFlow, DEMO, EXAMPLES, PLATFORM, agentChoices, agentOption, bridgeStep, copyFrom, installedAgents, openExtensionSettings, openWithPanel,
+  AgentFlow, DEMO, EXAMPLES, PLATFORM, agentChoices, agentOption, freeAgent, freeOffer, bridgeStep, copyFrom, installedAgents, openExtensionSettings, openWithPanel,
   readyAgent, spinner,
 } from "./setup-ui.js";
 
@@ -108,7 +108,7 @@ const SCREENS = {
     const fresh = !s.bridgeProblem || s.bridgeProblem === "missing";
     return {
       title: esc(todo),
-      sub: fresh ? "Eyepatch is free because it uses your own AI subscription. To make this possible, you must install Eyepatch’s companion app that connects Chrome to your agent." : "",
+      sub: fresh ? "Eyepatch is free because it uses your own AI account, and a free one works too. To make this possible, you must install Eyepatch’s companion app that connects Chrome to your agent." : "",
       body: `<div class="center">${body}</div>` + (downloaded && fresh ? `<p class="hint">${INSTALLER_HINT}</p>` : ""),
     };
   },
@@ -141,12 +141,14 @@ const SCREENS = {
     }
     if (!s.agents) return { title, sub, body: `<div class="center">${spinner("Loading agents…")}</div>` };
     const list = agentChoices(s, filter.toLowerCase()).map(agentOption).join("") || `<p class="muted none">No agents match</p>`;
+    const free = freeAgent(s);
     return {
       title,
       sub,
       body:
         `<label class="search">${icon("search", { size: 16 })}<input id="agent-filter" type="search" placeholder="Search agents" aria-label="Search agents" value="${esc(filter)}" /></label>` +
-        `<div class="add-list" role="list">${list}</div>`,
+        `<div class="add-list" role="list">${list}</div>` +
+        (free && !filter ? freeOffer(free) : ""),
     };
   },
 
@@ -195,12 +197,14 @@ $("step-body").addEventListener("click", (e) => {
   if (what === "refresh") post({ type: "agents_refresh" });
   const add = t.closest("[data-add]")?.dataset.add;
   if (add) agentFlow.install(add);
+  const free = t.closest("[data-free]")?.dataset.free;
+  if (free) agentFlow.install(free, state.agents.list.find((a) => a.id === free)?.free?.methodId);
   const auth = t.closest("[data-auth]")?.dataset.auth;
   if (auth) agentFlow.openAuth(auth);
   const example = t.closest("[data-example]")?.dataset.example;
   if (example) openWithPanel(EXAMPLES[example]);
   if (agentFlow.flow && t.closest(".agent-flow") && agentFlow.click(e) === "close") agentFlow.flow = null;
-  if (add || auth || t.closest(".agent-flow")) render();
+  if (add || free || auth || t.closest(".agent-flow")) render();
 });
 
 $("step-body").addEventListener("input", (e) => {

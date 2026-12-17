@@ -159,6 +159,14 @@ export const agentOption = (a) => {
     : `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span><span class="end">${maker}<button type="button" class="btn primary" data-add="${esc(a.id)}" aria-label="Install ${esc(a.name)}${a.maker ? `, ${esc(a.maker)}` : ""}">Install</button></span></div>`;
 };
 
+/** An agent with a free tier, for people without an AI subscription, until it's installed. */
+export const freeAgent = (s) => (s.agents && !s.agents.custom ? s.agents.list.find((a) => a.free && !a.unavailable && !a.installedVersion) : undefined);
+
+/** Offering it, under the agent list: Set up installs it and authenticates the way the free tier needs. */
+export const freeOffer = (a) =>
+  `<div class="free-offer">${tile(a)}<div class="main"><span class="name">No AI subscription?</span><span class="sub">${esc(a.free.note)}</span></div>` +
+  `<button type="button" class="btn" data-free="${esc(a.id)}" aria-label="Set up ${esc(a.name)}">Set up</button></div>`;
+
 // After an install, the agent starts and is asked whether it's authenticated.
 // A first start can be slow (on Windows, new programs are scanned first), so
 // wait while Agent Bridge says it's checking or the agent hasn't started, up to
@@ -180,9 +188,10 @@ export class AgentFlow {
     this.flow = null;
   }
 
-  install(id) {
+  /** Install an agent; `methodId`, if it offers it, is how it then authenticates, without asking. */
+  install(id, methodId = null) {
     const state = this.getState();
-    this.flow = { screen: "install", id };
+    this.flow = { screen: "install", id, methodId };
     // A failed attempt's error goes once the new one starts; don't show it meanwhile.
     if (state.agents.installError?.id === id) state.agents.installError = null;
     this.post({ type: "agent_install", id });
@@ -235,7 +244,7 @@ export class AgentFlow {
         };
       }
       // Installed: authenticate next, if it needs it.
-      this.flow = { screen: "auth", id: a.id, started: false, since: Date.now() };
+      this.flow = { screen: "auth", id: a.id, started: false, since: Date.now(), methodId: flow.methodId };
       return this.screen();
     }
 
@@ -295,8 +304,13 @@ export class AgentFlow {
         actions: `<button type="button" class="btn primary" data-flow="retry">Try again</button>`,
       };
     }
-    // Only one way to authenticate: start it.
-    if (auth.methods.length === 1 && !flow.started) this.startMethod(a.id, auth.methods[0].id);
+    // Only one way to authenticate, or one chosen already (a free tier's): start it.
+    // Once only: Back from it, or Try again, goes to the list.
+    const chosen = auth.methods.length === 1 ? auth.methods[0] : auth.methods.find((m) => m.id === flow.methodId);
+    if (chosen && !flow.started && !flow.chose) {
+      if (auth.methods.length > 1) flow.chose = true;
+      this.startMethod(a.id, chosen.id);
+    }
     if (flow.started) return { title, body: spinner("Starting…") };
     return {
       title,

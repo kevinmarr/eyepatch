@@ -19,7 +19,7 @@ const list = [
   agent("gemini", "Gemini CLI", "Google", "0.21.0"),
   agent("cursor", "Cursor", "SpaceXSI", "1.2.0", ["Grok", "SpaceXAI", "xAI", "Anysphere"]),
   agent("opencode", "OpenCode", "Anomaly", "0.15.0", ["SST"]),
-  agent("antigravity-acp", "Antigravity", "Google", null, ["Gemini", "Google Antigravity"]),
+  { ...agent("antigravity-acp", "Antigravity", "Google", null, ["Gemini", "Google Antigravity"]), free: { note: "Antigravity is free with a Google account", methodId: "oauth-personal" } },
   agent("cline", "Cline", null),
   agent("goose", "goose", "Block"),
   agent("github-copilot", "Copilot CLI", "GitHub", null, ["Microsoft", "GitHub Copilot"]),
@@ -30,6 +30,11 @@ const list = [
 const methods = [
   { id: "claude", name: "Claude subscription", description: "Pro, Max, Team or Enterprise" },
   { id: "console", name: "Anthropic Console", description: "API usage billing" },
+];
+// Antigravity's own, so ?demo=walk shows its free tier choosing "Continue with Google".
+const googleMethods = [
+  { id: "oauth-personal", name: "Continue with Google", description: "Log in with your Google account" },
+  { id: "gemini-api-key", name: "Gemini API key", description: "Use an API key with Gemini Developer API" },
 ];
 
 const full = {
@@ -156,7 +161,7 @@ function simulate(state, msg, emit) {
     later(4000, () => {
       state.agents.installing = null;
       a.installedVersion = "1.0.0";
-      state.auths[a.id] = { agent: a.name, state: "unknown", accounts: [], methods, checking: true };
+      state.auths[a.id] = { agent: a.name, state: "unknown", accounts: [], methods: a.free ? googleMethods : methods, checking: true };
     });
     later(5000, () => Object.assign(state.auths[a.id], { state: "unauthenticated", checking: false }));
   }
