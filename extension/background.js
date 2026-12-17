@@ -102,6 +102,27 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
   if (hasChat(tabId) || isWorkspace(tabId)) startCapture(tabId, tab.url);
 });
 
+// Antigravity 1.5.32's sign-in page, which the agent serves on 127.0.0.1 and
+// opens in the default browser, stays blank: its WebSocket to Antigravity
+// fails, and it no longer falls back to HTTP on a plain http page.
+// useWebSocket=false makes it use HTTP. Remove once Antigravity's page works.
+function antigravitySignInFix(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  const page = u.protocol === "http:" && u.hostname === "127.0.0.1" && u.pathname === "/onboarding" && u.searchParams.get("acpOnboarding") === "1";
+  if (!page || u.searchParams.has("useWebSocket")) return null;
+  u.searchParams.set("useWebSocket", "false");
+  return u.href;
+}
+chrome.tabs.onUpdated.addListener((tabId, info) => {
+  const fixed = info.url && antigravitySignInFix(info.url);
+  if (fixed) chrome.tabs.update(tabId, { url: fixed }).catch((e) => console.warn("[eyepatch] Antigravity sign-in page:", e));
+});
+
 /** Tabs with a chat (panel open, or a session from earlier). Only these are watched. */
 const hasChat = (tabId) => chats.has(tabId) || panels.has(tabId);
 
