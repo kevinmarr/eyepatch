@@ -325,7 +325,9 @@ export class AgentFlow {
     }
     // Only one way to authenticate, or one chosen already (a free tier's): start it.
     // Once only: Back from it, or Try again, goes to the list.
-    const chosen = auth.methods.length === 1 ? auth.methods[0] : auth.methods.find((m) => m.id === this.methods[a.id]);
+    // The remembered method is for right after an install, not Authenticate or
+    // Reauthenticate later, which offer every method.
+    const chosen = auth.methods.length === 1 ? auth.methods[0] : flow.since ? auth.methods.find((m) => m.id === this.methods[a.id]) : null;
     if (chosen && !flow.started && !flow.chose) {
       if (auth.methods.length > 1) flow.chose = true;
       this.startMethod(a.id, chosen.id);
