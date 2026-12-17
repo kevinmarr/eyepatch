@@ -366,9 +366,14 @@ async function onBridgeMessage(msg) {
     case "auth":
       auths.set(msg.agentId, msg.auth);
       return broadcastState();
-    case "agents":
+    case "agents": {
+      // An uninstalled agent's sign-in state goes with it. Kept, a reinstall
+      // would act on it (start a sign-in) before the new agent has started.
+      const was = (agents?.list ?? []).filter((a) => a.installedVersion).map((a) => a.id);
       agents = msg.agents;
+      for (const id of was) if (!agents.list?.some((a) => a.id === id && a.installedVersion)) auths.delete(id);
       return broadcastState();
+    }
     case "mod_updates":
       modUpdates = msg.updates;
       return broadcastState();
