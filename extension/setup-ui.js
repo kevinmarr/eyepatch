@@ -297,6 +297,8 @@ export class AgentFlow {
         actions: `<button type="button" class="btn primary" data-flow="close">Done</button>`,
       };
     }
+    // Signing out of the current account first, so another can be chosen.
+    if (auth.signIn?.signingOut) return { title, back: backStarted, body: spinner(`Signing out of ${esc(a.name)}…`) };
     if (auth.signIn) {
       // Terminal methods run the agent's login command, which opens the browser
       // too; its output stays hidden, but a code it asks for can be pasted.

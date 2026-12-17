@@ -175,9 +175,12 @@ function simulate(state, msg, emit) {
   if (msg.type === "auth_start") {
     const auth = state.auths[msg.agentId];
     const account = msg.methodId === "oauth-personal" ? { label: "person@gmail.com" } : { label: "Claude Max", email: "person@example.com" };
+    // Antigravity signs out first when it's signed in (agents::sign_out_args).
+    const out = auth.state === "authenticated" && state.agents.list.find((a) => a.id === msg.agentId)?.free ? 1500 : 0;
     signIns[msg.agentId] = [
-      later(400, () => (auth.signIn = { methodId: msg.methodId, name: msg.methodId, output: "" })),
-      later(3500, () => {
+      ...(out ? [later(100, () => (auth.signIn = { methodId: msg.methodId, name: msg.methodId, output: "", signingOut: true }))] : []),
+      later(out + 400, () => (auth.signIn = { methodId: msg.methodId, name: msg.methodId, output: "" })),
+      later(out + 3500, () => {
         delete auth.signIn;
         Object.assign(auth, { state: "authenticated", accounts: [account] });
       }),

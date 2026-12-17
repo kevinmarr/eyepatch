@@ -184,7 +184,7 @@ function renderAgents(s) {
       openAuth(a.id);
     }
     // Rebuild only rows whose content changed, so an open ⋮ menu isn't lost.
-    const key = JSON.stringify([a, agents.installing?.id === a.id && agents.installing, auth && { ...auth, signIn: Boolean(auth.signIn) }, menuFor === a.id, confirming === `agent:${a.id}`]);
+    const key = JSON.stringify([a, agents.installing?.id === a.id && agents.installing, auth && { ...auth, signIn: auth.signIn && (auth.signIn.signingOut ? "out" : true) }, menuFor === a.id, confirming === `agent:${a.id}`]);
     if (rowKeys.get(a.id) === key) continue;
     rowKeys.set(a.id, key);
     box.innerHTML = agentRow(a, auth, agents);
@@ -205,7 +205,7 @@ function agentRow(a, auth, agents) {
   const busy = (text) => `<span class="sub">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}${text}</span>`;
 
   let sub = "";
-  if (auth?.signIn) sub = `<span class="sub">Authenticating</span>`;
+  if (auth?.signIn) sub = `<span class="sub">${auth.signIn.signingOut ? "Signing out" : "Authenticating"}</span>`;
   else if (auth?.restartPending) sub = busy("Restarting after the current reply…");
   else if (auth?.checking) sub = busy("Checking…");
   else if (failed) sub = `<span class="sub danger">Authentication failed: ${esc(auth.error)}</span>`;

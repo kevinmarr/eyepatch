@@ -80,6 +80,17 @@ pub fn auth_methods_override(id: &str, spec: &LaunchSpec) -> Option<Value> {
     }
 }
 
+/// Agents whose sign-in keeps the account they're already signed in with:
+/// Antigravity's "Continue with Google" just accepts it. Signing in again
+/// runs this first (arguments to the agent's own command), so another
+/// account or method can be chosen.
+pub fn sign_out_args(id: &str) -> Option<&'static [&'static str]> {
+    match id {
+        "antigravity-acp" => Some(&["logout"]),
+        _ => None,
+    }
+}
+
 /// How we present an agent: its product name, who makes it, and other words
 /// people search for it by. The registry's own names are uneven ("Claude
 /// Agent", "Google Antigravity", "pi ACP"), so these are curated (Dec 2026);

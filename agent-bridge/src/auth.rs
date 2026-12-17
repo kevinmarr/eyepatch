@@ -4,7 +4,8 @@
 //! signed out, using the agent's own sign-in methods.
 //!
 //! Everything agent-specific comes from the agent over ACP (except sign-in
-//! methods for the few agents in `agents::auth_methods_override`):
+//! methods for the few agents in `agents::auth_methods_override`, and signing
+//! out first for those in `agents::sign_out_args`):
 //! - `authMethods` from `initialize` lists how it can sign in. "terminal"
 //!   methods are a command we run (its output and a line of input are relayed
 //!   to the panel, e.g. to paste an OAuth code); other methods are handed to
@@ -14,6 +15,8 @@
 //!   prompt fails with ACP's auth-required error.
 
 use std::cell::RefCell;
+use std::future::Future;
+use std::pin::Pin;
 use std::process::Stdio;
 use std::rc::Rc;
 use std::time::Duration;
@@ -86,6 +89,10 @@ pub struct AuthDeps {
     pub launch_spec: Box<dyn Fn() -> Option<LaunchSpec>>,
     /// Restart the agent process so it picks up new credentials, once no chat is mid-reply.
     pub restart_agent: Box<dyn Fn()>,
+    /// Arguments to the agent's command that sign it out (`agents::sign_out_args`).
+    pub sign_out_args: Box<dyn Fn() -> Option<&'static [&'static str]>>,
+    /// Restart the agent process now, resolving once it has started.
+    pub restart_now: Box<dyn Fn() -> Pin<Box<dyn Future<Output = ()>>>>,
 }
 
 struct SignIn {
@@ -96,6 +103,8 @@ struct SignIn {
     child: Option<Running>,
     stdin: Option<mpsc::UnboundedSender<String>>,
     cancelled: bool,
+    /// Signing out of the current account first; the method starts after.
+    signing_out: bool,
 }
 
 #[derive(Default)]
@@ -283,7 +292,7 @@ impl Auth {
                 "description": field(m, "description"),
                 "kind": if is_terminal(m) { "terminal" } else { "agent" },
             })).collect::<Vec<_>>(),
-            "signIn": st.sign_in.as_ref().map(|s| json!({ "methodId": s.method_id, "name": s.name, "output": s.output })),
+            "signIn": st.sign_in.as_ref().map(|s| json!({ "methodId": s.method_id, "name": s.name, "output": s.output, "signingOut": s.signing_out })),
             "error": st.error,
             "checking": st.checking,
             "restartPending": st.restart_pending,
@@ -295,19 +304,75 @@ impl Auth {
     }
 
     pub async fn start(self: &Rc<Self>, method_id: &str) {
-        let method = self.st.borrow().methods.iter().find(|m| m["id"] == method_id).cloned();
-        let Some(method) = method else {
+        let find = || self.st.borrow().methods.iter().find(|m| m["id"] == method_id).cloned();
+        let Some(method) = find() else {
             return self.fail(&format!("unknown method {method_id}"));
         };
         if self.st.borrow().sign_in.is_some() {
             self.cancel();
         }
         self.st.borrow_mut().error = None;
+        if self.st.borrow().state == "authenticated" && !self.sign_out_first(&method).await {
+            return;
+        }
+        // The agent may have restarted, with methods of its own.
+        let Some(method) = find() else {
+            return self.fail(&format!("unknown method {method_id}"));
+        };
         if is_terminal(&method) {
             self.run_terminal(&method);
         } else {
             self.run_agent(&method).await;
         }
+    }
+
+    /// Signing in again, for agents that would just keep the account they have:
+    /// sign out, then restart the agent so it forgets that account. False if
+    /// that failed or was cancelled.
+    async fn sign_out_first(&self, method: &Value) -> bool {
+        let (Some(args), Some(spec)) = ((self.deps.sign_out_args)(), (self.deps.launch_spec)()) else {
+            return true;
+        };
+        let id = self.next_id();
+        self.st.borrow_mut().sign_in = Some(SignIn {
+            id,
+            method_id: method["id"].as_str().unwrap_or_default().into(),
+            name: method["name"].as_str().unwrap_or_default().into(),
+            output: String::new(),
+            child: None,
+            stdin: None,
+            cancelled: false,
+            signing_out: true,
+        });
+        self.send();
+        crate::info!("[auth] signing out first: {} {}", proc_name(&spec.cmd), args.join(" "));
+        let run = Command::new(&spec.cmd).args(args).current_dir(mods_dir()).envs(&spec.env).stdin(Stdio::null()).kill_on_drop(true).output();
+        let result = tokio::time::timeout(Duration::from_secs(30), run).await;
+        if self.current_sign_in() != Some(id) {
+            return false; // cancelled
+        }
+        let failure = match result {
+            Ok(Ok(out)) if out.status.success() => None,
+            Ok(Ok(out)) => {
+                let printed = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+                let last = crate::proc::last_lines(&printed, 3);
+                Some(format!("exit {}{}", crate::proc::code(&out.status), if last.is_empty() { String::new() } else { format!(": {last}") }))
+            }
+            Ok(Err(e)) => Some(e.to_string()),
+            Err(_) => Some("it didn't finish".into()),
+        };
+        if let Some(f) = failure {
+            self.st.borrow_mut().sign_in = None;
+            let name = self.st.borrow().agent_name.clone();
+            self.fail(&format!("couldn't sign out of {name} first ({f})"));
+            return false;
+        }
+        (self.deps.restart_now)().await;
+        if self.current_sign_in() != Some(id) {
+            return false;
+        }
+        self.st.borrow_mut().sign_in = None;
+        true
     }
 
     fn next_id(&self) -> u64 {
@@ -379,6 +444,7 @@ impl Auth {
             child: Some(running),
             stdin: Some(stdin_tx),
             cancelled: false,
+            signing_out: false,
         });
         let mut relays = Vec::new();
         for mut stream in streams {
@@ -458,6 +524,7 @@ impl Auth {
             child: None,
             stdin: None,
             cancelled: false,
+            signing_out: false,
         });
         self.send();
         let result = conn.request("authenticate", json!({ "methodId": method["id"] })).await;
@@ -531,24 +598,36 @@ mod tests {
         auth: Rc<Auth>,
         sent: Rc<RefCell<Vec<Value>>>,
         restarts: Rc<Cell<u32>>,
+        restarted_now: Rc<Cell<u32>>,
         init: Value,
     }
 
     /// An Auth for an agent with no running connection and one terminal sign-in method.
     fn manager(script: &str) -> Fixture {
+        manager_signing_out(script, None)
+    }
+
+    /// The same, for an agent that signs out with `sh <sign_out>` first.
+    fn manager_signing_out(script: &str, sign_out: Option<&'static [&'static str]>) -> Fixture {
         let sent = Rc::new(RefCell::new(Vec::new()));
         let restarts = Rc::new(Cell::new(0));
-        let (s, r) = (sent.clone(), restarts.clone());
+        let restarted_now = Rc::new(Cell::new(0));
+        let (s, r, rn) = (sent.clone(), restarts.clone(), restarted_now.clone());
         let script = script.to_string();
         let auth = Auth::new(AuthDeps {
             send: Box::new(move |msg| s.borrow_mut().push(msg["auth"].clone())),
             conn: Box::new(|| None),
             launch_spec: Box::new(move || Some(LaunchSpec { cmd: "sh".into(), args: vec!["-c".into(), script.clone()], env: Default::default() })),
             restart_agent: Box::new(move || r.set(r.get() + 1)),
+            sign_out_args: Box::new(move || sign_out),
+            restart_now: Box::new(move || {
+                rn.set(rn.get() + 1);
+                Box::pin(async {})
+            }),
         });
         let init = json!({ "protocolVersion": 1, "authMethods": [{ "id": "login", "name": "Log in", "type": "terminal" }], "agentInfo": { "name": "fake", "title": "Fake" } });
         auth.on_initialized(&init);
-        Fixture { auth, sent, restarts, init }
+        Fixture { auth, sent, restarts, restarted_now, init }
     }
 
     impl Fixture {
@@ -593,6 +672,33 @@ mod tests {
             assert_eq!(m.restarts.get(), 0);
             let error = m.last()["error"].as_str().unwrap().to_string();
             assert!(error.contains("exit 3") && error.contains("nope"), "{error}");
+        });
+    }
+
+    #[test]
+    fn signing_in_again_signs_out_and_restarts_first_for_agents_that_need_it() {
+        LocalTest::run(async {
+            crate::mods::ensure_mods_dir().unwrap();
+            // Signed in: sign out, restart, then the method runs.
+            let m = manager_signing_out("echo signed in", Some(&["-c", "exit 0"]));
+            m.auth.apply_status(&json!({ "state": "authenticated" }));
+            m.auth.start("login").await;
+            assert_eq!(m.restarted_now.get(), 1);
+            assert!(m.sent.borrow().iter().any(|a| a["signIn"]["signingOut"] == true));
+            until(|| m.restarts.get() == 1).await; // the method ran and finished
+                                                   // Signed out already: straight to the method.
+            let m = manager_signing_out("echo signed in", Some(&["-c", "exit 0"]));
+            m.auth.apply_status(&json!({ "state": "unauthenticated" }));
+            m.auth.start("login").await;
+            assert_eq!(m.restarted_now.get(), 0);
+            // Signing out failed: say so, and don't start the method.
+            let m = manager_signing_out("echo signed in", Some(&["-c", "echo locked; exit 4"]));
+            m.auth.apply_status(&json!({ "state": "authenticated" }));
+            m.auth.start("login").await;
+            assert_eq!(m.restarted_now.get(), 0);
+            let error = m.last()["error"].as_str().unwrap_or_default().to_string();
+            assert!(error.contains("sign out") && error.contains("exit 4") && error.contains("locked"), "{error}");
+            assert_eq!(m.last()["signIn"], Value::Null);
         });
     }
 
