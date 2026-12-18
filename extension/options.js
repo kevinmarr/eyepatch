@@ -266,7 +266,7 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// Under the list, for an install the Add an AI dialog was closed on.
+// Under the list, for an install the Add an agent dialog was closed on.
 function renderAddStatus(s) {
   const agents = s.agents;
   const parts = [];
@@ -343,7 +343,7 @@ function renderAddDialog() {
   if (!$("add-dialog").open || !state?.agents) return;
   if (agentFlow.flow) return renderFlow();
   flowKey = "";
-  $("add-h").textContent = "Choose your AI";
+  $("add-h").textContent = "Add an agent";
   $("add-pick").hidden = false;
   $("add-flow").hidden = true;
   const html = agentChoices(state).map((a) => agentOption(a, state)).join("");

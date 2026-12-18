@@ -7,7 +7,7 @@
 // Add &os=win (or linux, cros) for other install commands.
 // ?demo=folder_missing: a chosen mods folder that isn't there.
 // ?demo=folder_custom, folder_default_missing, folder_error (Change… fails): the folder setting's other states.
-// ?demo=dialog&screen=<name> opens the Add an AI dialog at one of its
+// ?demo=dialog&screen=<name> opens the Add an agent dialog at one of its
 // screens (see SCREENS below); ?demo=dialog lists them.
 
 const variant = new URLSearchParams(location.search).get("demo");
@@ -80,7 +80,7 @@ fresh.auths = { "claude-acp": full.auths["claude-acp"] };
 const partial = { connected: true, userScripts: true, agents: { list: list.map((a) => ({ ...a, installedVersion: null })) }, auths: {}, mods: [] };
 const scripts = { ...partial, userScripts: false };
 
-// The Add an AI dialog's screens: state changes, and where the dialog is.
+// The Add an agent dialog's screens: state changes, and where the dialog is.
 const more = {
   cursor: { installedVersion: null },
 };

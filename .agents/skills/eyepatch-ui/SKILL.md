@@ -211,8 +211,7 @@ at `--fs-meta` too.
   reports it, and a ⋮ menu (`ellipsis-vertical`) with "Reauthenticate" and
   "Uninstall" (red). Never a trash icon for agents. Not authenticated: a red
   "Not authenticated" line and a `.btn.primary` "Authenticate".
-- **Add an AI** (the row) opens one `<dialog class="dialog">` with screens,
-  starting at "Choose your AI" (the welcome step has the same title); the title
+- **Add an agent** is one `<dialog class="dialog">` with screens; the title
   changes (text only, no agent logo), and a quiet "Back" sits beside the
   screen's buttons where there's somewhere to go back to (never a back arrow
   in the header). The list (the few agents Agent Bridge supports, in its
