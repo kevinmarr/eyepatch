@@ -14,7 +14,7 @@
 .row .sub .spin { display: inline-block; vertical-align: -2px; margin-right: 4px; }
 .tile img { width: 22px; height: 22px; }
 @media (prefers-color-scheme: dark) { .tile img { filter: invert(1); } }
-/* Agent rows, install status and "Add an agent" share one even rhythm. */
+/* Agent rows, install status and "Add an AI" share one even rhythm. */
 #agents-section { gap: 0; }
 #agents-h { margin-bottom: 8px; }
 .add-row { min-height: 72px; width: 100%; border: 0; background: transparent; text-align: left; padding: 0; color: var(--text); }
@@ -61,7 +61,7 @@
 .install-body dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .install-body .actions { display: flex; justify-content: flex-end; gap: 8px; }
 
-/* Add an agent */
+/* Add an AI */
 .dialog[open] { display: flex; flex-direction: column; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 16px 8px 24px; }
 .dialog-head h2 { margin: 0; font-size: var(--fs-section); font-weight: 600; letter-spacing: -0.01em; flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }

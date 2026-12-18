@@ -134,7 +134,7 @@ const SCREENS = {
           `<button type="button" class="btn primary" data-auth="${esc(waiting.id)}">Authenticate</button></div></div>`,
       };
     }
-    const title = "Choose your agent";
+    const title = "Choose your AI";
     const sub = "Eyepatch will fetch and install your AI provider’s coding agent for you.";
     if (s.agents?.registryError) {
       return { title, sub, body: `<p class="error-text">${esc(s.agents.registryError)}</p><div class="center"><button type="button" class="btn" data-do="refresh">Try again</button></div>` };
