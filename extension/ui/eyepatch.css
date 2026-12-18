@@ -99,6 +99,14 @@
     --shadow-pop: 0 2px 6px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.4);
     --scrim: rgba(0,0,0,.5);
   }
+  /* A dialog is raised: its own background is --popover, lighter than --bg, so
+     the surfaces on it take the same steps up from there. (In light mode both
+     are white, so nothing changes.) */
+  .dialog {
+    --bg: var(--popover);
+    --surface: #2D2D30;
+    --surface-hover: #3B3B3F;
+  }
 }
 
 /* ---------- Base ---------- */
