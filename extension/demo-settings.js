@@ -4,55 +4,36 @@
 // scripts off; ?demo=updating, update_failed,
 // too_old or extension_outdated for Agent Bridge versions that don't match.
 // ?demo=walk plays out first run on the welcome page, step by step.
+// ?demo=fresh: right after setup, with installs and sign-ins that play out.
 // Add &os=win (or linux, cros) for other install commands.
 // ?demo=folder_missing: a chosen mods folder that isn't there.
 // ?demo=folder_custom, folder_default_missing, folder_error (Change… fails): the folder setting's other states.
-// ?demo=dialog&screen=<name> opens the Add an agent dialog at one of its
-// screens (see SCREENS below); ?demo=dialog lists them.
+// ?demo=dialog&screen=<name> shows installing an agent and authenticating it
+// at one of its steps (see SCREENS below): installs in the agent's row,
+// authentication in the dialog.
 
 const variant = new URLSearchParams(location.search).get("demo");
 
-const agent = (id, name, maker, installedVersion = null, tags = []) => ({ id, name, maker, tags, installedVersion });
+const agent = (id, name, via, installedVersion = null) => ({ id, name, via, installedVersion });
+// Agent Bridge's supported agents, in its order.
 const list = [
-  agent("claude-acp", "Claude Code", "Anthropic", "0.9.1", ["Claude Agent"]),
-  agent("codex", "Codex", "OpenAI", "0.5.0", ["ChatGPT", "GPT"]),
-  agent("gemini", "Gemini CLI", "Google", "0.21.0"),
-  agent("cursor", "Cursor", "SpaceXSI", "1.2.0", ["Grok", "SpaceXAI", "xAI", "Anysphere"]),
-  agent("opencode", "OpenCode", "Anomaly", "0.15.0", ["SST"]),
-  { ...agent("antigravity-acp", "Antigravity", "Google", null, ["Gemini", "Google Antigravity"]), free: { note: "Google accounts include free usage.", methodId: "oauth-personal" } },
-  agent("cline", "Cline", null),
-  agent("goose", "goose", "Block"),
-  agent("github-copilot", "Copilot CLI", "GitHub", null, ["Microsoft", "GitHub Copilot"]),
-  agent("qwen", "Qwen Code", "Alibaba"),
-  agent("augment", "Auggie", "Augment Code"),
-  agent("kimi", "Kimi Code", "Moonshot AI"),
+  { ...agent("claude-acp", "Claude", "Claude Code", "0.118.1"), cliVersion: "2.1.347" },
+  { ...agent("codex-acp", "ChatGPT", "Codex", "2.16.1"), free: true, cliVersion: "0.178.0" },
+  { ...agent("antigravity-acp", "Gemini", "Antigravity"), free: true },
+  { ...agent("grok-build", "Grok", "Grok Build", "1.2.0"), free: true, cliVersion: "1.2.0" },
 ];
-const methods = [
-  { id: "claude", name: "Claude subscription", description: "Pro, Max, Team or Enterprise" },
-  { id: "console", name: "Anthropic Console", description: "API usage billing" },
-];
-// Antigravity's own, so ?demo=walk shows its free tier choosing "Continue with Google".
-const googleMethods = [
-  { id: "oauth-personal", name: "Continue with Google", description: "Log in with your Google account" },
-  { id: "gemini-api-key", name: "Gemini API key", description: "Use an API key with Gemini Developer API" },
-];
+// Each agent offers one sign-in (Agent Bridge picks it).
+const methods = [{ id: "claude-ai-login", name: "Claude Subscription", description: "Use Claude subscription", kind: "terminal" }];
+const googleMethods = [{ id: "oauth-personal", name: "Continue with Google", description: "Log in with your Google account" }];
 
 const full = {
   connected: true,
   userScripts: true,
-  agents: { list, installing: { id: "opencode", name: "OpenCode", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "goose", message: "the download's checksum didn't match" } },
+  agents: { list, installing: { id: "grok-build", name: "Grok Build", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "antigravity-acp", message: "the download's checksum didn't match" } },
   auths: {
-    "claude-acp": { agent: "Claude Code", state: "authenticated", accounts: [{ label: "Claude Max", email: "person@example.com" }], methods },
-    codex: { agent: "Codex", state: "authenticated", accounts: [], methods: [{ id: "chatgpt", name: "ChatGPT account" }, { id: "apikey", name: "API key" }], signIn: { methodId: "chatgpt", name: "ChatGPT account", output: "" } },
-    gemini: {
-      agent: "Gemini CLI",
-      state: "unauthenticated",
-      accounts: [],
-      methods: [{ id: "google", name: "Google account", kind: "terminal" }],
-      signIn: { methodId: "google", name: "Google account", output: "$ gemini auth login\nCode Assist login required.\nOpen this URL in your browser to authenticate:\nhttps://accounts.google.com/o/oauth2/v2/auth?client_id=681255809395&scope=openid\n\nEnter the authorization code:" },
-    },
-    cursor: { agent: "Cursor", state: "unauthenticated", accounts: [], methods: [{ id: "cursor", name: "Cursor account" }], error: "the link expired" },
-    opencode: { agent: "OpenCode", state: "authenticated", accounts: [{ label: "OpenRouter API key" }], methods: [], restartPending: true },
+    "claude-acp": { agent: "Claude", state: "authenticated", accounts: [{ label: "Claude Max", email: "person@example.com" }], methods },
+    "codex-acp": { agent: "ChatGPT", state: "authenticated", accounts: [], methods: [{ id: "chat-gpt", name: "Login with ChatGPT" }], restartPending: true },
+    "grok-build": { agent: "Grok", state: "unauthenticated", accounts: [], methods: [{ id: "grok_cli_login", name: "Grok Login", kind: "terminal" }], error: "the link expired" },
   },
   modsFolder: { path: "/Users/person/.eyepatch/mods", display: "~/.eyepatch/mods", custom: false, missing: false },
   modUpdates: { mods: { "kl-wine-searcher.user.js": { version: "2.1.0" }, "dark-mode.user.css": { edited: true }, "search-hide-ai.user.js": { error: "HTTP 404" } } },
@@ -93,47 +74,43 @@ fresh.auths = { "claude-acp": full.auths["claude-acp"] };
 const partial = { connected: true, userScripts: true, agents: { list: list.map((a) => ({ ...a, installedVersion: null })) }, auths: {}, mods: [] };
 const scripts = { ...partial, userScripts: false };
 
-// The Add an agent dialog's screens: state changes, and where the dialog is.
+// Installing and authenticating, step by step: state changes, and where the flow is.
 const more = {
-  cursor: { installedVersion: null },
+  "grok-build": { installedVersion: null },
 };
 const catalog = list.map((a) => ({ ...a, ...more[a.id] }));
-const installing = (phase, more = {}) => ({ agents: { installing: { id: "cursor", name: "Cursor", phase, received: 0, total: null, update: false, ...more } } });
-const cursorAuth = (more = {}) => ({ auths: { cursor: { agent: "Cursor", state: "unauthenticated", accounts: [], methods: [{ id: "cursor_cli_login", name: "Cursor Login", kind: "terminal" }], ...more } } });
-const claudeAuth = (more = {}) => ({ auths: { "claude-acp": { agent: "Claude Code", state: "unauthenticated", accounts: [], methods, ...more } } });
-const installed = { agents: { list: catalog.map((a) => (a.id === "cursor" ? { ...a, installedVersion: "2026.12.02" } : a)) } };
+const installing = (phase, more = {}) => ({ agents: { installing: { id: "grok-build", name: "Grok Build", phase, received: 0, total: null, update: false, ...more } } });
+const grokAuth = (more = {}) => ({ auths: { "grok-build": { agent: "Grok", state: "unauthenticated", accounts: [], methods: [{ id: "grok_cli_login", name: "Grok Login", kind: "terminal" }], ...more } } });
+const claudeAuth = (more = {}) => ({ auths: { "claude-acp": { agent: "Claude", state: "unauthenticated", accounts: [], methods, ...more } } });
+const installed = { agents: { list: catalog.map((a) => (a.id === "grok-build" ? { ...a, installedVersion: "1.0.116" } : a)) } };
 const loginOutput =
-  "Starting login process...\nAuthenticating with Cursor...\nWaiting for browser authentication...\nOpen a browser and navigate to this link: https://cursor.com/loginDeepControl?challenge=p1Yzq7_lVpxPZ6JZ&uuid=075f69be-44de-4ce8&mode=login&redirectTarget=cli";
+  "Signing in with Grok...\n\nOpen this URL to sign in:\n  https://auth.x.ai/oauth2/authorize?response_type=code&client_id=b1a00492&redirect_uri=http%3A%2F%2F127.0.0.1%3A33587%2Fcallback&referrer=grok-build";
 export const SCREENS = {
-  pick: { flow: null },
-  "pick-hover": { flow: null, focus: "cursor" }, // Install shows on hover; focus stands in for it
-  "install-starting": { flow: { screen: "install", id: "cursor" } },
-  downloading: { flow: { screen: "install", id: "cursor" }, ...installing("downloading", { received: 84e6, total: 175.7e6 }) },
-  "downloading-node": { flow: { screen: "install", id: "cursor" }, ...installing("node", { received: 12e6, total: 48e6 }) },
-  unpacking: { flow: { screen: "install", id: "cursor" }, ...installing("extracting") },
-  "waiting-for-other-install": { flow: { screen: "install", id: "cursor" }, ...installing("waiting") },
-  "install-failed": { flow: { screen: "install", id: "cursor" }, agents: { installError: { id: "cursor", message: "the download's checksum didn't match" } } },
-  "checking-after-install": { flow: { screen: "auth", id: "cursor", started: false, since: Infinity }, ...installed, ...cursorAuth({ state: "unknown" }) },
-  "choose-method": { flow: { screen: "auth", id: "claude-acp", started: false }, ...claudeAuth() },
-  starting: { flow: { screen: "auth", id: "cursor", started: true }, ...installed, ...cursorAuth() },
-  terminal: { flow: { screen: "auth", id: "cursor", started: true, seen: true }, ...installed, ...cursorAuth({ signIn: { methodId: "cursor_cli_login", name: "Cursor Login", output: loginOutput } }) },
+  "install-starting": { flow: { screen: "install", id: "grok-build" } },
+  downloading: { flow: { screen: "install", id: "grok-build" }, ...installing("downloading", { received: 84e6, total: 175.7e6 }) },
+  "downloading-node": { flow: { screen: "install", id: "grok-build" }, ...installing("node", { received: 12e6, total: 48e6 }) },
+  unpacking: { flow: { screen: "install", id: "grok-build" }, ...installing("extracting") },
+  "waiting-for-other-install": { flow: { screen: "install", id: "grok-build" }, ...installing("waiting") },
+  "install-failed": { flow: { screen: "install", id: "grok-build" }, agents: { installError: { id: "grok-build", message: "the download's checksum didn't match" } } },
+  "checking-after-install": { flow: { screen: "auth", id: "grok-build", started: false, since: Infinity }, ...installed, ...grokAuth({ state: "unknown" }) },
+  starting: { flow: { screen: "auth", id: "grok-build", started: true }, ...installed, ...grokAuth() },
+  terminal: { flow: { screen: "auth", id: "grok-build", started: true, seen: true }, ...installed, ...grokAuth({ signIn: { methodId: "grok_cli_login", name: "Grok Login", output: loginOutput } }) },
   "terminal-with-code": {
     flow: { screen: "auth", id: "claude-acp", started: true, seen: true },
-    ...claudeAuth({ methods: methods.map((m) => ({ ...m, kind: "terminal" })), signIn: { methodId: "claude", name: "Claude subscription", output: "Browser didn't open? Use the url below to sign in:\n\nhttps://claude.ai/oauth/authorize?code=true&client_id=9d1c250a&response_type=code\n\nPaste code here if prompted >" } }),
+    ...claudeAuth({ signIn: { methodId: "claude-ai-login", name: "Claude Subscription", output: "Browser didn't open? Use the url below to sign in:\n\nhttps://claude.ai/oauth/authorize?code=true&client_id=9d1c250a&response_type=code\n\nPaste code here if prompted >" } }),
   },
-  browser: { flow: { screen: "auth", id: "claude-acp", started: true, seen: true }, ...claudeAuth({ signIn: { methodId: "claude", name: "Claude subscription", output: "" } }) },
-  restarting: { flow: { screen: "auth", id: "cursor", started: true, seen: true }, ...installed, ...cursorAuth({ state: "authenticated", restartPending: true }) },
-  "checking-after-auth": { flow: { screen: "auth", id: "cursor", started: true, seen: true }, ...installed, ...cursorAuth({ state: "unknown" }) },
-  // The dialog closed: on the page.
+  browser: { flow: { screen: "auth", id: "claude-acp", started: true, seen: true }, ...claudeAuth({ signIn: { methodId: "claude-ai-login", name: "Claude Subscription", output: "" } }) },
+  restarting: { flow: { screen: "auth", id: "grok-build", started: true, seen: true }, ...installed, ...grokAuth({ state: "authenticated", restartPending: true }) },
+  "checking-after-auth": { flow: { screen: "auth", id: "grok-build", started: true, seen: true }, ...installed, ...grokAuth({ state: "unknown" }) },
+  // No flow (the dialog closed): only the page.
   "closed-during-install": { flow: undefined, ...installing("downloading", { received: 84e6, total: 175.7e6 }) },
-  "closed-not-authenticated": { flow: undefined, ...installed, ...cursorAuth() },
-  "already-authenticated": { flow: { screen: "auth", id: "cursor", started: true, seen: true, already: true }, ...installed, ...cursorAuth({ state: "authenticated", accounts: [{ label: "person@example.com" }] }) },
-  "auth-failed": { flow: { screen: "auth", id: "cursor", started: true, seen: true }, ...installed, ...cursorAuth({ error: "it didn't finish (exit 1). Login timed out" }) },
+  "closed-not-authenticated": { flow: undefined, ...installed, ...grokAuth() },
+  "already-authenticated": { flow: { screen: "auth", id: "grok-build", started: true, seen: true, already: true }, ...installed, ...grokAuth({ state: "authenticated", accounts: [{ label: "person@example.com" }] }) },
+  "auth-failed": { flow: { screen: "auth", id: "grok-build", started: true, seen: true }, ...installed, ...grokAuth({ error: "it didn't finish (exit 1). Login timed out" }) },
 };
-const screen = variant === "dialog" ? (SCREENS[new URLSearchParams(location.search).get("screen")] ?? SCREENS.pick) : null;
-/** Where the dialog opens, for ?demo=dialog. */
+const screen = variant === "dialog" ? (SCREENS[new URLSearchParams(location.search).get("screen")] ?? SCREENS["closed-not-authenticated"]) : null;
+/** Where the flow starts, for ?demo=dialog. */
 export const dialogFlow = screen && screen.flow;
-export const dialogFocus = screen?.focus;
 
 function dialogState() {
   const s = structuredClone(full);
@@ -163,26 +140,27 @@ function simulate(state, msg, emit) {
   if (msg.type === "agent_install") {
     const a = state.agents.list.find((x) => x.id === msg.id);
     const total = 120e6;
-    for (let i = 0; i <= 10; i++) later(300 + i * 250, () => (state.agents.installing = { id: a.id, name: a.name, phase: "downloading", received: (total * i) / 10, total }));
-    later(3200, () => (state.agents.installing = { id: a.id, name: a.name, phase: "extracting" }));
+    for (let i = 0; i <= 10; i++) later(300 + i * 250, () => (state.agents.installing = { id: a.id, name: a.via ?? a.name, phase: "downloading", received: (total * i) / 10, total }));
+    later(3200, () => (state.agents.installing = { id: a.id, name: a.via ?? a.name, phase: "extracting" }));
     later(4000, () => {
       state.agents.installing = null;
-      a.installedVersion = "1.0.0";
-      state.auths[a.id] = { agent: a.name, state: "unknown", accounts: [], methods: a.free ? googleMethods : methods, checking: true };
+      a.installedVersion = a.cliVersion = "1.0.0";
+      state.auths[a.id] = { agent: a.name, state: "unknown", accounts: [], methods: a.id === "antigravity-acp" ? googleMethods : methods, checking: true };
     });
     later(5000, () => Object.assign(state.auths[a.id], { state: "unauthenticated", checking: false }));
   }
   if (msg.type === "auth_start") {
     const auth = state.auths[msg.agentId];
-    const account = msg.methodId === "oauth-personal" ? { label: "person@gmail.com" } : { label: "Claude Max", email: "person@example.com" };
+    // Gemini and Grok don't say which account they're signed in to.
+    const account = ["antigravity-acp", "grok-build"].includes(msg.agentId) ? null : { label: "Claude Max", email: "person@example.com" };
     // Antigravity signs out first when it's signed in (agents::sign_out_args).
-    const out = auth.state === "authenticated" && state.agents.list.find((a) => a.id === msg.agentId)?.free ? 1500 : 0;
+    const out = auth.state === "authenticated" && msg.agentId === "antigravity-acp" ? 1500 : 0;
     signIns[msg.agentId] = [
       ...(out ? [later(100, () => (auth.signIn = { methodId: msg.methodId, name: msg.methodId, output: "", signingOut: true }))] : []),
       later(out + 400, () => (auth.signIn = { methodId: msg.methodId, name: msg.methodId, output: "" })),
       later(out + 3500, () => {
         delete auth.signIn;
-        Object.assign(auth, { state: "authenticated", accounts: [account] });
+        Object.assign(auth, { state: "authenticated", accounts: account ? [account] : [] });
       }),
     ];
   }
@@ -206,6 +184,7 @@ export function connect() {
       if (msg.type === "auth_cancel") delete state.auths[msg.agentId].signIn;
       if (screen) return; // the dialog's screens stay put
       if (variant === "walk") return simulate(state, msg, emit);
+      if (variant === "fresh") simulate(state, msg, emit); // installs and sign-ins play out here too
       if (msg.type === "agent_remove") state.agents.list.find((a) => a.id === msg.id).installedVersion = null;
       // The folder dialog "picks" ~/code/browser-mods; the mods move along.
       if (msg.type === "mods_folder_choose" || msg.type === "mods_folder_default") {

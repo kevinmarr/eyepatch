@@ -13,6 +13,8 @@
 //! installs take a lock, and each process marks the copies it's running so
 //! another one's update doesn't delete them.
 //!
+//! Only the agents in `SUPPORTED` are offered.
+//!
 //! EYEPATCH_AGENT="cmd args..." overrides all of this with a custom command.
 
 use std::cell::{Cell, RefCell};
@@ -49,174 +51,134 @@ fn lock_file() -> PathBuf {
 }
 const INSTALL_INFO: &str = ".eyepatch-install.json";
 
-/// Registry entries we don't list, and why (reviewed against the registry,
-/// Nov 2026). Some aren't agents you can chat with, or are retired or
-/// duplicates. Using an agent you installed yourself would make pi usable:
-/// see the parked branch parked/agents-use-existing-installations.
-fn not_offered(id: &str) -> Option<&'static str> {
-    Some(match id {
-        "agoragentic-acp" => "It's an agent marketplace, not a coding agent",
-        "harn" => "It's a language for writing agent pipelines, not a coding agent",
-        "kimi" => "Archived by Moonshot AI in favor of Kimi Code",
-        "opencode-v2" => "Same as OpenCode, kept in the registry for older installs",
-        "pi-acp" => "Needs pi installed separately",
-        _ => return None,
-    })
+/// The agents Eyepatch offers, in the order they're listed. Each has been
+/// tried with Eyepatch; the registry has many more, but each agent needs its
+/// own adjustments to work well, so only these are offered. Anything else
+/// can be run as a custom agent (EYEPATCH_AGENT).
+struct Supported {
+    id: &'static str,
+    /// What people know it by: the AI subscription it signs in with ("Gemini"),
+    /// which stays put while the agent behind it changes. Used everywhere
+    /// Eyepatch names the agent.
+    name: &'static str,
+    /// The agent itself ("Antigravity"), shown as "via Antigravity" in the
+    /// agent list, since its own sign-in page uses that name. None when it's
+    /// the same as the name.
+    via: Option<&'static str>,
+    /// The sign-in Eyepatch uses: the agent's own method that signs in with
+    /// your account in the browser. Others (API keys, cloud accounts) aren't
+    /// offered; the first of these the agent reports is used.
+    sign_in: &'static [&'static str],
+    /// Its sign-in works with the AI's free plan, for people without an AI
+    /// subscription ("Works with free tier" in the list). Free tiers change:
+    /// reviewed Dec 2026.
+    free: bool,
+    /// Where the version of its CLI comes from ("Grok Build v1.0.117" in its
+    /// menu). Claude Code and Codex come inside ACP adapters versioned on
+    /// their own, so the install's version isn't theirs.
+    cli_version: CliVersion,
+}
+
+enum CliVersion {
+    /// The install is the CLI itself.
+    Install,
+    /// An npm package the install includes.
+    Npm(&'static str),
+    /// `<file> --version` in the install's folder, whose first word is the version.
+    Command(&'static str),
+}
+
+const SUPPORTED: &[Supported] = &[
+    // claude-login replaces claude-ai-login when Claude thinks it's on a remote machine (SSH).
+    Supported {
+        id: "claude-acp",
+        name: "Claude",
+        via: Some("Claude Code"),
+        sign_in: &["claude-ai-login", "claude-login"],
+        free: false,
+        // The release ships the claude CLI beside the adapter ("2.1.347 (Claude Code)").
+        cli_version: CliVersion::Command("claude"),
+    },
+    // Free and Go plans include the Codex CLI, with smaller usage limits.
+    Supported {
+        id: "codex-acp",
+        name: "ChatGPT",
+        via: Some("Codex"),
+        sign_in: &["chat-gpt"],
+        free: true,
+        cli_version: CliVersion::Npm("@openai/codex"),
+    },
+    // A usage limit that resets, not credits.
+    Supported {
+        id: "antigravity-acp",
+        name: "Gemini",
+        via: Some("Antigravity"),
+        sign_in: &["oauth-personal"],
+        free: true,
+        cli_version: CliVersion::Install,
+    },
+    // xAI's own CLI, signing in with an xAI account. The registry also lists
+    // Cursor's agent ("cursor"), which SpaceX renamed Grok Build (Nov 2026), but
+    // that one signs in with, and bills, a Cursor account (Dec 2026).
+    Supported { id: "grok-build", name: "Grok", via: Some("Grok Build"), sign_in: &["grok_cli_login"], free: true, cli_version: CliVersion::Install },
+];
+
+/// Our name for a supported agent, rather than the one it reports.
+pub fn supported_name(id: &str) -> Option<&'static str> {
+    supported(id).map(|a| a.name)
+}
+
+/// What an install is of: the CLI ("Installing Antigravity"), not the AI, which
+/// would sound like downloading the model.
+fn install_name(id: &str) -> Option<&'static str> {
+    supported(id).map(|a| a.via.unwrap_or(a.name))
+}
+
+fn supported(id: &str) -> Option<&'static Supported> {
+    SUPPORTED.iter().find(|a| a.id == id)
+}
+
+/// The one sign-in method Eyepatch offers for an agent, from those it reports
+/// in `initialize`: ours, or its first if it has renamed it. None for a
+/// custom agent, which you sign in to yourself.
+pub fn sign_in_method(id: &str, methods: Value) -> Value {
+    let Some(agent) = supported(id) else { return json!([]) };
+    let list = methods.as_array().cloned().unwrap_or_default();
+    let chosen = agent.sign_in.iter().find_map(|w| list.iter().find(|m| m["id"] == *w)).or_else(|| {
+        if !list.is_empty() {
+            crate::warn!("[{id}] none of its sign-in methods is {}; using its first", agent.sign_in.join(" or "));
+        }
+        list.first()
+    });
+    json!(chosen.into_iter().cloned().collect::<Vec<_>>())
 }
 
 /// Sign-in methods used instead of the ones an agent offers over ACP, for
-/// agents whose own can't sign you in. Cursor's only method, `cursor_login`,
-/// just accepts credentials you already have ("Run 'agent login' first"):
-/// it can't sign in someone new, and does nothing when you're signed in.
-/// `cursor-agent login` starts a browser login either way.
-pub fn auth_methods_override(id: &str, spec: &LaunchSpec) -> Option<Value> {
+/// agents whose own can't sign you in, given the agent's own command
+/// (`AgentManager::cli_command`). Grok Build's only method, `grok.com`, runs
+/// the sign-in itself, which may fall back to a code to type in on another
+/// device; `grok login --oauth` always signs in in the browser.
+pub fn auth_methods_override(id: &str, cli: &LaunchSpec) -> Option<Value> {
+    let command =
+        |args: &[&str]| json!({ "command": cli.cmd, "args": cli.args.iter().map(String::as_str).chain(args.iter().copied()).collect::<Vec<_>>() });
     match id {
-        "cursor" => Some(json!([{
-            "id": "cursor_cli_login",
-            "name": "Cursor Login",
-            "_meta": { "terminal-auth": { "command": spec.cmd, "args": ["login"], "label": "Cursor Login" } },
-        }])),
+        "grok-build" => {
+            let mut auth = command(&["login", "--oauth"]);
+            auth["label"] = json!("Grok Login");
+            Some(json!([{ "id": "grok_cli_login", "name": "Grok Login", "_meta": { "terminal-auth": auth } }]))
+        }
         _ => None,
     }
 }
 
 /// Agents whose sign-in keeps the account they're already signed in with:
-/// Antigravity's "Continue with Google" just accepts it. Signing in again
-/// runs this first (arguments to the agent's own command), so another
-/// account or method can be chosen.
+/// Antigravity's "Continue with Google" just accepts it, and `grok login`
+/// says you're signed in. Signing in again runs this first (arguments to the
+/// agent's own command, `AgentManager::cli_command`), so another account or
+/// method can be chosen.
 pub fn sign_out_args(id: &str) -> Option<&'static [&'static str]> {
     match id {
-        "antigravity-acp" => Some(&["logout"]),
-        _ => None,
-    }
-}
-
-/// How we present an agent: its product name, who makes it, and other words
-/// people search for it by. The registry's own names are uneven ("Claude
-/// Agent", "Google Antigravity", "pi ACP"), so these are curated (Dec 2026);
-/// agents not listed here fall back to `branding_from_registry`.
-struct Branding {
-    name: &'static str,
-    /// None when it would just repeat the name (Cline by Cline).
-    maker: Option<&'static str>,
-    tags: &'static [&'static str],
-}
-
-fn curated_branding(id: &str) -> Option<Branding> {
-    let b = |name, maker, tags| Some(Branding { name, maker, tags });
-    match id {
-        "amp-acp" => b("Amp", None, &["Sourcegraph"]),
-        "antigravity-acp" => b("Antigravity", Some("Google"), &["Gemini"]),
-        "auggie" => b("Auggie", Some("Augment Code"), &[]),
-        "autohand" => b("Autohand Code", Some("Autohand AI"), &[]),
-        "bob" => b("Bob", Some("IBM"), &[]),
-        "claude-acp" => b("Claude Code", Some("Anthropic"), &[]),
-        "cline" => b("Cline", None, &[]),
-        "codebuddy-code" => b("CodeBuddy Code", Some("Tencent"), &[]),
-        "codex-acp" => b("Codex", Some("OpenAI"), &["ChatGPT", "GPT"]),
-        "cortex-code" => b("Cortex Code", Some("Snowflake"), &[]),
-        "corust-agent" => b("Corust Agent", Some("Corust AI"), &["Rust"]),
-        // SpaceX bought Cursor (Anysphere) in 2026. xAI, which makes Grok, became
-        // SpaceXAI, then SpaceXSI (SpaceX Super Intelligence) in Oct 2026.
-        "cursor" => b("Cursor", Some("SpaceXSI"), &["Grok", "SpaceXAI", "xAI", "Anysphere"]),
-        "deepagents" => b("Deep Agents", Some("LangChain"), &[]),
-        "devin" => b("Devin", Some("Cognition"), &["Windsurf"]),
-        "factory-droid" => b("Droid", Some("Factory"), &[]),
-        "gemini" => b("Gemini CLI", Some("Google"), &[]),
-        "github-copilot-cli" => b("Copilot CLI", Some("GitHub"), &["Microsoft"]),
-        "gitlab-duo" => b("Duo CLI", Some("GitLab"), &[]),
-        "glm-acp-agent" => b("GLM Agent", None, &["Zhipu", "Z.ai"]),
-        "goose" => b("goose", Some("Block"), &[]),
-        "grok-build" => b("Grok Build", Some("SpaceXSI"), &["SpaceXAI", "xAI"]),
-        "junie" => b("Junie", Some("JetBrains"), &[]),
-        "kilo" => b("Kilo Code", None, &[]),
-        "kimi" => b("Kimi CLI", Some("Moonshot AI"), &[]),
-        "kimi-code" => b("Kimi Code", Some("Moonshot AI"), &[]),
-        "kiro" => b("Kiro CLI", Some("Amazon"), &["AWS"]),
-        "minimax-code" => b("MiniMax Code", Some("MiniMax"), &[]),
-        "mistral-vibe" => b("Vibe", Some("Mistral AI"), &[]),
-        "muse-code" => b("Muse Code", Some("Meta"), &["Muse Spark"]),
-        "nova" => b("Nova", Some("Compass AI"), &[]),
-        "opencode" => b("OpenCode", Some("Anomaly"), &["SST"]),
-        "poolside" => b("Poolside", None, &[]),
-        "qoder" => b("Qoder CLI", Some("Alibaba"), &[]),
-        "qwen-code" => b("Qwen Code", Some("Alibaba"), &[]),
-        _ => None,
-    }
-}
-
-/// Company suffixes left off a maker's name.
-const COMPANY_SUFFIXES: &[&str] = &[", Inc.", " Inc.", " Inc", " LLC", " Ltd.", " Ltd", " s.r.o.", " s.r.o", " GmbH", " Team"];
-
-/// A maker from the registry's first author: "Augment Code <support@…>" is
-/// Augment Code, "Google LLC" is Google, a bare email address is no one.
-fn maker_from_authors(authors: &[String]) -> Option<String> {
-    let first = authors.first()?;
-    let mut m = first.split('<').next().unwrap_or("").trim().to_string();
-    for suffix in COMPANY_SUFFIXES {
-        if let Some(rest) = m.strip_suffix(suffix) {
-            m = rest.trim().to_string();
-        }
-    }
-    (!m.is_empty() && !m.contains('@')).then_some(m)
-}
-
-/// Name and maker for an agent we haven't curated, from its registry entry.
-fn branding_from_registry(a: &RegistryAgent) -> (String, Option<String>) {
-    let mut name = a.name.trim().to_string();
-    // Adapters are named after what they adapt: "pi ACP", "Foo (ACP)".
-    for suffix in [" (ACP)", " ACP"] {
-        if let Some(rest) = name.strip_suffix(suffix).filter(|r| !r.trim().is_empty()) {
-            name = rest.trim().to_string();
-        }
-    }
-    let mut maker = maker_from_authors(&a.authors);
-    if let Some(m) = &maker {
-        // "Google Antigravity" by Google is Antigravity.
-        let prefix = format!("{m} ");
-        if let Some(rest) = name.get(prefix.len()..).filter(|r| !r.trim().is_empty() && name[..prefix.len()].eq_ignore_ascii_case(&prefix)) {
-            name = rest.trim().to_string();
-        }
-        if m.eq_ignore_ascii_case(&name) {
-            maker = None;
-        }
-    }
-    (name, maker)
-}
-
-/// Display name, maker and search tags. The registry's own name is a tag too,
-/// so people who know it by that still find it.
-fn branding(a: &RegistryAgent) -> (String, Option<String>, Vec<String>) {
-    let (name, maker, mut tags) = match curated_branding(&a.id) {
-        Some(b) => (b.name.to_string(), b.maker.map(str::to_string), b.tags.iter().map(|t| t.to_string()).collect::<Vec<_>>()),
-        None => {
-            let (name, maker) = branding_from_registry(a);
-            (name, maker, Vec::new())
-        }
-    };
-    if !a.name.eq_ignore_ascii_case(&name) {
-        tags.push(a.name.clone());
-    }
-    (name, maker, tags)
-}
-
-/// Shown first in the picker; the rest are under "More agents".
-const FEATURED: &[&str] = &["claude-acp", "codex-acp", "gemini", "github-copilot-cli", "cursor", "opencode"];
-
-/// An agent with a free tier, offered to people without an AI subscription,
-/// and the authentication method the free tier needs, so it's chosen for
-/// them. Free tiers change: reviewed Dec 2026, and only ones tried with
-/// Eyepatch.
-struct FreeTier {
-    /// Who gets it, after "No AI subscription?" and before "Set up <name>".
-    note: &'static str,
-    method: &'static str,
-}
-
-fn free_tier(id: &str) -> Option<FreeTier> {
-    match id {
-        // A usage limit that resets, not credits.
-        "antigravity-acp" => Some(FreeTier { note: "Google accounts include free usage.", method: "oauth-personal" }),
+        "antigravity-acp" | "grok-build" => Some(&["logout"]),
         _ => None,
     }
 }
@@ -257,7 +219,6 @@ struct NpxDist {
 struct Distribution {
     binary: Option<HashMap<String, BinaryTarget>>,
     npx: Option<NpxDist>,
-    uvx: Option<Value>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -265,12 +226,9 @@ struct RegistryAgent {
     id: String,
     name: String,
     version: String,
-    description: Option<String>,
     icon: Option<String>,
     website: Option<String>,
     repository: Option<String>,
-    #[serde(default)]
-    authors: Vec<String>,
     #[serde(default)]
     distribution: Distribution,
 }
@@ -280,6 +238,9 @@ struct InstallInfo {
     id: String,
     version: String,
     launch: LaunchSpec,
+    /// Its CLI's version, where that isn't `version` (see `CliVersion`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cli_version: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -324,10 +285,6 @@ fn how_to_install(agent: &RegistryAgent) -> How {
     }
     if let Some(n) = &agent.distribution.npx {
         return How::Npx(n.clone());
-    }
-    if agent.distribution.uvx.is_some() {
-        // Needs Python (uv), which Eyepatch doesn't install yet.
-        return How::Unavailable(format!("Not supported for {}", agent.name));
     }
     How::Unavailable("Not available for this OS/CPU".into())
 }
@@ -377,6 +334,38 @@ async fn run_streaming(
         return Err(format!("{} exited with {}: {}", proc::name(cmd), proc::code(&status), proc::last_lines(&tail, 3)));
     }
     Ok(())
+}
+
+/// The version of the CLI behind an install, where it isn't the install's own
+/// (Claude Code's, not its ACP adapter's). None if it can't be found.
+async fn read_cli_version(id: &str, dir: &Path) -> Option<String> {
+    match SUPPORTED.iter().find(|s| s.id == id)?.cli_version {
+        CliVersion::Install => None,
+        CliVersion::Npm(name) => {
+            // At the top of node_modules, or nested under the package that needs it.
+            let top = dir.join("node_modules");
+            let mut dirs = vec![top.clone()];
+            for e in std::fs::read_dir(&top).into_iter().flatten().flatten() {
+                let p = e.path();
+                if e.file_name().to_string_lossy().starts_with('@') {
+                    dirs.extend(std::fs::read_dir(&p).into_iter().flatten().flatten().map(|e| e.path().join("node_modules")));
+                } else {
+                    dirs.push(p.join("node_modules"));
+                }
+            }
+            dirs.iter().find_map(|d| read_json(&d.join(name).join("package.json"))?["version"].as_str().map(str::to_string))
+        }
+        CliVersion::Command(file) => {
+            let exe = [file.to_string(), format!("{file}.exe")].into_iter().map(|f| dir.join(f)).find(|p| p.is_file())?;
+            let mut command = Command::new(&exe);
+            command.arg("--version").current_dir(dir).stdin(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true);
+            #[cfg(windows)]
+            command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+            let out = tokio::time::timeout(Duration::from_secs(15), command.output()).await.ok()?.ok()?;
+            let first = String::from_utf8_lossy(&out.stdout).split_whitespace().next()?.to_string();
+            first.starts_with(|c: char| c.is_ascii_digit()).then_some(first)
+        }
+    }
 }
 
 fn version_dir(id: &str, version: &str) -> PathBuf {
@@ -680,6 +669,8 @@ impl AgentManager {
         // Fetch a fresh catalog in the background; it may bring updates.
         let me = self.clone();
         tokio::task::spawn_local(async move { me.refresh().await });
+        let me = self.clone();
+        tokio::task::spawn_local(async move { me.find_cli_versions().await });
     }
 
     /// Remove this process's in-use markers (it's exiting).
@@ -748,6 +739,20 @@ impl AgentManager {
         self.custom.is_none() && self.installed.borrow().get(id).is_some_and(|i| runs_on_node(&i.launch))
     }
 
+    /// The agent's own command, to run it as a CLI (`login`, `logout`): how it
+    /// starts, without the arguments that start ACP. That's the bare command,
+    /// or Node and the script for an agent that runs on Node.
+    pub fn cli_command(&self, id: &str) -> Option<LaunchSpec> {
+        if self.custom.is_some() {
+            return None;
+        }
+        let installed = self.installed.borrow();
+        let info = installed.get(id)?;
+        let mut launch = info.launch.clone();
+        launch.args.truncate(usize::from(runs_on_node(&launch)));
+        Some(resolve_launch(&launch, &version_dir(id, &info.version)))
+    }
+
     /// How to start an agent, or None if it isn't installed.
     pub fn launch_spec(&self, id: &str) -> Option<LaunchSpec> {
         if let Some(custom) = &self.custom {
@@ -777,9 +782,9 @@ impl AgentManager {
         }
     }
 
-    /// Display name from the registry.
+    /// Display name.
     pub fn name_of(&self, id: &str) -> String {
-        self.registry.borrow().iter().find(|a| a.id == id).map(|a| branding(a).0).unwrap_or_else(|| id.to_string())
+        supported(id).map(|a| a.name.to_string()).unwrap_or_else(|| id.to_string())
     }
 
     /// The model, effort level or mode last picked for an agent.
@@ -905,10 +910,9 @@ impl AgentManager {
         *self.install_error.borrow_mut() = None;
         let agent = self.registry.borrow().iter().find(|a| a.id == id).cloned();
         if !self.installed.borrow().contains_key(id) {
-            if not_offered(id).is_some() {
-                // not_offered's reasons are ours, not the user's.
+            if supported(id).is_none() {
                 let name = agent.as_ref().map(|a| a.name.clone()).unwrap_or_else(|| id.to_string());
-                self.fail_install(id, &format!("Not supported for {name}"));
+                self.fail_install(id, &format!("Eyepatch doesn't support {name}"));
                 return false;
             }
             let Some(agent) = agent else {
@@ -964,10 +968,31 @@ impl AgentManager {
         *self.installed.borrow_mut() = found;
     }
 
+    /// Fill in the CLI version of installs from before Agent Bridge recorded it.
+    async fn find_cli_versions(&self) {
+        let missing: Vec<InstallInfo> = self
+            .installed
+            .borrow()
+            .values()
+            .filter(|i| i.cli_version.is_none() && SUPPORTED.iter().any(|s| s.id == i.id && !matches!(s.cli_version, CliVersion::Install)))
+            .cloned()
+            .collect();
+        for mut info in missing {
+            let dir = version_dir(&info.id, &info.version);
+            let Some(v) = read_cli_version(&info.id, &dir).await else { continue };
+            info.cli_version = Some(v);
+            let _ = std::fs::write(dir.join(INSTALL_INFO), serde_json::to_string_pretty(&info).unwrap());
+            if let Some(i) = self.installed.borrow_mut().get_mut(&info.id).filter(|i| i.version == info.version) {
+                i.cli_version = info.cli_version.clone();
+            }
+            self.send_view();
+        }
+    }
+
     fn start_progress(&self, agent: &RegistryAgent, update: bool, phase: &'static str) {
         *self.installing.borrow_mut() = Some(InstallProgress {
             id: agent.id.clone(),
-            name: agent.name.clone(),
+            name: install_name(&agent.id).map_or_else(|| agent.name.clone(), str::to_string),
             version: agent.version.clone(),
             update,
             phase,
@@ -1009,7 +1034,8 @@ impl AgentManager {
                 How::Npx(n) => self.install_npm(&n, &tmp).await?,
                 How::Unavailable(_) => unreachable!(),
             };
-            let info = InstallInfo { id: agent.id.clone(), version: agent.version.clone(), launch };
+            let cli_version = read_cli_version(&agent.id, &tmp).await;
+            let info = InstallInfo { id: agent.id.clone(), version: agent.version.clone(), launch, cli_version };
             if !update {
                 // Some registry entries speak ACP but can't hold a conversation (e.g.
                 // marketplaces or tool servers). Find out before calling it installed.
@@ -1172,39 +1198,37 @@ impl AgentManager {
 
     pub fn view(&self) -> Value {
         let installed = self.installed.borrow();
-        let card = |a: &RegistryAgent| {
-            let how = how_to_install(a);
-            let (name, maker, tags) = branding(a);
-            json!({
-                "id": a.id,
-                "name": name,
-                "maker": maker,
-                "tags": tags,
-                "description": a.description,
-                "icon": a.icon,
-                "website": a.website.clone().or_else(|| a.repository.clone()),
-                "version": a.version,
-                "installedVersion": installed.get(&a.id).map(|i| i.version.clone()),
-                "kind": match how { How::Binary(_) => json!("download"), How::Npx(_) => json!("npm"), How::Unavailable(_) => Value::Null },
-                "unavailable": match how { How::Unavailable(r) => json!(r), _ => Value::Null },
-                "featured": FEATURED.contains(&a.id.as_str()),
-                "free": free_tier(&a.id).map(|f| json!({ "note": f.note, "methodId": f.method })),
+        let registry = self.registry.borrow();
+        let list: Vec<Value> = SUPPORTED
+            .iter()
+            .filter_map(|s| {
+                let a = registry.iter().find(|a| a.id == s.id);
+                let installed = installed.get(s.id);
+                // Not in the registry (or it isn't loaded yet): listed only if installed.
+                if a.is_none() && installed.is_none() {
+                    return None;
+                }
+                let how = a.map(how_to_install);
+                Some(json!({
+                    "id": s.id,
+                    "name": s.name,
+                    "via": s.via,
+                    "icon": a.and_then(|a| a.icon.clone()),
+                    "website": a.and_then(|a| a.website.clone().or_else(|| a.repository.clone())),
+                    "version": a.map(|a| a.version.clone()).or_else(|| installed.map(|i| i.version.clone())),
+                    "installedVersion": installed.map(|i| i.version.clone()),
+                    "kind": match how { Some(How::Binary(_)) => json!("download"), Some(How::Npx(_)) => json!("npm"), _ => Value::Null },
+                    "unavailable": match how { Some(How::Unavailable(r)) => json!(r), _ => Value::Null },
+                    "free": s.free,
+                    // The CLI's own version, for "Grok Build v1.0.117"; null until it's known.
+                    "cliVersion": installed.and_then(|i| match s.cli_version {
+                        CliVersion::Install => Some(i.version.clone()),
+                        _ => i.cli_version.clone(),
+                    }),
+                }))
             })
-        };
-        let featured_rank = |a: &RegistryAgent| FEATURED.iter().position(|f| *f == a.id).unwrap_or(FEATURED.len());
-        let mut agents: Vec<RegistryAgent> =
-            self.registry.borrow().iter().filter(|a| not_offered(&a.id).is_none() || installed.contains_key(&a.id)).cloned().collect();
-        agents.sort_by_cached_key(|a| (featured_rank(a), branding(a).0.to_lowercase()));
-        let mut list: Vec<Value> = agents.iter().map(card).collect();
-        // Keep an installed agent pickable even if it left the registry.
-        for (id, info) in installed.iter() {
-            if !list.iter().any(|a| a["id"] == *id) {
-                list.push(json!({
-                    "id": id, "name": id, "maker": null, "tags": [], "description": null, "icon": null, "website": null,
-                    "version": info.version, "installedVersion": info.version, "kind": null, "unavailable": null, "featured": false, "free": null,
-                }));
-            }
-        }
+            .collect();
+        drop(registry);
         let registry_empty = self.registry.borrow().is_empty();
         json!({
             "defaultAgent": self.default_id(),
@@ -1227,26 +1251,70 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cursor_authenticates_with_its_own_login_command() {
-        let spec = LaunchSpec { cmd: "/x/cursor-agent".into(), args: vec!["acp".into()], env: BTreeMap::new() };
-        let methods = auth_methods_override("cursor", &spec).unwrap();
+    fn grok_signs_in_with_its_own_login_command_in_the_browser() {
+        // Grok Build installed without npm's scripts runs on Node: the script comes first.
+        let cli = LaunchSpec { cmd: "/x/node".into(), args: vec!["/x/bin/grok".into()], env: BTreeMap::new() };
+        let methods = auth_methods_override("grok-build", &cli).unwrap();
+        assert_eq!(methods[0]["id"], "grok_cli_login");
         let meta = &methods[0]["_meta"]["terminal-auth"];
-        assert_eq!(meta["command"], "/x/cursor-agent");
-        assert_eq!(meta["args"], json!(["login"]));
-        assert!(auth_methods_override("claude-acp", &spec).is_none());
+        assert_eq!(meta["command"], "/x/node");
+        assert_eq!(meta["args"], json!(["/x/bin/grok", "login", "--oauth"]));
+        assert!(auth_methods_override("claude-acp", &cli).is_none());
+    }
+
+    #[tokio::test]
+    async fn the_cli_version_is_read_from_inside_an_adapters_install() {
+        let dir = std::env::temp_dir().join(format!("eyepatch-cli-version-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // Codex: @openai/codex, nested under the adapter that needs it.
+        let codex = dir.join("codex/node_modules/@agentclientprotocol/codex-acp/node_modules/@openai/codex");
+        std::fs::create_dir_all(&codex).unwrap();
+        std::fs::write(codex.join("package.json"), r#"{ "name": "@openai/codex", "version": "0.178.0" }"#).unwrap();
+        assert_eq!(read_cli_version("codex-acp", &dir.join("codex")).await.as_deref(), Some("0.178.0"));
+        // Claude: the claude CLI shipped beside the adapter.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let claude = dir.join("claude/claude");
+            std::fs::create_dir_all(claude.parent().unwrap()).unwrap();
+            std::fs::write(&claude, "#!/bin/sh\necho '2.1.347 (Claude Code)'\n").unwrap();
+            std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+            assert_eq!(read_cli_version("claude-acp", &dir.join("claude")).await.as_deref(), Some("2.1.347"));
+        }
+        // Grok Build is the CLI itself; nothing to read.
+        assert_eq!(read_cli_version("grok-build", &dir).await, None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn agents_eyepatch_cant_run_are_hidden_others_say_why_theyre_unavailable_free_ones_say_so() {
+    fn an_agents_cli_command_leaves_out_its_acp_arguments() {
+        let m = AgentManager::new(|_| {});
+        let info = |id: &str, cmd: &str, args: &[&str]| InstallInfo {
+            id: id.into(),
+            version: "1.0.0".into(),
+            launch: LaunchSpec { cmd: cmd.into(), args: args.iter().map(|a| a.to_string()).collect(), env: BTreeMap::new() },
+            cli_version: None,
+        };
+        m.installed.borrow_mut().insert("antigravity-acp".into(), info("antigravity-acp", "$DIR/antigravity", &["acp", "--process-per-session"]));
+        m.installed.borrow_mut().insert("grok-build".into(), info("grok-build", NODE, &["$DIR/bin/grok", "agent", "stdio"]));
+        let cli = m.cli_command("antigravity-acp").unwrap();
+        assert!(cli.cmd.ends_with("/antigravity") && cli.args.is_empty(), "{cli:?}");
+        let cli = m.cli_command("grok-build").unwrap();
+        assert!(cli.cmd.contains("node") && cli.args.len() == 1 && cli.args[0].ends_with("/bin/grok"), "{cli:?}");
+        assert!(m.cli_command("codex-acp").is_none());
+    }
+
+    #[test]
+    fn only_supported_agents_are_listed_in_order_with_their_names_and_free_tiers() {
         crate::testing::LocalTest::run(async {
             std::env::set_var("EYEPATCH_REGISTRY_URL", "http://127.0.0.1:9/registry.json"); // nothing listens there
                                                                                             // The real registry isn't fetched in tests.
+            let npx = |id: &str, name: &str| json!({ "id": id, "name": name, "version": "1.0.0", "distribution": { "npx": { "package": format!("{id}@1.0.0") } } });
             let agents = json!({ "agents": [
-                { "id": "harn", "name": "Harn", "version": "1.0.0", "distribution": { "npx": { "package": "harn@1.0.0" } } },
-                { "id": "nova", "name": "Nova", "version": "1.0.0", "distribution": { "npx": { "package": "nova@1.0.0" } } },
-                { "id": "py", "name": "Py Agent", "version": "1.0.0", "distribution": { "uvx": { "package": "py-agent" } } },
-                { "id": "elsewhere", "name": "Elsewhere", "version": "1.0.0", "distribution": { "binary": { "plan9-mips": { "archive": "https://example.com/a.zip", "cmd": "a" } } } },
-                { "id": "antigravity-acp", "name": "Google Antigravity", "version": "1.0.0", "distribution": { "npx": { "package": "antigravity@1.0.0" } } },
+                npx("nova", "Nova"),
+                npx("antigravity-acp", "Google Antigravity"),
+                npx("claude-acp", "Claude Agent"),
+                { "id": "grok-build", "name": "Grok Build", "version": "1.0.0", "distribution": { "binary": { "plan9-mips": { "archive": "https://example.com/a.zip", "cmd": "a" } } } },
             ]});
             std::fs::create_dir_all(home()).unwrap();
             std::fs::write(registry_cache(), agents.to_string()).unwrap();
@@ -1254,47 +1322,31 @@ mod tests {
             m.init();
             let view = m.view();
             let list = view["list"].as_array().unwrap();
-            let find = |id: &str| list.iter().find(|a| a["id"] == id).cloned();
-            assert!(find("harn").is_none());
-            assert_eq!(find("nova").unwrap()["kind"], "npm"); // runs on Node now
-            assert_eq!(find("py").unwrap()["unavailable"], "Not supported for Py Agent");
-            assert_eq!(find("elsewhere").unwrap()["unavailable"], "Not available for this OS/CPU");
-            // A free tier says who it's free for and how to authenticate for it.
-            assert_eq!(
-                find("antigravity-acp").unwrap()["free"],
-                json!({ "note": "Google accounts include free usage.", "methodId": "oauth-personal" })
-            );
-            assert_eq!(find("nova").unwrap()["free"], Value::Null);
+            let ids: Vec<&str> = list.iter().map(|a| a["id"].as_str().unwrap()).collect();
+            // Not nova (unsupported), nor Codex (not in this registry).
+            assert_eq!(ids, ["claude-acp", "antigravity-acp", "grok-build"]);
+            assert_eq!((list[0]["name"].as_str(), list[0]["via"].as_str()), (Some("Claude"), Some("Claude Code")));
+            assert_eq!(list[0]["kind"], "npm");
+            assert_eq!(list[2]["name"], "Grok");
+            assert_eq!(list[2]["unavailable"], "Not available for this OS/CPU");
+            assert_eq!(list[1]["free"], true);
+            assert_eq!(list[0]["free"], false);
         });
     }
 
-    fn registry_agent(id: &str, name: &str, authors: &[&str]) -> RegistryAgent {
-        serde_json::from_value(json!({ "id": id, "name": name, "version": "1.0.0", "authors": authors })).unwrap()
-    }
-
     #[test]
-    fn curated_agents_get_their_product_name_maker_and_tags() {
-        let (name, maker, tags) = branding(&registry_agent("codex-acp", "Codex", &["OpenAI", "Zed Industries"]));
-        assert_eq!((name.as_str(), maker.as_deref()), ("Codex", Some("OpenAI")));
-        assert!(tags.contains(&"ChatGPT".to_string()));
-        // The registry's own name stays searchable.
-        let (name, maker, tags) = branding(&registry_agent("claude-acp", "Claude Agent", &["Anthropic"]));
-        assert_eq!((name.as_str(), maker.as_deref()), ("Claude Code", Some("Anthropic")));
-        assert_eq!(tags, vec!["Claude Agent".to_string()]);
-    }
-
-    #[test]
-    fn other_agents_are_named_from_the_registry() {
-        let named = |id, name, authors: &[&str]| {
-            let (n, m, _) = branding(&registry_agent(id, name, authors));
-            (n, m)
-        };
-        assert_eq!(named("x1", "Acme Coder", &["Acme LLC"]), ("Coder".into(), Some("Acme".into())));
-        assert_eq!(named("x2", "Widget", &["Widget Labs <hi@widget.dev>"]), ("Widget".into(), Some("Widget Labs".into())));
-        assert_eq!(named("x3", "zap ACP", &["Zap, Inc."]), ("zap".into(), None));
-        assert_eq!(named("x4", "fast", &["enquiries@fast.ai"]), ("fast".into(), None));
-        assert_eq!(named("x5", "Acme", &["Acme"]), ("Acme".into(), None));
-        assert_eq!(named("x6", "Solo", &[]), ("Solo".into(), None));
+    fn supported_agents_offer_their_one_sign_in() {
+        let m = |id: &str| json!({ "id": id, "name": id });
+        // Antigravity: Google sign-in only, not its API key or Enterprise methods.
+        let chosen = sign_in_method("antigravity-acp", json!([m("oauth-personal"), m("gemini-api-key"), m("agent-platform")]));
+        assert_eq!(chosen, json!([m("oauth-personal")]));
+        // Claude: whichever subscription login it offers, not the Console.
+        assert_eq!(sign_in_method("claude-acp", json!([m("claude-login"), m("console-login")])), json!([m("claude-login")]));
+        // Renamed: its first, rather than no way to sign in.
+        assert_eq!(sign_in_method("codex-acp", json!([m("chatgpt-v2"), m("api-key")])), json!([m("chatgpt-v2")]));
+        assert_eq!(sign_in_method("codex-acp", Value::Null), json!([]));
+        // A custom agent: you sign in to it yourself.
+        assert_eq!(sign_in_method(CUSTOM, json!([m("a"), m("b")])), json!([]));
     }
 
     #[test]

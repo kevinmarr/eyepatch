@@ -2,7 +2,7 @@
 // Bridge, installing and authenticating an agent, and opening a site with
 // the side panel. Both pages get the same state from the service worker.
 
-import { icon } from "./icons.js";
+import { icon, logoSrc } from "./icons.js";
 import { esc } from "./markdown.js";
 
 export const DEMO = new URLSearchParams(location.search).has("demo");
@@ -18,7 +18,10 @@ export async function openTabBeside(url) {
 // A spinner only while Eyepatch is busy, never while it's waiting for you to do something.
 export const spinner = (text) => `<span class="working">${icon("loader-circle", { size: 15, stroke: 2.25, cls: "spin" })}${text}</span>`;
 
-export const tile = (a, cls = "tile") => `<span class="${cls}">${a.icon ? `<img src="${esc(a.icon)}" alt="" />` : esc(a.name?.[0] ?? "?")}</span>`;
+export const tile = (a, cls = "tile") => {
+  const src = logoSrc(a);
+  return `<span class="${cls}">${src ? `<img src="${esc(src)}" alt="" />` : esc(a.name?.[0] ?? "?")}</span>`;
+};
 
 // ---------- Agent Bridge ----------
 
@@ -126,6 +129,9 @@ const asksForCode = (output) => /\b(code|paste)\b/i.test(output.replace(/https?:
 const fmtSize = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
 const ofTotal = (ins) => (ins.received ? ` (${fmtSize(ins.received)}${ins.total ? ` of ${fmtSize(ins.total)}` : ""})` : "");
 
+/** What installing an agent installs: its CLI ("Antigravity"), not the AI. */
+export const installName = (a) => a.via ?? a.name;
+
 /** What an install is doing, and its progress bar. */
 export function installProgress(ins) {
   const what = {
@@ -141,21 +147,18 @@ export function installProgress(ins) {
   return { what, bar: `<div class="progress"><span style="width: ${pct}%"></span></div>` };
 }
 
-/** Whether an agent matches a search: by name, maker or tag ("chatgpt" finds Codex), or its id. */
-export const agentMatches = (a, q) => !q || [a.name, a.maker, a.id, ...(a.tags ?? [])].some((w) => w?.toLowerCase().includes(q));
+/** Agents to list for installing, in Agent Bridge's order. */
+export const agentChoices = (s) => s.agents.list.filter((a) => !a.unavailable);
 
-/** Agents worth listing to install, filtered by `q`. */
-export const agentChoices = (s, q = "") =>
-  s.agents.list
-    .filter((a) => !a.unavailable && agentMatches(a, q))
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
-
-/** One row of the agent list: its name, then at the right who makes it, or
- * that it's installed. Install takes the maker's place on hover or focus.
+/** One row of the agent list: its name (the AI subscription), then at the
+ * right the agent behind it ("via Antigravity"), or that it's installed.
+ * Install takes that place on hover or focus.
  * An agent being installed says so; one installed but not authenticated
  * offers Authenticate, so going Back from it can come back to it. */
 export const agentOption = (a, s) => {
-  const maker = a.maker ? `<span class="maker">${esc(a.maker)}</span>` : "";
+  const via = a.via ? `<span class="via">via ${esc(a.via)}</span>` : "";
+  // A free tier, for people without an AI subscription, until it's installed.
+  const free = a.free && !a.installedVersion ? `<span class="pill free">Works with free tier</span>` : "";
   const auth = s?.auths?.[a.id];
   const row = (end) => `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span><span class="end">${end}</span></div>`;
   if (!a.installedVersion && s?.agents?.installing?.id === a.id) return row(`<span class="status">Installing…</span>`);
@@ -164,16 +167,8 @@ export const agentOption = (a, s) => {
   }
   return a.installedVersion
     ? `<button type="button" class="option agent-choice" role="listitem" disabled>${tile(a)}<span class="name">${esc(a.name)}</span><span class="end"><span class="pill installed">${icon("check", { size: 13, stroke: 2.25 })}Installed</span></span></button>`
-    : `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span><span class="end">${maker}<button type="button" class="btn primary" data-add="${esc(a.id)}" aria-label="Install ${esc(a.name)}${a.maker ? `, ${esc(a.maker)}` : ""}">Install</button></span></div>`;
+    : `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span>${free}<span class="end">${via}<button type="button" class="btn primary" data-add="${esc(a.id)}" aria-label="Install ${esc(a.name)}${a.via ? `, via ${esc(a.via)}` : ""}">Install</button></span></div>`;
 };
-
-/** An agent with a free tier, for people without an AI subscription, until it's installed (or installing). */
-export const freeAgent = (s) =>
-  s.agents && !s.agents.custom ? s.agents.list.find((a) => a.free && !a.unavailable && !a.installedVersion && s.agents.installing?.id !== a.id) : undefined;
-
-/** Offering it, above the agent list: the link installs it and authenticates the way the free tier needs. */
-export const freeLine = (a) =>
-  `<p class="free-line">No AI subscription? ${esc(a.free.note)} <button type="button" class="link" data-free="${esc(a.id)}">Set up ${esc(a.name)}</button></p>`;
 
 // After an install, the agent starts and is asked whether it's authenticated.
 // A first start can be slow (on Windows, new programs are scanned first), so
@@ -195,16 +190,12 @@ export class AgentFlow {
   constructor({ post, getState, rerender, onBack }) {
     Object.assign(this, { post, getState, rerender, onBack });
     this.flow = null;
-    // How an agent authenticates without asking, by id (a free tier's method),
-    // kept for when its screens are left and opened again mid-install.
-    this.methods = {};
   }
 
-  /** Install an agent; `methodId`, if it offers it, is how it then authenticates, without asking. */
-  install(id, methodId = null) {
+  /** Install an agent. `fromList`: picked from the agent list, so Back goes there. */
+  install(id, { fromList = true } = {}) {
     const state = this.getState();
-    if (methodId) this.methods[id] = methodId;
-    this.flow = { screen: "install", id, fromList: true };
+    this.flow = { screen: "install", id, fromList };
     // A failed attempt's error goes once the new one starts; don't show it meanwhile.
     if (state.agents.installError?.id === id) state.agents.installError = null;
     this.post({ type: "agent_install", id });
@@ -233,7 +224,9 @@ export class AgentFlow {
     return state.agents.list.find((x) => x.id === this.flow.id) ?? installedAgents(state).find((x) => x.id === this.flow.id);
   }
 
-  /** The Install or Authenticate screen: { title, body, actions, back, list }, or null when the flow is over. */
+  /** The Install or Authenticate screen: { title, body, actions, back, step }, or null when the flow is over.
+   * `step` is "install" until the agent is installed and has said whether it's authenticated
+   * (Settings shows that in the agent's row; `failed` when the install failed). */
   screen() {
     const state = this.getState();
     const flow = this.flow;
@@ -244,17 +237,20 @@ export class AgentFlow {
     const back = !!flow.fromList;
 
     if (flow.screen === "install") {
-      const title = `Installing ${esc(a.name)}`;
+      // The CLI, not the AI: "Installing Gemini" sounds like downloading the model.
+      const title = `Installing ${esc(installName(a))}`;
       const failed = state.agents.installError?.id === a.id ? state.agents.installError : null;
       if (!a.installedVersion && !failed) {
         // Until Agent Bridge reports the install, it's starting.
-        const { what, bar } = installProgress(ins?.id === a.id && !ins.update ? ins : { name: a.name, phase: "starting" });
-        return { title, back, body: `<div class="install-progress"><span class="muted">${what}</span>${bar}</div>` };
+        const { what, bar } = installProgress(ins?.id === a.id && !ins.update ? ins : { name: installName(a), phase: "starting" });
+        return { title, back, step: "install", body: `<div class="install-progress"><span class="muted">${what}</span>${bar}</div>` };
       }
       if (failed) {
         return {
           title,
           back,
+          step: "install",
+          failed: true,
           body: `<span class="error-text">Couldn’t install: ${esc(failed.message)}</span>`,
           actions: `<button type="button" class="btn primary" data-flow="install">Try again</button>`,
         };
@@ -278,13 +274,11 @@ export class AgentFlow {
           this.tick = null;
           this.rerender();
         }, 1000);
-        return { title: `Installing ${esc(a.name)}`, back, body: spinner("Checking authentication…") };
+        return { title: `Installing ${esc(installName(a))}`, back, step: "install", body: spinner("Checking authentication…") };
       }
       if (auth?.state !== "unauthenticated" || !auth.methods.length) return null;
     }
     if (!auth) return null;
-    // Once a method has started, Back goes to the other methods, if there are any.
-    const backStarted = back || auth.methods.length > 1;
     if (flow.seen && done && auth.state !== "unauthenticated" && auth.state !== "unknown") {
       // Reauthenticating finished at once: the agent just accepted the credentials
       // it already had. Say so, rather than flash the screen and close it.
@@ -298,14 +292,14 @@ export class AgentFlow {
       };
     }
     // Signing out of the current account first, so another can be chosen.
-    if (auth.signIn?.signingOut) return { title, back: backStarted, body: spinner(`Signing out of ${esc(a.name)}…`) };
+    if (auth.signIn?.signingOut) return { title, back, body: spinner(`Signing out of ${esc(a.name)}…`) };
     if (auth.signIn) {
       // Terminal methods run the agent's login command, which opens the browser
       // too; its output stays hidden, but a code it asks for can be pasted.
       const terminal = auth.methods.find((m) => m.id === auth.signIn.methodId)?.kind === "terminal";
       return {
         title,
-        back: backStarted,
+        back,
         body:
           `<div class="browser">${icon("square-arrow-out-up-right", { size: 15 })}<span>Finish authenticating in your browser</span></div>` +
           (terminal && asksForCode(auth.signIn.output)
@@ -314,51 +308,34 @@ export class AgentFlow {
             : ""),
       };
     }
-    if (auth.restartPending) return { title, back: backStarted, body: spinner("Restarting after the current reply…") };
-    if (flow.seen && (auth.checking || auth.state === "unknown")) return { title, back: backStarted, body: spinner("Checking authentication…") };
+    if (auth.restartPending) return { title, back, body: spinner("Restarting after the current reply…") };
+    if (flow.seen && (auth.checking || auth.state === "unknown")) return { title, back, body: spinner("Checking authentication…") };
     // An error from before this screen opened is on the agent's row; starting again clears it.
     if (auth.error && flow.started) {
       return {
         title,
-        back: backStarted,
+        back,
         body: `<span class="error-text">Authentication failed: ${esc(auth.error)}</span>`,
         actions: `<button type="button" class="btn primary" data-flow="retry">Try again</button>`,
       };
     }
-    // Only one way to authenticate, or one chosen already (a free tier's): start it.
-    // Once only: Back from it, or Try again, goes to the list.
-    // The remembered method is for right after an install, not Authenticate or
-    // Reauthenticate later, which offer every method.
-    const chosen = auth.methods.length === 1 ? auth.methods[0] : flow.since ? auth.methods.find((m) => m.id === this.methods[a.id]) : null;
-    if (chosen && !flow.started && !flow.chose) {
-      if (auth.methods.length > 1) flow.chose = true;
-      this.startMethod(a.id, chosen.id);
-    }
-    if (flow.started) return { title, back: backStarted, body: spinner("Starting…") };
-    return {
-      title,
-      back,
-      list: true,
-      body: auth.methods
-        .map(
-          (m) =>
-            `<button type="button" class="option" data-method="${esc(m.id)}"><span class="main"><span class="name">${esc(m.name)}</span>${m.description ? `<span class="sub">${esc(m.description)}</span>` : ""}</span>${icon("chevron-right", { size: 15 })}</button>`,
-        )
-        .join(""),
-    };
+    // Start the agent's sign-in (Agent Bridge offers one), once: Back from it,
+    // or Try again, goes to the list.
+    const method = auth.methods[0];
+    if (!method) return null;
+    if (!flow.started) this.startMethod(a.id, method.id);
+    return { title, back, body: spinner("Starting…") };
   }
 
   /** Body and actions of a screen, as HTML. */
   static html(screen) {
     const actions = (screen.back ? `<button type="button" class="btn quiet" data-flow="back">Back</button>` : "") + (screen.actions ?? "");
-    return (screen.body ? `<div class="flow-body${screen.list ? " list" : ""}">${screen.body}</div>` : "") + (actions ? `<div class="flow-actions">${actions}</div>` : "");
+    return (screen.body ? `<div class="flow-body">${screen.body}</div>` : "") + (actions ? `<div class="flow-actions">${actions}</div>` : "");
   }
 
   /** A click inside the flow's screen. Returns "close" when the screen should go. */
   click(e) {
     const state = this.getState();
-    const method = e.target.closest("[data-method]")?.dataset.method;
-    if (method) this.startMethod(this.flow.id, method);
     const what = e.target.closest("[data-flow]")?.dataset.flow;
     if (what === "install") {
       state.agents.installError = null;
@@ -368,20 +345,14 @@ export class AgentFlow {
     if (what === "back") {
       const auth = state.auths[this.flow.id];
       if (this.flow.screen === "auth" && auth?.signIn) this.post({ type: "auth_cancel", agentId: this.flow.id });
-      if (this.flow.screen === "auth" && this.flow.started && auth?.methods.length > 1) {
-        // Back from a method to the list of methods.
-        this.flow.started = this.flow.seen = false;
-      } else {
-        // Back to the agent list; an install carries on.
-        const id = this.flow.id;
-        this.flow = null;
-        this.onBack?.(id);
-      }
+      // Back to the agent list; an install carries on.
+      const id = this.flow.id;
+      this.flow = null;
+      this.onBack?.(id);
     }
     if (what === "retry") {
-      const methods = state.auths[this.flow.id].methods;
-      if (methods.length === 1) this.startMethod(this.flow.id, methods[0].id);
-      else this.flow.started = this.flow.seen = false;
+      const method = state.auths[this.flow.id].methods[0];
+      if (method) this.startMethod(this.flow.id, method.id);
     }
   }
 

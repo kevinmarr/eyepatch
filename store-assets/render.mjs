@@ -44,17 +44,24 @@ async function prepare(page, number) {
     }, box);
   }
   if (number === 5) {
+    // Every AI is installed here, so the menu is the complete list: drop the
+    // current-AI check and fit the menu to its names.
+    await panel.addStyleTag({ content: "#agent-menu { width: max-content; min-width: 0 } #agent-menu .check { display: none }" });
     await panel.locator("#agent").click();
     await page.mouse.move(10, 10);
     // Crop to the open menu, keeping its real dimensions and corner radius.
     const menu = await panel.locator("#agent-menu").evaluate(async (el) => {
       await document.fonts.ready;
+      // Whole pixels, so the panel behind can't show through at the edge once scaled.
+      el.style.width = Math.ceil(el.getBoundingClientRect().width) + "px";
       const { x, y, width, height } = el.getBoundingClientRect();
       return { x, y, width, height, radius: parseFloat(getComputedStyle(el).borderRadius) };
     });
     await page.evaluate(({ x, y, width, height, radius }) => {
-      const scale = 2.04;
+      // As tall as the slide's margins allow, right edge on the margin.
+      const scale = 640 / height;
       Object.assign(document.querySelector(".win").style, {
+        left: 1215 - width * scale + "px",
         width: width * scale + "px",
         height: height * scale + "px",
         top: (innerHeight - height * scale) / 2 + "px",

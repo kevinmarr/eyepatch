@@ -207,34 +207,48 @@ at `--fs-meta` too.
   After that, anything that breaks (Eyepatch Agent Bridge missing, outdated
   or unreachable; user scripts off) is an `.alert` under the title with its
   fix; when nothing is broken, nothing.
-- **Agents:** `.row.agent`: `.tile`, name, account line exactly as the agent
-  reports it, and a ⋮ menu (`ellipsis-vertical`) with "Reauthenticate" and
-  "Uninstall" (red). Never a trash icon for agents. Not authenticated: a red
-  "Not authenticated" line and a `.btn.primary` "Authenticate".
-- **Add an agent** is one `<dialog class="dialog">` with screens; the title
-  changes (text only, no agent logo), and a quiet "Back" sits beside the
-  screen's buttons where there's somewhere to go back to (never a back arrow
-  in the header). The list (search by name, maker or tag; one line per
-  agent (`.agent-choice`): logo, name, and at the right edge the maker in
-  faint meta text, or a "✓ Installed" `.pill`; "Install" takes the maker's place on
-  hover or keyboard focus; an agent installing says "Installing…", one
-  installed but not authenticated has an "Authenticate" `.btn`. Same list
-  on the welcome page. Above the search field, for people without an AI
-  subscription, one plain muted line (`.free-line`) whose `.link` sets up a
-  free agent and authenticates it the way its free tier needs: "No AI
-  subscription? Google accounts include free usage. Set up Antigravity".
-  No logo, button or box: it mustn't read as an ad. It goes once that agent
-  is installing or installed) → "Installing Cursor": progress in place
-  ("Downloading Cursor (84 MB of 176 MB)…" and a `.progress` bar) →
-  "Checking authentication…" → closes if the agent is authenticated, else
-  "Authenticate Cursor". Closing during an install leaves it running, shown
-  under the agent list. Every screen reached from the list has "Back" (on
-  the welcome page too, where there's no ×): to the methods from a method
-  that started, otherwise to the list; an install carries on.
-- **Authentication** is the dialog's "Authenticate <agent>" screen, also
-  opened by Authenticate, Reauthenticate and the side panel's link: choose a
-  method (`.option`s; only one method starts at once), then "Finish
-  authenticating in your browser" (static, no spinner) for every method. A
+- **Agents:** every agent Agent Bridge supports, always listed in its
+  order (no "Add an agent", no dialog to pick one: the list is short and
+  fixed, and rows don't move when one is installed). Each is a
+  `.row.agent`: tile (the AI's logo, from `ui/logos/` where the registry
+  icon is the harness's), name, a sub line, and its controls on the right.
+  The sub line says the one thing you need for each state:
+  - Installed: a filled `.tile`; what you're signed in to, as the agent
+    reports it ("Claude Max · person@example.com"), or just "Authenticated"
+    for an agent that doesn't say (Gemini, Grok); a "✓ Installed" `.pill` when there's
+    nothing to do (no Authenticate or Try again); and a ⋮ menu
+    (`ellipsis-vertical`) labeled with the CLI and its own version ("Claude
+    Code v2.1.347", "Grok Build v1.0.117": named, so it isn't mistaken for
+    Eyepatch's version; Agent Bridge reads it from inside the install, since
+    Claude Code and Codex come in ACP adapters versioned on their own), then "Reauthenticate" and "Uninstall" (red). Never a trash icon for agents. Not authenticated: a
+    red "Not authenticated" line and a `.btn.primary` "Authenticate".
+  - Not installed: an outlined tile (`.tile.outline`, an empty slot), "via
+    Antigravity · Works with free tier" (for an agent whose sign-in works
+    with the AI's free plan) as the sub line, and a `.btn.outline`
+    "Install", quiet so these rows don't nag. Not greyed out: grey means
+    can't.
+  - Installing happens in the row, naming the CLI rather than the AI
+    ("Installing Antigravity", never "Installing Gemini", which sounds like
+    downloading the model): "Downloading Grok Build (84 MB of 176 MB)…"
+    and a `.progress` bar under it, then "Checking authentication…", then
+    the Authenticate dialog if the agent isn't authenticated. A failed install: a red "Couldn’t install: …" and "Try again".
+  - Greyed out only when it can't run here (Agent Bridge's reason as the
+    sub line, e.g. not built for this computer), with no Install.
+  - A custom agent replaces the list.
+- **Welcome page agent list** ("Choose your agent"), a one-time choice, so
+  in Agent Bridge's fixed order: one line per agent (`.agent-choice`): logo,
+  name, a small `.pill.free` ("Works with free tier") until it's installed,
+  and at the right edge "via
+  Antigravity" in faint meta text, or a "✓ Installed" `.pill`; "Install"
+  takes its place on hover or keyboard focus. Installing and authenticating
+  are screens in place of the list, each with a quiet "Back" to it (never a
+  back arrow); an install carries on.
+- **Authentication** is Settings' one agent `<dialog class="dialog">`,
+  "Authenticate <agent>" (title text only, no logo), opened after an install
+  and by Authenticate, Reauthenticate and the side panel's link. Each
+  agent has one way to sign in (its own, in the browser), started at once:
+  "Finish authenticating in your browser" (static, no spinner). An agent
+  that signs out first says "Signing out of <agent>…". A
   login command's output stays hidden; a `.field` to paste a code appears
   only once the command asks for one. Failure: red reason (with the
   command's last lines) and "Try again". Closing cancels it; the dialog

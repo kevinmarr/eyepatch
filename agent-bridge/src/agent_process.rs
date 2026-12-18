@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use tokio::process::Command;
 use tokio::sync::mpsc;
 
-use crate::agents::{auth_methods_override, sign_out_args, AgentManager};
+use crate::agents::{auth_methods_override, sign_in_method, sign_out_args, supported_name, AgentManager};
 use crate::auth::{agent_title, Auth, AuthDeps};
 use crate::chats::Chats;
 use crate::config::{mods_dir, VERSION};
@@ -69,7 +69,12 @@ impl AgentProcess {
                         }
                     }
                 }),
-                sign_out_args: Box::new(move || sign_out_args(&m4.upgrade()?.id)),
+                sign_out: Box::new(move || {
+                    let me = m4.upgrade()?;
+                    let mut cli = me.agents.cli_command(&me.id)?;
+                    cli.args.extend(sign_out_args(&me.id)?.iter().map(|a| a.to_string()));
+                    Some(cli)
+                }),
                 restart_now: Box::new(move || {
                     let me = m5.upgrade();
                     Box::pin(async move {
@@ -251,12 +256,18 @@ impl AgentProcess {
         if !self.conn().is_some_and(|c| Rc::ptr_eq(&c, &conn)) {
             return Ok(()); // restarted meanwhile
         }
+        // Ours (the subscription, "Gemini") rather than its own ("Antigravity"),
+        // wherever it's named, sign-in included.
+        if let Some(name) = supported_name(&self.id) {
+            init["agentInfo"]["title"] = json!(name);
+        }
         if let Some(name) = agent_title(&init) {
             *self.name.borrow_mut() = name;
         }
-        if let Some(methods) = self.agents.launch_spec(&self.id).and_then(|spec| auth_methods_override(&self.id, &spec)) {
+        if let Some(methods) = self.agents.cli_command(&self.id).and_then(|cli| auth_methods_override(&self.id, &cli)) {
             init["authMethods"] = methods;
         }
+        init["authMethods"] = sign_in_method(&self.id, init["authMethods"].take());
         self.auth.on_initialized(&init);
         let caps = &init["agentCapabilities"];
         let truthy = |v: &Value| !v.is_null() && *v != false;
