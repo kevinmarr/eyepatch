@@ -8,7 +8,7 @@
   gap: var(--sp-32); padding: var(--sp-40) var(--sp-24); text-align: center;
 }
 .hero { display: flex; flex-direction: column; align-items: center; gap: var(--sp-14); }
-.hero h1 { margin: 0; font-size: var(--fs-title); line-height: 1.2; font-weight: 600; letter-spacing: -0.025em; }
+.hero h1 { margin: 0; font-size: var(--fs-title); line-height: var(--lh-title); font-weight: 600; letter-spacing: -0.025em; }
 .hero p { margin: 0; font-size: var(--fs-body); color: var(--text-muted); }
 /* The four setup steps, one card each, like the progress bar that follows. */
 .preview {
@@ -19,7 +19,7 @@
   min-height: 132px; box-sizing: border-box; padding: var(--sp-16);
   display: flex; flex-direction: column; justify-content: space-between; gap: var(--sp-16);
   border: 1px solid var(--line); border-radius: var(--r-xl);
-  font-size: var(--fs-body); font-weight: 500; line-height: 1.35;
+  font-size: var(--fs-body); font-weight: 500; line-height: var(--lh-heading);
 }
 .preview .step { width: 22px; height: 22px; border-radius: 11px; font-size: var(--fs-meta); color: var(--text); }
 /* The last card: scattered sparkles, clear of its icon and name. */
@@ -42,8 +42,8 @@
 .progress-steps li { flex: 1; height: 4px; border-radius: 2px; background: var(--surface); transition: background-color .3s ease; }
 .progress-steps li:is(.done, .now) { background: var(--inverse); }
 .setup-head { display: flex; flex-direction: column; gap: var(--sp-10); }
-.setup-head h1 { margin: 0; font-size: var(--fs-section); line-height: 1.25; font-weight: 600; letter-spacing: -0.015em; }
-.setup-head p { margin: 0; font-size: var(--fs-body); line-height: 1.5; color: var(--text-muted); }
+.setup-head h1 { margin: 0; font-size: var(--fs-section); line-height: var(--lh-heading); font-weight: 600; letter-spacing: -0.015em; }
+.setup-head p { margin: 0; font-size: var(--fs-body); line-height: var(--lh-text); color: var(--text-muted); }
 .setup-head b { font-weight: 500; color: var(--text); }
 .step-body { display: flex; flex-direction: column; gap: var(--sp-16); text-align: left; }
 .step-body .center { display: flex; justify-content: center; }
@@ -56,7 +56,7 @@
 .step-body .agent-flow { padding: 0; }
 .step-body .agent-flow .flow-actions { justify-content: center; }
 .numbered { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-16); }
-.numbered li { display: flex; align-items: flex-start; gap: var(--sp-12); font-size: var(--fs-body); line-height: 1.5; }
+.numbered li { display: flex; align-items: flex-start; gap: var(--sp-12); font-size: var(--fs-body); line-height: var(--lh-text); }
 .numbered .step { width: 22px; height: 22px; border-radius: 11px; font-size: var(--fs-meta); margin-top: 1px; color: var(--text); }
 .numbered .text { display: flex; flex-direction: column; gap: var(--sp-4); }
 .numbered .muted { font-size: var(--fs-ui); }

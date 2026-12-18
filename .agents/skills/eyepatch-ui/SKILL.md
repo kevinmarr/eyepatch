@@ -106,6 +106,10 @@ Geist / Geist Mono, bundled as variable fonts in `extension/ui/fonts/`
 15 px / 1.6; menus, buttons and settings 14.5 px; tool rows 13.5 px; meta
 (pills, timestamps, model, a tool row's time) 13 px; code 12 px; empty-chat
 heading 26; a number or letter in a small circle or tile `--fs-badge` (12).
+Line heights are tokens, one per kind of text: `--lh-none` (1, one-line
+controls), `--lh-title` (1.2), `--lh-heading` (1.3), `--lh-ui` (1.4: menus,
+names), `--lh-text` (1.5: sub lines, notes, short paragraphs), `--lh-body`
+(1.6: conversation), `--lh-code` (1.7).
 Weights 400 / 500 / 600 only. Icons use stroke 1.75: 18 px for actions,
 15 px in tool rows, 14 px inline.
 
