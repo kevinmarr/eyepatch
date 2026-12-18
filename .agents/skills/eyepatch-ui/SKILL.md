@@ -28,7 +28,9 @@ design review; this skill is how to keep new UI consistent with it.
 
 - **Color:** text on background, grays for hierarchy. The only color is
   `--danger` (red), for errors and destructive actions. The toolbar badge is
-  the one exception (below).
+  the one exception (below). Components use the role tokens (`--bg`,
+  `--surface`, `--line`, `--text-muted`…), never the `--gray-N` scale
+  directly; see "Color tokens" below.
 - **Lines and boxes are for composition, not decoration.** Space and type do
   most of the grouping; reach for a hairline (`--line`) or a box when space
   alone can't make the structure clear: between settings in a run
@@ -57,12 +59,59 @@ design review; this skill is how to keep new UI consistent with it.
 - The side panel works at 320 px wide. The Settings page doesn't need narrow
   widths: it's a desktop browser tab, never opened on a phone.
 
+## Color tokens
+
+One warm neutral scale per mode, `--gray-0` to `--gray-8`, defined in
+`eyepatch.css`: every gray has the same hue (OKLCH 95°, the warm paper of the
+store art) and low chroma, light and dark, so nothing reads as blue-gray next
+to something warm. Pure white is only the light page. Each step plays the same part in light and dark, so the role
+tokens are written once and dark mode only swaps the scale:
+
+| Step | Role tokens | For |
+|---|---|---|
+| 0 | `--bg`, `--on-inverse`, `--on-danger` | the page |
+| 1 | `--popover` | menus, dialogs |
+| 2 | `--surface` | bubbles, code, pills, chips, alerts, hover on a row |
+| 3 | `--surface` when raised | |
+| 4 | `--line`, `--surface-hover` | hairlines; hover on a `--surface` thing, or a `--surface` thing on a hovered row |
+| 5 | `--surface-hover` when raised | |
+| 6 | `--text-faint` | icons, meta, placeholders: on `--bg` only |
+| 7 | `--text-muted` | secondary text, quiet buttons |
+| 8 | `--text`, `--inverse` | text; primary button, send, switch on |
+
+- **Raised:** `.menu` and `.dialog` set `--bg` to `--popover` and take the odd
+  steps for `--surface` and `--surface-hover`, so surfaces on them stay
+  visible in dark mode. Light mode has no elevation (odd steps repeat the
+  step below). Something new that floats on `--popover` joins that rule.
+- **Hover on a surface** is `--surface-hover`, never `--line` or `--bg`. Code
+  is `--surface` (there's no separate code color).
+- **Contrast:** `--text-faint` is under 4.5:1 on `--surface`; text there is
+  `--text-muted`.
+- **Switch knob** (`--knob`): white in light mode, `--gray-8` in dark (nothing
+  in dark mode is brighter than text). On, it's `--on-inverse`.
+- `site/public/feedback/style.css` copies the colors it needs: keep it in
+  step when the scale changes.
+
+## Space
+
+Every gap, padding and margin is a `--sp-N` token, named by its size:
+2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32, 40, 56, 80. Pick the nearest step
+rather than add one. 14 is the inset of a gray block's content (alerts, code,
+confirmations, the terminal). Two indents line text up with a row's text:
+`--tool-indent` (tool rows) and `--row-indent` (Settings rows with a tile).
+1px nudges and negative margins that cancel a padding stay literal.
+
 ## Type and size
 
 Geist / Geist Mono, bundled as variable fonts in `extension/ui/fonts/`
 (SIL OFL) and declared in `eyepatch.css`; never load fonts from the network. Conversation text is
 15 px / 1.6; menus, buttons and settings 14.5 px; tool rows 13.5 px; meta
-(pills, timestamps, model) 13 px; code 12 px; empty-chat heading 26.
+(pills, timestamps, model, a tool row's time) 13 px; code 12 px; empty-chat
+heading 26; a number or letter in a small circle or tile `--fs-badge` (12).
+Line heights are tokens, one per kind of text: `--lh-none` (1, one-line
+controls), `--lh-title` (1.2), `--lh-heading` (1.3), `--lh-ui` (1.4: menus,
+names), `--lh-text` (1.5: sub lines, notes, short paragraphs), `--lh-body`
+(1.6: conversation), `--lh-code` (1.7).
 Weights 400 / 500 / 600 only. Icons use stroke 1.75: 18 px for actions,
 15 px in tool rows, 14 px inline.
 
@@ -80,7 +129,7 @@ The welcome page's heading uses the title size and each setup step's the
 section size, with its lead text, steps and "Let’s go" at `--fs-body` (15) and the
 "Set up Eyepatch" label at `--fs-meta` in Geist Mono (`--mono`), sentence case.
 The 32 px mark sits at the top center of every welcome screen
-(`.welcome-top`), 36 px above the content. The content starts on the
+(`.welcome-top`), 40 px above the content. The content starts on the
 same line on every screen, so moving from the intro to the steps shifts
 nothing.
 
