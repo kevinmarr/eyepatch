@@ -5,7 +5,6 @@ body { overflow: hidden; }
 [hidden] { display: none !important; }
 
 .panel-header .spacer, .composer-bar .spacer { flex: 1; }
-.menu-anchor { position: relative; display: flex; }
 .agent-menu { top: 40px; left: 0; width: 260px; }
 .more-menu { top: 38px; right: 0; width: min(318px, calc(100vw - 20px)); }
 /* The composer's menus open from the bar's right edge, not their button's, so they stay inside a narrow panel. */

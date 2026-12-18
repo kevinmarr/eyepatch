@@ -24,20 +24,42 @@
 :root {
   color-scheme: light dark;
 
-  /* Color. Black and white; red only for errors and destructive actions. */
-  --bg: #FFFFFF;
-  --surface: #F4F4F2;      /* bubbles, code, pills, chips, hover, alerts */
-  --surface-hover: #E9E9E5; /* a --surface thing on a hovered row: one more --bg → --surface step */
-  --line: #E5E5E2;         /* hairlines: floating things, outlined boxes, and between settings (see the skill) */
-  --text: #19191B;
-  --text-muted: #66666B;   /* secondary text, quiet buttons */
-  --text-faint: #737378;   /* icons, meta, placeholders (on --bg only; use --text-muted on --surface) */
-  --inverse: #19191B;      /* primary button, send, stop, switch on */
-  --on-inverse: #FFFFFF;
-  --danger: #C42B1C;
-  --on-danger: #FFFFFF;
-  --code: #F4F4F2;
-  --popover: #FFFFFF;
+  /* Color. Black and white; red only for errors and destructive actions.
+
+     One neutral scale per mode. A step plays the same part in both modes, so
+     the roles below are written once and dark mode only swaps the scale.
+     Odd steps are the raised ones (menus, dialogs): in dark mode they're a
+     step lighter than the step below, so things on a raised background stay
+     visible; light mode has no elevation, so they repeat the step below.
+
+       0  page background            5  raised hover (on a raised page)
+       1  raised page (menu, dialog) 6  faint text: icons, meta, placeholders
+       2  surface: bubbles, pills…   7  muted text: secondary, quiet buttons
+       3  raised surface             8  text, and the inverse (primary, send)
+       4  hairlines, and hover on a surface */
+  --gray-0: #FFFFFF;
+  --gray-1: #FFFFFF;
+  --gray-2: #F4F4F2;
+  --gray-3: #F4F4F2;
+  --gray-4: #E5E5E2;
+  --gray-5: #E5E5E2;
+  --gray-6: #737378;
+  --gray-7: #66666B;
+  --gray-8: #19191B;
+  --red: #C42B1C;
+
+  --bg: var(--gray-0);
+  --popover: var(--gray-1);       /* menus, dialogs, tips (see .menu, .dialog below) */
+  --surface: var(--gray-2);       /* bubbles, code, pills, chips, hover, alerts */
+  --surface-hover: var(--gray-4); /* a --surface thing on a hovered row, or a hovered --surface thing */
+  --line: var(--gray-4);          /* hairlines: floating things, outlined boxes, and between settings (see the skill) */
+  --text: var(--gray-8);
+  --text-muted: var(--gray-7);    /* secondary text, quiet buttons */
+  --text-faint: var(--gray-6);    /* icons, meta, placeholders: on --bg only (under 4.5:1 on --surface), else --text-muted */
+  --inverse: var(--gray-8);       /* primary button, send, stop, switch on */
+  --on-inverse: var(--gray-0);
+  --danger: var(--red);
+  --on-danger: var(--gray-0);
   --shadow-box: 0 1px 2px rgba(20,20,20,.04), 0 4px 16px rgba(20,20,20,.05);
   --shadow-pop: 0 2px 6px rgba(20,20,20,.06), 0 12px 32px rgba(20,20,20,.12);
   --scrim: rgba(20,20,20,.18);
@@ -64,8 +86,7 @@
   --lh-ui: 1.4;
   --lh-code: 1.7;
 
-  /* Space and shape */
-  --s1: 4px; --s2: 6px; --s3: 8px; --s4: 12px; --s5: 16px; --s6: 20px; --s7: 24px;
+  /* Shape. (Spacing is set per component; icon sizes and stroke are icons.js defaults.) */
   --r-xs: 5px;    /* inline code */
   --r-sm: 8px;    /* icon buttons, tool rows */
   --r-md: 10px;   /* buttons, menu items */
@@ -73,40 +94,32 @@
   --r-xl: 14px;   /* alerts, outlined boxes */
   --r-pop: 16px;  /* menus */
   --r-bubble: 18px;
-  --r-box: 20px;  /* message box */
-
-  --icon: 18px;        /* header and row actions */
-  --icon-sm: 15px;     /* tool rows */
-  --stroke: 1.75;
+  --r-box: 20px;  /* message box, dialogs */
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #161617;
-    --surface: #242426;
-    --surface-hover: #323234;
-    --line: #333336;
-    --text: #EDEDEB;
-    --text-muted: #A2A2A6;
-    --text-faint: #8E8E93;
-    --inverse: #EDEDEB;
-    --on-inverse: #161617;
-    --danger: #FF7B72;
-    --on-danger: #161617;
-    --code: #1F1F21;
-    --popover: #1F1F21;
+    --gray-0: #161617;
+    --gray-1: #1F1F21;
+    --gray-2: #242426;
+    --gray-3: #2D2D30;
+    --gray-4: #333336;
+    --gray-5: #3B3B3F;
+    --gray-6: #8E8E93;
+    --gray-7: #A2A2A6;
+    --gray-8: #EDEDEB;
+    --red: #FF7B72;
     --shadow-box: 0 1px 2px rgba(0,0,0,.3), 0 6px 20px rgba(0,0,0,.25);
     --shadow-pop: 0 2px 6px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.4);
     --scrim: rgba(0,0,0,.5);
   }
-  /* A dialog is raised: its own background is --popover, lighter than --bg, so
-     the surfaces on it take the same steps up from there. (In light mode both
-     are white, so nothing changes.) */
-  .dialog {
-    --bg: var(--popover);
-    --surface: #2D2D30;
-    --surface-hover: #3B3B3F;
-  }
+}
+/* Raised: menus, dialogs and tips sit on --popover, so --bg is --popover inside
+   them and the surfaces on them take the raised steps. (A no-op in light mode.) */
+.menu, .dialog {
+  --bg: var(--gray-1);
+  --surface: var(--gray-3);
+  --surface-hover: var(--gray-5);
 }
 
 /* ---------- Base ---------- */
@@ -151,6 +164,8 @@ svg.icon { flex: none; display: block; }
 .btn.danger { background: var(--danger); color: var(--on-danger); }
 .btn.outline { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
 .btn:disabled { opacity: .45; }
+/* Controls inside a --surface block (code, alerts, confirmations) hover one step up. */
+:is(.code-block, .command, .alert, .confirm) :is(.icon-btn, .btn.quiet):hover { background: var(--surface-hover); }
 
 .icon-btn {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
@@ -170,7 +185,7 @@ svg.icon { flex: none; display: block; }
 .send .stop-square { width: 11px; height: 11px; border-radius: 2.5px; background: currentColor; }
 /* Stop beside Send, while a message waits to be queued. */
 .send.quiet { background: var(--surface); color: var(--text); }
-.send.quiet:hover { background: var(--line); }
+.send.quiet:hover { background: var(--surface-hover); }
 
 /* ---------- Pills, switch, tiles ---------- */
 
@@ -212,7 +227,7 @@ svg.icon { flex: none; display: block; }
   width: 44px; height: 44px; border-radius: var(--r-lg); background: var(--surface); color: var(--text);
   font-size: 17px; font-weight: 600; letter-spacing: -0.02em;
 }
-.tile.sm { width: 26px; height: 26px; border-radius: 8px; font-size: 12px; }
+.tile.sm { width: 26px; height: 26px; border-radius: var(--r-sm); font-size: 12px; }
 /* An agent that isn't installed (Settings): an outline where the filled tile will be. */
 .tile.outline { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line); }
 
@@ -254,7 +269,7 @@ svg.icon { flex: none; display: block; }
 .agent-btn {
   display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px; border: 0;
   border-radius: var(--r-sm); background: transparent; color: var(--text);
-  font-size: 15px; font-weight: 600; letter-spacing: -0.01em;
+  font-size: var(--fs-body); font-weight: 600; letter-spacing: -0.01em;
 }
 .agent-btn:hover { background: var(--surface); }
 .agent-btn .chevron { color: var(--text-faint); }
@@ -304,13 +319,13 @@ svg.icon { flex: none; display: block; }
 .attachment img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--r-lg); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .attachment .remove {
   position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%;
-  border: 2px solid var(--bg); background: var(--text); color: var(--bg); padding: 0;
+  border: 2px solid var(--bg); background: var(--inverse); color: var(--on-inverse); padding: 0;
   display: flex; align-items: center; justify-content: center;
 }
 .attachments .pill { height: 30px; max-width: 100%; padding-right: 4px; font-family: var(--mono); font-size: var(--fs-code); font-weight: 400; color: var(--text); }
 .attachments .pill .remove-el { width: 22px; height: 22px; border-radius: 11px; }
 
-.icon-btn[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.icon-btn[aria-pressed="true"] { background: var(--inverse); color: var(--on-inverse); }
 .message-elements { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .message-elements .pill { font-family: var(--mono); font-size: var(--fs-code); font-weight: 400; }
 /* When the bar is tight, the page pill gives way first, then the mode's name. */
@@ -343,6 +358,7 @@ svg.icon { flex: none; display: block; }
   font-size: var(--fs-small); color: var(--text-muted);
 }
 button.tool:hover { background: var(--surface); }
+button.tool:hover code { background: var(--surface-hover); }
 .tool > .icon { color: var(--text-faint); }
 .tool .label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
 .tool .meta { flex: none; font-size: 12.5px; color: var(--text-faint); font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 5px; }
@@ -352,7 +368,7 @@ button.tool:hover { background: var(--surface); }
 .tool code { font-size: var(--fs-code); color: var(--text); background: var(--surface); padding: 1px 5px; border-radius: var(--r-xs); }
 .tool-live { margin: 2px 0 0 31px; font-family: var(--mono); font-size: var(--fs-code); line-height: var(--lh-code); color: var(--text-faint); white-space: pre; overflow: hidden; }
 /* Opened detail under a row (diff, output, screenshot, error). */
-.tool-detail { margin: 4px 0 6px 31px; border-radius: var(--r-lg); background: var(--code); padding: 10px 14px; font-family: var(--mono); font-size: var(--fs-code); line-height: var(--lh-code); color: var(--text-muted); white-space: pre; overflow-x: auto; }
+.tool-detail { margin: 4px 0 6px 31px; border-radius: var(--r-lg); background: var(--surface); padding: 10px 14px; font-family: var(--mono); font-size: var(--fs-code); line-height: var(--lh-code); color: var(--text-muted); white-space: pre; overflow-x: auto; }
 .tool-detail img { display: block; max-width: 100%; border-radius: var(--r-sm); }
 .tool-error { margin: 0 0 4px 31px; font-size: var(--fs-meta); color: var(--danger); }
 
@@ -366,7 +382,7 @@ button.tool:hover { background: var(--surface); }
 
 /* Requests that wait for the user (permission). */
 .request { display: flex; flex-direction: column; gap: 12px; }
-.request-title { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 15px; line-height: 1.4; font-weight: 600; }
+.request-title { display: flex; align-items: center; gap: 10px; margin: 0; font-size: var(--fs-body); line-height: 1.4; font-weight: 600; }
 .request .answers { display: flex; flex-wrap: wrap; gap: 8px; }
 /* A question the agent asked, in a card: one question at a time, numbered
    choices for one answer, checkboxes for several, then a typed answer. */
@@ -420,7 +436,7 @@ button.tool:hover { background: var(--surface); }
 
 /* Small informational line ("Stopped.") and errors in the thread. */
 /* Eyepatch asking for a review, tucked under the turn it follows. */
-.rate-prompt { display: flex; align-items: center; gap: 10px; margin-top: -8px; padding: 8px 8px 8px 14px; border-radius: var(--r-lg); background: var(--surface); font-size: 14.5px; line-height: 1.5; color: var(--text-muted); }
+.rate-prompt { display: flex; align-items: center; gap: 10px; margin-top: -8px; padding: 8px 8px 8px 14px; border-radius: var(--r-lg); background: var(--surface); font-size: var(--fs-ui); line-height: 1.5; color: var(--text-muted); }
 .rate-prompt .grow { flex: 1; min-width: 0; }
 .link { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--text); white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .rate-prompt .icon-btn { width: 28px; height: 28px; color: var(--text-muted); }
@@ -438,7 +454,7 @@ button.tool:hover { background: var(--surface); }
 
 /* ---------- Code blocks ---------- */
 
-.code-block { background: var(--code); border-radius: var(--r-lg); padding: 4px 0 12px; overflow: hidden; }
+.code-block { background: var(--surface); border-radius: var(--r-lg); padding: 4px 0 12px; overflow: hidden; }
 .code-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 32px; padding: 0 4px 0 14px; }
 .code-head .lang { font-family: var(--mono); font-size: var(--fs-code); color: var(--text-muted); }
 .code-head .icon-btn { width: 28px; height: 28px; }
@@ -464,7 +480,7 @@ button.tool:hover { background: var(--surface); }
 }
 .md a.mod-pill > svg { flex: none; color: var(--text-muted); }
 .md a.mod-pill > span { overflow: hidden; text-overflow: ellipsis; }
-.md a.mod-pill:hover { background: var(--line); }
+.md a.mod-pill:hover { background: var(--surface-hover); }
 .md ul, .md ol { padding: 0 0 0 22px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .md li { padding-left: 4px; }
 .md li > ul, .md li > ol { margin-top: 6px; }
@@ -482,21 +498,22 @@ button.tool:hover { background: var(--surface); }
 .md .table-wrap { overflow-x: auto; }
 .md table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; line-height: 1.45; }
 .md th { padding: 6px 10px; text-align: left; font-weight: 500; color: var(--text-muted); background: var(--surface); }
-.md th:first-child { border-radius: 8px 0 0 8px; }
-.md th:last-child { border-radius: 0 8px 8px 0; }
+.md th:first-child { border-radius: var(--r-sm) 0 0 var(--r-sm); }
+.md th:last-child { border-radius: 0 var(--r-sm) var(--r-sm) 0; }
 .md td { padding: 6px 10px; text-align: left; vertical-align: top; }
 .md img { max-width: 100%; border-radius: var(--r-sm); }
 
 /* ---------- Settings page ---------- */
 
-.page { width: min(720px, 100% - 48px); margin: 0 auto; padding: 88px 0 80px; display: flex; flex-direction: column; gap: 56px; font-size: 15px; line-height: 1.5; }
+.page { width: min(720px, 100% - 48px); margin: 0 auto; padding: 88px 0 80px; display: flex; flex-direction: column; gap: 56px; font-size: var(--fs-body); line-height: 1.5; }
 .page-title { display: flex; align-items: center; gap: 14px; }
 .page-title h1 { margin: 0; font-size: var(--fs-title); line-height: 1.2; font-weight: 600; letter-spacing: -0.025em; }
 .section { display: flex; flex-direction: column; gap: 8px; }
-.section > h2 { margin: 0; font-size: var(--fs-section); line-height: 1.3; font-weight: 600; letter-spacing: -0.015em; }
+/* Section level: a section, a dialog's title (options.css), a setup step (welcome.css). */
+.section > h2, .section-head h2 { margin: 0; font-size: var(--fs-section); line-height: 1.3; font-weight: 600; letter-spacing: -0.015em; }
 /* A section heading with controls at its right (Mods: filter, folder menu). */
 .section-head { display: flex; align-items: center; gap: 12px; }
-.section-head h2 { margin: 0; flex: 1; font-size: var(--fs-section); line-height: 1.3; font-weight: 600; letter-spacing: -0.015em; }
+.section-head h2 { flex: 1; }
 .mods-filter { width: 200px; height: 34px; }
 /* A ⋮ menu under its button at the end of a row. */
 .menu-anchor { position: relative; display: flex; }
@@ -530,18 +547,18 @@ button.tool:hover { background: var(--surface); }
 .row { display: flex; align-items: center; gap: 16px; min-height: 64px; }
 .row.agent { min-height: 72px; }
 .row .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.row .name { font-size: var(--fs-item); font-weight: 500; line-height: 1.4; }
-.row .sub { font-size: var(--fs-ui); line-height: 1.45; color: var(--text-muted); }
-.row .sub.danger { color: var(--danger); }
+/* One thing (an agent, a mod, a setting, an option): its name at item level, never
+   styled as a heading, then a muted sub line. */
+:is(.row, .setting, .option, .confirm) .name { font-size: var(--fs-item); font-weight: 500; line-height: 1.4; }
+:is(.row, .setting, .option, .confirm) .sub { font-size: var(--fs-ui); line-height: 1.45; color: var(--text-muted); }
+:is(.row, .setting) .sub.danger { color: var(--danger); }
 /* A setting: its name and current value on the left, what changes it on the
    right (a button, a switch, a dropdown). Settings in a run are separated by
    hairlines. */
 .setting { display: flex; align-items: center; gap: 16px; padding: 14px 0; }
 .setting + .setting { border-top: 1px solid var(--line); }
 .setting .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.setting .name { font-size: var(--fs-item); font-weight: 500; line-height: 1.4; } /* one setting, not a heading */
-.setting .sub { font-size: var(--fs-ui); line-height: 1.45; color: var(--text-muted); overflow-wrap: anywhere; }
-.setting .sub.danger { color: var(--danger); }
+.setting .sub { overflow-wrap: anywhere; }
 .setting .path { font-family: var(--mono); font-size: var(--fs-meta); }
 .setting .actions { display: flex; align-items: center; gap: 8px; flex: none; }
 
@@ -571,15 +588,11 @@ button.tool:hover { background: var(--surface); }
 .option { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 8px 8px 14px; border: 0; border-radius: var(--r-md); background: transparent; text-align: left; }
 .option:hover { background: var(--surface); }
 .option .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.option .name { font-size: var(--fs-item); font-weight: 500; line-height: 1.4; }
-.option .sub { font-size: var(--fs-ui); line-height: 1.45; color: var(--text-muted); }
 .option > .icon { color: var(--text-faint); }
 /* Inline confirmation: the row turns into a gray band. */
 .confirm { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--r-xl); background: var(--surface); }
 .confirm .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.confirm .name { font-size: var(--fs-item); font-weight: 500; line-height: 1.4; }
-.confirm .sub { font-size: var(--fs-ui); line-height: 1.45; color: var(--text-muted); }
-.terminal { margin: 0; padding: 12px 14px; border-radius: var(--r-lg); background: var(--code); font-family: var(--mono); font-size: var(--fs-code); line-height: var(--lh-code); color: var(--text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.terminal { margin: 0; padding: 12px 14px; border-radius: var(--r-lg); background: var(--surface); font-family: var(--mono); font-size: var(--fs-code); line-height: var(--lh-code); color: var(--text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .field { height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg); outline: none; font-size: var(--fs-ui); }
 .field:focus { border-color: var(--text-faint); }
 /* A dropdown: a .field-looking button that opens a .menu of options below it. Never a native <select>. */
@@ -592,6 +605,7 @@ button.tool:hover { background: var(--surface); }
 .menu.options .check { flex: none; }
 /* Search and filter boxes: gray, with a search icon. <label class="search">icon<input type="search"></label> */
 .search { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: var(--r-md); background: var(--surface); color: var(--text-faint); cursor: text; }
+.search input::placeholder { color: var(--text-muted); } /* on --surface: --text-faint is too light to read */
 .search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; padding: 0; background: transparent; color: var(--text); font-size: var(--fs-ui); }
 .search input::-webkit-search-cancel-button { display: none; }
 body:not(.pointer) .search:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
@@ -599,7 +613,7 @@ body:not(.pointer) .search:focus-within { outline: 2px solid var(--text); outlin
 .progress > span { display: block; height: 100%; background: var(--inverse); border-radius: 2px; }
 
 /* Dialog (add an agent). */
-.dialog { border: 0; padding: 0; width: min(560px, 100% - 32px); max-height: min(720px, 100% - 64px); border-radius: 20px; background: var(--popover); color: var(--text); box-shadow: var(--shadow-pop); }
+.dialog { border: 0; padding: 0; width: min(560px, 100% - 32px); max-height: min(720px, 100% - 64px); border-radius: var(--r-box); background: var(--popover); color: var(--text); box-shadow: var(--shadow-pop); }
 .dialog::backdrop { background: var(--scrim); }
 
 /* ---------- Helpers ---------- */

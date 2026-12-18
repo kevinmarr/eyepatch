@@ -26,7 +26,9 @@ design review; this skill is how to keep new UI consistent with it.
 
 - **Color:** text on background, grays for hierarchy. The only color is
   `--danger` (red), for errors and destructive actions. The toolbar badge is
-  the one exception (below).
+  the one exception (below). Components use the role tokens (`--bg`,
+  `--surface`, `--line`, `--text-muted`…), never the `--gray-N` scale
+  directly; see "Color tokens" below.
 - **Lines and boxes are for composition, not decoration.** Space and type do
   most of the grouping; reach for a hairline (`--line`) or a box when space
   alone can't make the structure clear: between settings in a run
@@ -54,6 +56,35 @@ design review; this skill is how to keep new UI consistent with it.
   setting): the page updates by itself when they do.
 - The side panel works at 320 px wide. The Settings page doesn't need narrow
   widths: it's a desktop browser tab, never opened on a phone.
+
+## Color tokens
+
+One neutral scale per mode, `--gray-0` to `--gray-8`, defined in
+`eyepatch.css`; each step plays the same part in light and dark, so the role
+tokens are written once and dark mode only swaps the scale:
+
+| Step | Role tokens | For |
+|---|---|---|
+| 0 | `--bg`, `--on-inverse`, `--on-danger` | the page |
+| 1 | `--popover` | menus, dialogs |
+| 2 | `--surface` | bubbles, code, pills, chips, alerts, hover on a row |
+| 3 | `--surface` when raised | |
+| 4 | `--line`, `--surface-hover` | hairlines; hover on a `--surface` thing, or a `--surface` thing on a hovered row |
+| 5 | `--surface-hover` when raised | |
+| 6 | `--text-faint` | icons, meta, placeholders: on `--bg` only |
+| 7 | `--text-muted` | secondary text, quiet buttons |
+| 8 | `--text`, `--inverse` | text; primary button, send, switch on |
+
+- **Raised:** `.menu` and `.dialog` set `--bg` to `--popover` and take the odd
+  steps for `--surface` and `--surface-hover`, so surfaces on them stay
+  visible in dark mode. Light mode has no elevation (odd steps repeat the
+  step below). Something new that floats on `--popover` joins that rule.
+- **Hover on a surface** is `--surface-hover`, never `--line` or `--bg`. Code
+  is `--surface` (there's no separate code color).
+- **Contrast:** `--text-faint` is under 4.5:1 on `--surface`; text there is
+  `--text-muted`.
+- `site/public/feedback/style.css` copies the colors it needs: keep it in
+  step when the scale changes.
 
 ## Type and size
 

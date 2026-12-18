@@ -1,4 +1,4 @@
-/* Eyepatch's look (extension/ui/eyepatch.css), for one page. */
+/* Eyepatch's look (extension/ui/eyepatch.css), for one page. Keep the colors in step with its scale. */
 
 @font-face {
   font-family: "Geist";
@@ -13,7 +13,7 @@
   --surface: #F4F4F2;
   --line: #E5E5E2;
   --text: #19191B;
-  --text-muted: #5C5C61;
+  --text-muted: #66666B;
   --text-faint: #737378;
   --inverse: #19191B;
   --on-inverse: #FFFFFF;
@@ -26,7 +26,7 @@
     --surface: #242426;
     --line: #333336;
     --text: #EDEDEB;
-    --text-muted: #ABABAF;
+    --text-muted: #A2A2A6;
     --text-faint: #8E8E93;
     --inverse: #EDEDEB;
     --on-inverse: #161617;
