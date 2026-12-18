@@ -6,7 +6,8 @@
 // Steps:
 //   call <tool> [json args]   call a browser tool (reported as a tool call) and
 //                             say its result; `call get_tab` alone is the default
-//   say <text>                send a message chunk
+//   say <text>                send a message chunk (\n in it is a newline, since
+//                             the prompt is read as one line)
 //   think <text>              send a thought chunk
 //   plan <a> | <b> | ...      send a plan, first entry in progress
 //   permission <title>        ask to use a tool; if not allowed, say so and stop
@@ -163,7 +164,7 @@ async function step(sessionId, s, line, vars) {
       return true;
     }
     case "say":
-      say(sessionId, text);
+      say(sessionId, text.replaceAll("\\n", "\n"));
       return true;
     case "think":
       say(sessionId, text, "agent_thought_chunk");

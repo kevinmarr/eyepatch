@@ -1,99 +1,99 @@
 /* Settings page layout. Tokens and components come from ui/eyepatch.css. */
 
 [hidden] { display: none !important; }
-.title-block { display: flex; flex-direction: column; gap: 20px; }
+.title-block { display: flex; flex-direction: column; gap: var(--sp-20); }
 .title-block .alerts { padding: 0; }
 .alert .command { align-self: stretch; }
 
-.command { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: var(--r-lg); background: var(--code); font-family: var(--mono); font-size: var(--fs-meta); }
+.command { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-6) var(--sp-6) var(--sp-6) var(--sp-14); border-radius: var(--r-lg); background: var(--surface); font-family: var(--mono); font-size: var(--fs-meta); }
 .command code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
-.working { display: flex; align-items: center; gap: 8px; font-size: var(--fs-ui); color: var(--text-muted); }
+.working { display: flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-ui); color: var(--text-muted); }
 
 /* Agents */
-.row .actions { display: flex; align-items: center; gap: 8px; flex: none; }
-.row .sub .spin { display: inline-block; vertical-align: -2px; margin-right: 4px; }
+.row .actions { display: flex; align-items: center; gap: var(--sp-8); flex: none; }
+.row .sub .spin { display: inline-block; vertical-align: -2px; margin-right: var(--sp-4); }
 .tile img { width: 22px; height: 22px; }
 @media (prefers-color-scheme: dark) { .tile img { filter: invert(1); } }
 /* Every agent, installed or not, in one even rhythm. */
 #agents-section { gap: 0; }
-#agents-h { margin-bottom: 8px; }
-.row .pill.installed { height: 24px; gap: 4px; padding: 0 10px 0 8px; }
+#agents-h { margin-bottom: var(--sp-8); }
+.row .pill.installed { height: 24px; gap: var(--sp-4); padding: 0 var(--sp-10) 0 var(--sp-8); }
 .row .btn.outline:hover { background: var(--surface); }
 /* Can't run here (e.g. not built for this computer): the only greyed-out agent. */
 .row-menu .menu-label { font-weight: 400; }
 .row.agent.off .name, .row.agent.off .tile { opacity: .45; }
-.code-form { display: flex; gap: 8px; }
+.code-form { display: flex; gap: var(--sp-8); }
 .code-form .field { flex: 1; min-width: 0; }
 .error-text { color: var(--danger); font-size: var(--fs-ui); }
-.install-status { margin: 4px 0 12px 60px; display: flex; flex-direction: column; gap: 10px; }
-.install-status .line { display: flex; align-items: center; gap: 12px; }
+.install-status { margin: var(--sp-4) 0 var(--sp-12) var(--row-indent); display: flex; flex-direction: column; gap: var(--sp-10); }
+.install-status .line { display: flex; align-items: center; gap: var(--sp-12); }
 .install-status .line span { flex: 1; min-width: 0; }
 
 /* Mods */
-.mod-groups { margin-top: 6px; }
-.mods-none { margin: 10px 0; color: var(--text-muted); font-size: var(--fs-ui); }
+.mod-groups { margin-top: var(--sp-6); }
+.mods-none { margin: var(--sp-10) 0; color: var(--text-muted); font-size: var(--fs-ui); }
 .row .sub.danger { white-space: normal; }
 .row .main .sub { overflow: hidden; text-overflow: ellipsis; }
 /* An icon with a tip on hover or focus: where a mod in "Other mods" runs. */
-.sites-icon { position: relative; display: inline-flex; vertical-align: -2px; margin-left: 6px; color: var(--text-faint); cursor: default; border-radius: var(--r-xs); }
+.sites-icon { position: relative; display: inline-flex; vertical-align: -2px; margin-left: var(--sp-6); color: var(--text-faint); cursor: default; border-radius: var(--r-xs); }
 .sites-icon:hover, .sites-icon:focus-visible { color: var(--text); }
 .sites-icon .tip {
   display: none; position: absolute; z-index: 10; top: calc(100% + 6px); left: -10px;
-  flex-direction: column; gap: 2px; padding: 8px 12px; max-width: 320px;
+  flex-direction: column; gap: var(--sp-2); padding: var(--sp-8) var(--sp-12); max-width: 320px;
   background: var(--popover); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-pop);
-  font-size: var(--fs-meta); font-weight: 400; line-height: 1.45; color: var(--text); white-space: nowrap;
+  font-size: var(--fs-meta); font-weight: 400; line-height: var(--lh-text); color: var(--text); white-space: nowrap;
 }
 .sites-icon .tip-label { color: var(--text-muted); }
 .sites-icon:hover .tip, .sites-icon:focus-visible .tip { display: flex; }
-.confirm .actions { display: flex; gap: 8px; flex: none; }
+.confirm .actions { display: flex; gap: var(--sp-8); flex: none; }
 /* No mods yet: a dashed panel where the mods will go, unlike a row of content. */
-.mods-empty { margin-top: 6px; padding: 32px 24px 28px; border: 1px dashed var(--line); border-radius: var(--r-xl); display: flex; flex-direction: column; align-items: center; text-align: center; }
-.mods-empty .art { color: var(--text-faint); max-width: 100%; height: auto; margin-bottom: 18px; }
-.mods-empty h3 { margin: 0; font-size: var(--fs-group); line-height: 1.4; font-weight: 600; }
-.mods-empty p { margin: 2px 0 16px; font-size: var(--fs-ui); color: var(--text-muted); }
+.mods-empty { margin-top: var(--sp-6); padding: var(--sp-32); border: 1px dashed var(--line); border-radius: var(--r-xl); display: flex; flex-direction: column; align-items: center; text-align: center; }
+.mods-empty .art { color: var(--text-faint); max-width: 100%; height: auto; margin-bottom: var(--sp-16); }
+.mods-empty h3 { margin: 0; font-size: var(--fs-group); line-height: var(--lh-ui); font-weight: 600; }
+.mods-empty p { margin: var(--sp-2) 0 var(--sp-16); font-size: var(--fs-ui); color: var(--text-muted); }
 .mods-empty .chips { justify-content: center; }
 .mods-status:empty { display: none; }
-.mods-status { margin-top: 14px; display: flex; flex-direction: column; gap: 4px; }
+.mods-status { margin-top: var(--sp-14); display: flex; flex-direction: column; gap: var(--sp-4); }
 
 /* Install a mod from the web */
-.install-body { outline: none; padding: 4px 24px 24px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; }
+.install-body { outline: none; padding: var(--sp-4) var(--sp-24) var(--sp-24); display: flex; flex-direction: column; gap: var(--sp-16); overflow-y: auto; }
 .install-body .name { font-size: var(--fs-group); font-weight: 600; }
-.install-body dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; font-size: var(--fs-ui); }
+.install-body dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-8) var(--sp-16); font-size: var(--fs-ui); }
 .install-body dt { color: var(--text-muted); }
 .install-body dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.install-body .actions { display: flex; justify-content: flex-end; gap: 8px; }
+.install-body .actions { display: flex; justify-content: flex-end; gap: var(--sp-8); }
 
 /* Authenticate an agent */
 .dialog[open] { display: flex; flex-direction: column; }
-.dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 16px 8px 24px; }
-.dialog-head h2 { margin: 0; font-size: var(--fs-section); font-weight: 600; letter-spacing: -0.01em; flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-20) var(--sp-16) var(--sp-8) var(--sp-24); }
+.dialog-head h2 { margin: 0; font-size: var(--fs-section); line-height: var(--lh-heading); font-weight: 600; letter-spacing: -0.015em; flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-12); }
 .dialog-head h2 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#auth-dialog .dialog-head { gap: 8px; }
+#auth-dialog .dialog-head { gap: var(--sp-8); }
 
 /* An agent's Install and Authenticate screens */
-.agent-flow { display: flex; flex-direction: column; gap: 20px; padding: 8px 24px 24px; min-height: 0; }
-.flow-body { display: flex; flex-direction: column; gap: 12px; font-size: var(--fs-ui); line-height: 1.5; min-height: 0; }
+.agent-flow { display: flex; flex-direction: column; gap: var(--sp-20); padding: var(--sp-8) var(--sp-24) var(--sp-24); min-height: 0; }
+.flow-body { display: flex; flex-direction: column; gap: var(--sp-12); font-size: var(--fs-ui); line-height: var(--lh-text); min-height: 0; }
 .flow-body p { margin: 0; }
-.flow-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.install-progress { display: flex; flex-direction: column; gap: 10px; }
-.flow-body .browser { display: flex; align-items: center; gap: 10px; color: var(--text-muted); }
+.flow-actions { display: flex; justify-content: flex-end; gap: var(--sp-8); }
+.install-progress { display: flex; flex-direction: column; gap: var(--sp-10); }
+.flow-body .browser { display: flex; align-items: center; gap: var(--sp-10); color: var(--text-muted); }
 /* The welcome page's agent list */
-.add-list { overflow-y: auto; padding: 0 12px 16px; display: flex; flex-direction: column; gap: 2px; }
+.add-list { overflow-y: auto; padding: 0 var(--sp-12) var(--sp-16); display: flex; flex-direction: column; gap: var(--sp-2); }
 .add-list .option { min-height: 52px; }
 .add-list .option[disabled] { cursor: default; background: transparent; }
-.add-list .tile { width: 28px; height: 28px; border-radius: var(--r-md); font-size: 13px; }
+.add-list .tile { width: 28px; height: 28px; border-radius: var(--r-md); font-size: var(--fs-meta); }
 .add-list .tile img { width: 18px; height: 18px; }
 /* Install appears on hover (or keyboard focus); it's always there to tab to. */
 .add-list .option { cursor: default; }
-.add-list .option .btn { height: 30px; padding: 0 12px; opacity: 0; }
+.add-list .option .btn { height: 30px; padding: 0 var(--sp-12); opacity: 0; }
 .add-list .option:hover .btn, .add-list .option:focus-within .btn, .add-list .option .btn.shown { opacity: 1; }
 /* An agent to install: logo and name, then at the right the agent behind it ("via Antigravity"), or
    Installed. Install fades in over it on hover or keyboard focus. */
-.add-list .agent-choice { min-height: 44px; padding: 6px 12px 6px 12px; }
+.add-list .agent-choice { min-height: 44px; padding: var(--sp-6) var(--sp-12) var(--sp-6) var(--sp-12); }
 .agent-choice > .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-choice .end { flex: none; margin-left: auto; max-width: 45%; display: grid; align-items: center; justify-items: end; }
 .agent-choice .end > * { grid-area: 1 / 1; }
-.agent-choice .free { flex: none; height: 22px; padding: 0 8px; }
+.agent-choice .free { flex: none; height: 22px; padding: 0 var(--sp-8); }
 .add-list .agent-choice:hover .free { background: var(--surface-hover); } /* the row turns --surface */
 .agent-choice .status { font-size: var(--fs-meta); color: var(--text-muted); white-space: nowrap; }
 .agent-choice .via { font-size: var(--fs-meta); color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
@@ -101,7 +101,7 @@
 /* Faded out, the via text still paints over Install (opacity makes it a layer of
    its own), so clicks go through it. */
 .agent-choice .via { pointer-events: none; }
-.add-list .installed { height: 24px; gap: 4px; padding: 0 10px 0 8px; } /* a .pill, so it doesn't read as "via" text */
+.add-list .installed { height: 24px; gap: var(--sp-4); padding: 0 var(--sp-10) 0 var(--sp-8); } /* a .pill, so it doesn't read as "via" text */
 
 
 

@@ -1,6 +1,6 @@
 ---
 name: eyepatch-browser-testing
-description: Run Eyepatch in a real Chromium, headless or in a window on a virtual display, call its browser tools directly, and record the screen to see what users see (Chrome's own UI, infobars, the side panel, the page moving). Use to check an extension change in the browser, beyond unit tests, and whenever something only shows in a real window.
+description: Open Eyepatch's real pages (side panel, Settings, welcome page) in Chromium with Eyepatch Agent Bridge and an agent connected, screenshot them in light and dark (also against another branch), call its browser tools, or record the screen to see Chrome's own UI. Handy after a change in extension/, UI or behavior, and worth reaching for before concluding a page can only be seen inside a user's Chrome.
 ---
 
 # Testing Eyepatch in a real browser
@@ -12,6 +12,27 @@ installed Playwright can't find. If the repository's Playwright wants another
 Chromium than the preinstalled one ("Executable doesn't exist"), point the
 test at it: `CHROMIUM_PATH=/opt/pw-browsers/chromium` (the cloud environment
 sets this).
+
+## Screenshots of every page
+
+```bash
+npm run screenshots -- --against main
+```
+
+`scripts/screenshots.mjs` loads the extension with Agent Bridge, the fake
+agent and a few sample mods, and captures in light and dark: the welcome
+page, Settings (and a mod's ⋮ menu), and the side panel (empty, after a chat
+with tool calls and a Markdown reply, and with the More menu open). With
+`--against <ref>` it captures that ref too and writes `pair-*.png`, the ref on
+the left, which makes a UI change easy to review. `--out <dir>` picks the
+folder (the scratchpad suits it); otherwise it prints a temporary one. To see
+another state (a dialog, an error, a long thread), the script is a good
+starting point to copy.
+
+Served over plain HTTP, `design.html` (every component) and the canned
+demos (`sidepanel.html?demo`, `options.html?demo`; the README lists them)
+show the UI without the extension. These screenshots show the real pages
+instead, with what Agent Bridge and an agent actually report.
 
 ## The end-to-end test
 
