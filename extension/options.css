@@ -109,23 +109,35 @@
 /* Agents from agents.json: the command they run, in mono. */
 .row .sub.mono, .menu-label.mono { font-family: var(--mono); font-size: var(--fs-meta); font-weight: 400; }
 .menu-label.mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
-/* Under the agent list: a row to use an agent you already have, lined up with the agents. */
+/* Under the agent list: a row to add a custom agent, lined up with the agents. */
 .add-agent { width: 100%; border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.add-agent .name { color: var(--text-muted); }
-.add-agent .tile { color: var(--text-muted); }
+.add-agent .name, .add-agent .tile { color: var(--text-muted); }
 .add-agent:hover .name, .add-agent:hover .tile { color: var(--text); }
+/* A tip under a button, on hover (after a moment) or keyboard focus. */
+.tip-host { position: relative; display: inline-flex; }
+#agents-status .tip-host { display: flex; }
+.tip-host .tip {
+  position: absolute; z-index: 10; top: calc(100% + var(--sp-6)); left: 50%; transform: translateX(-50%); width: max-content; max-width: 300px;
+  padding: var(--sp-8) var(--sp-12); background: var(--popover); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-pop);
+  font-size: var(--fs-meta); font-weight: 400; line-height: var(--lh-text); color: var(--text); text-align: left; white-space: normal;
+  visibility: hidden; opacity: 0; pointer-events: none;
+}
+#agents-status .tip-host .tip { left: var(--row-indent); transform: none; top: calc(100% - var(--sp-10)); }
+.tip-host:hover .tip { visibility: visible; opacity: 1; transition: opacity .12s .5s, visibility 0s .5s; }
+.tip-host:has(:focus-visible) .tip { visibility: visible; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .tip-host:hover .tip { transition: visibility 0s .5s; } }
 /* Its two steps (Settings' dialog and the welcome page). */
-.existing-step { display: flex; flex-direction: column; gap: 16px; font-size: var(--fs-ui); line-height: 1.5; }
+.existing-step { display: flex; flex-direction: column; gap: var(--sp-16); font-size: var(--fs-ui); line-height: var(--lh-text); }
 .existing-step p { margin: 0; }
 .existing-step code { font-family: var(--mono); font-size: var(--fs-meta); }
-.existing-copy .btn { gap: 6px; }
+.existing-copy .btn { gap: var(--sp-6); }
 .existing-foot { color: var(--text-muted); }
 .existing-foot a { color: inherit; text-underline-offset: 3px; }
-.found-agent { display: flex; flex-direction: column; gap: 4px; }
+.found-agent { display: flex; flex-direction: column; gap: var(--sp-4); }
 .found-agent .row.agent { min-height: 0; }
-.found-agent .sub { display: flex; align-items: center; gap: 6px; }
-.found-agent dl { margin: 0 0 0 60px; display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; }
+.found-agent .sub { display: flex; align-items: center; gap: var(--sp-6); }
+.found-agent dl { margin: 0 0 0 var(--row-indent); display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-6) var(--sp-16); }
 .found-agent dt { color: var(--text-muted); }
 .found-agent dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.found-fix { margin: 8px 0 0 60px; }
-.found-fix .btn { gap: 6px; }
+.found-fix { margin: var(--sp-8) 0 0 var(--row-indent); }
+.found-fix .btn { gap: var(--sp-6); }

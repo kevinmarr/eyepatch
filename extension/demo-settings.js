@@ -6,7 +6,7 @@
 // ?demo=walk plays out first run on the welcome page, step by step.
 // ?demo=fresh: right after setup, with installs and sign-ins that play out.
 // Add &os=win (or linux, cros) for other install commands.
-// Custom agents (agents.json) are in ?demo. "Use an agent you already have"
+// Custom agents (agents.json) are in ?demo. "Add a custom agent"
 // (Settings, and the welcome page's agent step: ?demo=partial&setup): copying
 // the prompt stands in for your agent, which adds Pi a moment later. In ?demo
 // it adds Goose, which doesn't start until you copy the prompt to fix it.

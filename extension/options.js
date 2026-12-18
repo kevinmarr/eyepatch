@@ -5,7 +5,7 @@
 import { fillIcons, icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
 import {
-  AgentFlow, DEMO, EXAMPLES, accountLine, bridgeStep, copyFrom, ExistingFlow, installName, installProgress, installedAgents,
+  AgentFlow, addCustomAgentButton, DEMO, EXAMPLES, accountLine, bridgeStep, copyFrom, ExistingFlow, installName, installProgress, installedAgents,
   openExtensionSettings, openWithPanel, tile,
 } from "./setup-ui.js";
 const demo = DEMO ? await import("./demo-settings.js") : null;
@@ -342,7 +342,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 // Under the list: the agent list couldn't be fetched; agents.json couldn't be
-// read; and a row to use an agent you already have, which opens its dialog.
+// read; and a row to add a custom agent, which opens its dialog.
 function renderAgentsStatus(s) {
   const error = s.connected && s.agents?.registryError;
   const fileError = s.connected && s.agents?.customFile?.error;
@@ -355,7 +355,7 @@ function renderAgentsStatus(s) {
       `<div class="actions"><button type="button" class="btn" data-do="agents-file">Open</button></div></div>`;
   }
   if (s.connected && s.agents && !s.agents.custom) {
-    html += `<button type="button" class="row agent add-agent" data-do="existing"><span class="tile outline">${icon("plus", { size: 18 })}</span><span class="main"><span class="name">Use an agent you already have</span></span></button>`;
+    html += addCustomAgentButton("row agent add-agent", `<span class="tile outline">${icon("plus", { size: 18 })}</span><span class="main"><span class="name">Add a custom agent</span></span>`);
   }
   if ($("agents-status").dataset.html !== html) $("agents-status").innerHTML = $("agents-status").dataset.html = html;
 }
@@ -369,7 +369,7 @@ $("agents-status").addEventListener("click", (e) => {
   }
 });
 
-// ---------- use an agent you already have ----------
+// ---------- add a custom agent ----------
 // The welcome page's two steps, in a dialog: copy the prompt, then Finish once
 // the agent it adds to agents.json has started.
 
@@ -383,7 +383,10 @@ function renderExisting(s) {
   }
   if (!dialog.open) dialog.showModal();
   const screen = existing.screen(s);
-  const finish = screen.step === "found" ? `<div class="flow-actions"><button type="button" class="btn primary" data-do="finish"${screen.ready ? "" : " disabled"}>Finish</button></div>` : "";
+  const finish =
+    screen.step === "found"
+      ? `<div class="flow-actions"><button type="button" class="btn quiet" data-do="back">Back</button><button type="button" class="btn primary" data-do="finish"${screen.ready ? "" : " disabled"}>Finish</button></div>`
+      : "";
   const key = screen.title + screen.html + finish;
   if (existingKey === key) return;
   existingKey = key;
@@ -403,6 +406,10 @@ $("existing-body").addEventListener("click", (e) => {
   // The demo stands in for your agent, which adds itself to agents.json.
   if (copy && DEMO) post({ type: "demo_existing" });
   if (e.target.closest("[data-do=finish]")) $("existing-dialog").close();
+  if (e.target.closest("[data-do=back]")) {
+    existing.back(state);
+    rerender();
+  }
 });
 
 // ---------- authenticate ----------

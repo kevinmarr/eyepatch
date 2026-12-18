@@ -6,7 +6,7 @@
 import { icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
 import {
-  AgentFlow, DEMO, EXAMPLES, PLATFORM, agentChoices, agentOption, bridgeStep, copyFrom, ExistingFlow, installedAgents,
+  AgentFlow, addCustomAgentButton, DEMO, EXAMPLES, PLATFORM, agentChoices, agentOption, bridgeStep, copyFrom, ExistingFlow, installedAgents,
   openExtensionSettings, openWithPanel, readyAgent, spinner,
 } from "./setup-ui.js";
 
@@ -26,7 +26,7 @@ let step = null;
 let bodyKey = "";
 let downloaded = false; // the installer (macOS .pkg, Windows .exe) was downloaded
 let pinned = false;
-const existing = new ExistingFlow(); // "Use an agent you already have"
+const existing = new ExistingFlow(); // "Add a custom agent"
 
 const post = (msg) => port.postMessage(msg);
 const rerender = () => render();
@@ -98,14 +98,14 @@ function render() {
   }
 }
 
-/** An agent you already have, in agents.json: copy the prompt, then Finish once
- * Agent Bridge finds the agent and it starts. Back returns to the agent list. */
+/** A custom agent, in agents.json: copy the prompt, then Finish once Agent Bridge
+ * finds the agent and it starts. Back goes to the prompt, then the agent list. */
 function existingScreen(s) {
   const screen = existing.screen(s);
   const finish = screen.step === "found" ? `<button type="button" class="btn primary" data-do="existing-finish"${screen.ready ? "" : " disabled"}>Finish</button>` : "";
   return {
     title: screen.title,
-    body: screen.html + `<div class="center"><div class="flow-actions"><button type="button" class="btn quiet" data-do="existing-back">Back</button>${finish}</div></div>`,
+    body: screen.html + `<div class="center"><div class="flow-actions"><button type="button" class="btn quiet" data-do="${screen.step === "found" ? "existing-prompt" : "existing-back"}">Back</button>${finish}</div></div>`,
   };
 }
 
@@ -157,7 +157,7 @@ const SCREENS = {
     return {
       title,
       sub,
-      body: `<div class="add-list" role="list">${list}</div><div class="center"><button type="button" class="btn quiet" data-do="existing">Use an agent you already have</button></div>`,
+      body: `<div class="add-list" role="list">${list}</div><div class="center">${addCustomAgentButton("btn quiet", "Add a custom agent")}</div>`,
     };
   },
 
@@ -208,6 +208,7 @@ $("step-body").addEventListener("click", (e) => {
   if (what === "refresh") post({ type: "agents_refresh" });
   if (what === "existing") existing.open(state);
   if (what === "existing-back" || what === "existing-finish") existing.close();
+  if (what === "existing-prompt") existing.back(state);
   if (what?.startsWith("existing")) render();
   const add = t.closest("[data-add]")?.dataset.add;
   if (add) agentFlow.install(add);

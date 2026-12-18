@@ -112,7 +112,7 @@ export function installedAgents(s) {
   return agents.custom ? [{ id: "custom", name: s.auths.custom?.agent ?? "Custom agent", icon: null, custom: true }] : agents.list.filter((a) => a.installedVersion);
 }
 
-// ---------- agents you already have (agents.json) ----------
+// ---------- custom agents (agents.json) ----------
 // Agent Bridge lists the agents in ~/.eyepatch/agents.json after the supported
 // ones, each with `custom: true` and what it read from the file: `command`,
 // `args` and `envNames` (the names of its `env`, never their values). One that
@@ -126,6 +126,12 @@ export const customAgents = (s) => (s.agents?.list ?? []).filter((a) => a.custom
 export const customFilePath = (s) => s.agents?.customFile?.path ?? "~/.eyepatch/agents.json";
 
 const ACP_AGENTS = "https://agentclientprotocol.com/get-started/registry";
+export const CUSTOM_AGENT_TIP = "Connect Eyepatch to a coding agent you’ve already installed on your computer, using Agent Client Protocol";
+
+/** "Add a custom agent", with its tip on hover or focus. `cls`: the button's classes; `inner`: its content. */
+export const addCustomAgentButton = (cls, inner) =>
+  `<span class="tip-host"><button type="button" class="${cls}" data-do="existing" aria-describedby="custom-agent-tip">${inner}</button>` +
+  `<span class="tip" id="custom-agent-tip" role="tooltip">${CUSTOM_AGENT_TIP}</span></span>`;
 const ZED_FORMAT = "https://zed.dev/docs/ai/external-agents";
 
 // Given to the agent you want to use, which knows how it starts as an ACP agent.
@@ -135,7 +141,7 @@ const prompt = (path) =>
   `Use the command that starts you as an ACP agent, with its full path if it's not on the standard PATH. Keep any agents already in the file.`;
 
 /**
- * Using an agent you already have, in two steps: copy a prompt for your agent,
+ * Adding a custom agent, in two steps: copy a prompt for your agent,
  * which adds itself to agents.json; once Agent Bridge finds a new agent there,
  * what it read and whether the agent started, with Finish. Shared by the
  * welcome page and Settings' dialog. `active` while it's open.
@@ -153,6 +159,11 @@ export class ExistingFlow {
     this.active = false;
   }
 
+  /** From the agent it found back to the prompt, for another agent. */
+  back(s) {
+    this.known = new Set(customAgents(s).map((a) => a.id));
+  }
+
   /** Agents added since it opened. */
   added(s) {
     return customAgents(s).filter((a) => !this.known.has(a.id));
@@ -165,10 +176,10 @@ export class ExistingFlow {
     if (!added.length) {
       return {
         step: "prompt",
-        title: "Use an agent you already have",
+        title: "Add a custom agent",
         html:
           `<div class="existing-step">` +
-          `<p>Give this prompt to the agent you want to use. It will add itself to <code>${esc(customFilePath(s))}</code>.</p>` +
+          `<p>Give this prompt to the coding agent you want to use. It will add itself to <code>${esc(customFilePath(s))}</code>.</p>` +
           `<div class="existing-copy"><button type="button" class="btn primary" data-copy="${esc(prompt(customFilePath(s)))}">${icon("copy", { size: 15 })}Copy prompt</button></div>` +
           (fileError ? `<p class="error-text">agents.json: ${esc(fileError)}</p>` : "") +
           `<p class="existing-foot">Works with any <a href="${ACP_AGENTS}" target="_blank" rel="noopener">ACP agent</a>, in the same format as <a href="${ZED_FORMAT}" target="_blank" rel="noopener">Zed’s agent_servers</a>.</p>` +
