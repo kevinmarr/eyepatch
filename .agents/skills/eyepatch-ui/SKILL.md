@@ -221,10 +221,10 @@ at `--fs-meta` too.
   installed but not authenticated has an "Authenticate" `.btn`. An agent
   with a free tier has a small `.pill.free` after its name ("Free with
   Google account"), for people without an AI subscription, until it's
-  installed. Same list on the welcome page) → "Installing Cursor": progress in place
-  ("Downloading Cursor (84 MB of 176 MB)…" and a `.progress` bar) →
+  installed. Same list on the welcome page) → "Installing Grok": progress in place
+  ("Downloading Grok (84 MB of 176 MB)…" and a `.progress` bar) →
   "Checking authentication…" → closes if the agent is authenticated, else
-  "Authenticate Cursor". Closing during an install leaves it running, shown
+  "Authenticate Grok". Closing during an install leaves it running, shown
   under the agent list. Every screen reached from the list has "Back" to
   the list (on the welcome page too, where there's no ×); an install
   carries on.

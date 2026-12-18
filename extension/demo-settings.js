@@ -19,7 +19,7 @@ const list = [
   agent("codex-acp", "ChatGPT", "Codex", "0.5.0"),
   { ...agent("antigravity-acp", "Gemini", "Antigravity"), free: "Free with Google account" },
   agent("github-copilot-cli", "Copilot", "Copilot CLI", "1.0.128"),
-  agent("cursor", "Grok", "Grok Build", "1.2.0"),
+  agent("grok-build", "Grok", "Grok Build", "1.2.0"),
 ];
 // Each agent offers one sign-in (Agent Bridge picks it).
 const methods = [{ id: "claude-ai-login", name: "Claude Subscription", description: "Use Claude subscription", kind: "terminal" }];
@@ -39,7 +39,7 @@ const full = {
       methods: [{ id: "copilot-login", name: "Log in with Copilot CLI", kind: "terminal" }],
       signIn: { methodId: "copilot-login", name: "Log in with Copilot CLI", output: "To authenticate, visit https://github.com/login/device and enter code 1A2B-3C4D." },
     },
-    cursor: { agent: "Grok", state: "unauthenticated", accounts: [], methods: [{ id: "cursor_cli_login", name: "Cursor Login", kind: "terminal" }], error: "the link expired" },
+    "grok-build": { agent: "Grok", state: "unauthenticated", accounts: [], methods: [{ id: "grok_cli_login", name: "Grok Login", kind: "terminal" }], error: "the link expired" },
   },
   modsFolder: { path: "/Users/person/.eyepatch/mods", display: "~/.eyepatch/mods", custom: false, missing: false },
   modUpdates: { mods: { "kl-wine-searcher.user.js": { version: "2.1.0" }, "dark-mode.user.css": { edited: true }, "search-hide-ai.user.js": { error: "HTTP 404" } } },
@@ -82,39 +82,39 @@ const scripts = { ...partial, userScripts: false };
 
 // The Add an agent dialog's screens: state changes, and where the dialog is.
 const more = {
-  cursor: { installedVersion: null },
+  "grok-build": { installedVersion: null },
 };
 const catalog = list.map((a) => ({ ...a, ...more[a.id] }));
-const installing = (phase, more = {}) => ({ agents: { installing: { id: "cursor", name: "Grok", phase, received: 0, total: null, update: false, ...more } } });
-const cursorAuth = (more = {}) => ({ auths: { cursor: { agent: "Grok", state: "unauthenticated", accounts: [], methods: [{ id: "cursor_cli_login", name: "Cursor Login", kind: "terminal" }], ...more } } });
+const installing = (phase, more = {}) => ({ agents: { installing: { id: "grok-build", name: "Grok", phase, received: 0, total: null, update: false, ...more } } });
+const grokAuth = (more = {}) => ({ auths: { "grok-build": { agent: "Grok", state: "unauthenticated", accounts: [], methods: [{ id: "grok_cli_login", name: "Grok Login", kind: "terminal" }], ...more } } });
 const claudeAuth = (more = {}) => ({ auths: { "claude-acp": { agent: "Claude", state: "unauthenticated", accounts: [], methods, ...more } } });
-const installed = { agents: { list: catalog.map((a) => (a.id === "cursor" ? { ...a, installedVersion: "2026.12.02" } : a)) } };
+const installed = { agents: { list: catalog.map((a) => (a.id === "grok-build" ? { ...a, installedVersion: "1.0.116" } : a)) } };
 const loginOutput =
-  "Starting login process...\nAuthenticating with Cursor...\nWaiting for browser authentication...\nOpen a browser and navigate to this link: https://cursor.com/loginDeepControl?challenge=p1Yzq7_lVpxPZ6JZ&uuid=075f69be-44de-4ce8&mode=login&redirectTarget=cli";
+  "Signing in with Grok...\n\nOpen this URL to sign in:\n  https://auth.x.ai/oauth2/authorize?response_type=code&client_id=b1a00492&redirect_uri=http%3A%2F%2F127.0.0.1%3A33587%2Fcallback&referrer=grok-build";
 export const SCREENS = {
   pick: { flow: null },
-  "pick-hover": { flow: null, focus: "cursor" }, // Install shows on hover; focus stands in for it
-  "install-starting": { flow: { screen: "install", id: "cursor" } },
-  downloading: { flow: { screen: "install", id: "cursor" }, ...installing("downloading", { received: 84e6, total: 175.7e6 }) },
-  "downloading-node": { flow: { screen: "install", id: "cursor" }, ...installing("node", { received: 12e6, total: 48e6 }) },
-  unpacking: { flow: { screen: "install", id: "cursor" }, ...installing("extracting") },
-  "waiting-for-other-install": { flow: { screen: "install", id: "cursor" }, ...installing("waiting") },
-  "install-failed": { flow: { screen: "install", id: "cursor" }, agents: { installError: { id: "cursor", message: "the download's checksum didn't match" } } },
-  "checking-after-install": { flow: { screen: "auth", id: "cursor", started: false, since: Infinity }, ...installed, ...cursorAuth({ state: "unknown" }) },
-  starting: { flow: { screen: "auth", id: "cursor", started: true }, ...installed, ...cursorAuth() },
-  terminal: { flow: { screen: "auth", id: "cursor", started: true, seen: true }, ...installed, ...cursorAuth({ signIn: { methodId: "cursor_cli_login", name: "Cursor Login", output: loginOutput } }) },
+  "pick-hover": { flow: null, focus: "grok-build" }, // Install shows on hover; focus stands in for it
+  "install-starting": { flow: { screen: "install", id: "grok-build" } },
+  downloading: { flow: { screen: "install", id: "grok-build" }, ...installing("downloading", { received: 84e6, total: 175.7e6 }) },
+  "downloading-node": { flow: { screen: "install", id: "grok-build" }, ...installing("node", { received: 12e6, total: 48e6 }) },
+  unpacking: { flow: { screen: "install", id: "grok-build" }, ...installing("extracting") },
+  "waiting-for-other-install": { flow: { screen: "install", id: "grok-build" }, ...installing("waiting") },
+  "install-failed": { flow: { screen: "install", id: "grok-build" }, agents: { installError: { id: "grok-build", message: "the download's checksum didn't match" } } },
+  "checking-after-install": { flow: { screen: "auth", id: "grok-build", started: false, since: Infinity }, ...installed, ...grokAuth({ state: "unknown" }) },
+  starting: { flow: { screen: "auth", id: "grok-build", started: true }, ...installed, ...grokAuth() },
+  terminal: { flow: { screen: "auth", id: "grok-build", started: true, seen: true }, ...installed, ...grokAuth({ signIn: { methodId: "grok_cli_login", name: "Grok Login", output: loginOutput } }) },
   "terminal-with-code": {
     flow: { screen: "auth", id: "claude-acp", started: true, seen: true },
     ...claudeAuth({ signIn: { methodId: "claude-ai-login", name: "Claude Subscription", output: "Browser didn't open? Use the url below to sign in:\n\nhttps://claude.ai/oauth/authorize?code=true&client_id=9d1c250a&response_type=code\n\nPaste code here if prompted >" } }),
   },
   browser: { flow: { screen: "auth", id: "claude-acp", started: true, seen: true }, ...claudeAuth({ signIn: { methodId: "claude-ai-login", name: "Claude Subscription", output: "" } }) },
-  restarting: { flow: { screen: "auth", id: "cursor", started: true, seen: true }, ...installed, ...cursorAuth({ state: "authenticated", restartPending: true }) },
-  "checking-after-auth": { flow: { screen: "auth", id: "cursor", started: true, seen: true }, ...installed, ...cursorAuth({ state: "unknown" }) },
+  restarting: { flow: { screen: "auth", id: "grok-build", started: true, seen: true }, ...installed, ...grokAuth({ state: "authenticated", restartPending: true }) },
+  "checking-after-auth": { flow: { screen: "auth", id: "grok-build", started: true, seen: true }, ...installed, ...grokAuth({ state: "unknown" }) },
   // The dialog closed: on the page.
   "closed-during-install": { flow: undefined, ...installing("downloading", { received: 84e6, total: 175.7e6 }) },
-  "closed-not-authenticated": { flow: undefined, ...installed, ...cursorAuth() },
-  "already-authenticated": { flow: { screen: "auth", id: "cursor", started: true, seen: true, already: true }, ...installed, ...cursorAuth({ state: "authenticated", accounts: [{ label: "person@example.com" }] }) },
-  "auth-failed": { flow: { screen: "auth", id: "cursor", started: true, seen: true }, ...installed, ...cursorAuth({ error: "it didn't finish (exit 1). Login timed out" }) },
+  "closed-not-authenticated": { flow: undefined, ...installed, ...grokAuth() },
+  "already-authenticated": { flow: { screen: "auth", id: "grok-build", started: true, seen: true, already: true }, ...installed, ...grokAuth({ state: "authenticated", accounts: [{ label: "person@example.com" }] }) },
+  "auth-failed": { flow: { screen: "auth", id: "grok-build", started: true, seen: true }, ...installed, ...grokAuth({ error: "it didn't finish (exit 1). Login timed out" }) },
 };
 const screen = variant === "dialog" ? (SCREENS[new URLSearchParams(location.search).get("screen")] ?? SCREENS.pick) : null;
 /** Where the dialog opens, for ?demo=dialog. */

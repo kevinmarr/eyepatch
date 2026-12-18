@@ -90,8 +90,9 @@ pub struct AuthDeps {
     pub launch_spec: Box<dyn Fn() -> Option<LaunchSpec>>,
     /// Restart the agent process so it picks up new credentials, once no chat is mid-reply.
     pub restart_agent: Box<dyn Fn()>,
-    /// Arguments to the agent's command that sign it out (`agents::sign_out_args`).
-    pub sign_out_args: Box<dyn Fn() -> Option<&'static [&'static str]>>,
+    /// The command that signs the agent out, for those that need it
+    /// (`agents::sign_out_args` on the agent's own command).
+    pub sign_out: Box<dyn Fn() -> Option<LaunchSpec>>,
     /// Restart the agent process now, resolving once it has started.
     pub restart_now: Box<dyn Fn() -> Pin<Box<dyn Future<Output = ()>>>>,
 }
@@ -339,7 +340,7 @@ impl Auth {
             let caps = &self.st.borrow().caps;
             !caps["logout"].is_null() && caps["logout"] != false
         };
-        let command = (self.deps.sign_out_args)().zip((self.deps.launch_spec)());
+        let command = (self.deps.sign_out)();
         let conn = if command.is_none() && logout { (self.deps.conn)() } else { None };
         if command.is_none() && conn.is_none() {
             return true;
@@ -357,7 +358,7 @@ impl Auth {
         });
         self.send();
         let name = self.st.borrow().agent_name.clone();
-        let Some((args, spec)) = command else {
+        let Some(spec) = command else {
             crate::info!("[auth] signing out first: logout");
             let conn = conn.expect("checked above");
             let result = tokio::time::timeout(Duration::from_secs(30), conn.request("logout", json!({}))).await;
@@ -373,8 +374,8 @@ impl Auth {
             self.fail(&format!("couldn't sign out of {name} first ({failure})"));
             return false;
         };
-        crate::info!("[auth] signing out first: {} {}", proc_name(&spec.cmd), args.join(" "));
-        let run = Command::new(&spec.cmd).args(args).current_dir(mods_dir()).envs(&spec.env).stdin(Stdio::null()).kill_on_drop(true).output();
+        crate::info!("[auth] signing out first: {} {}", proc_name(&spec.cmd), spec.args.join(" "));
+        let run = Command::new(&spec.cmd).args(&spec.args).current_dir(mods_dir()).envs(&spec.env).stdin(Stdio::null()).kill_on_drop(true).output();
         let result = tokio::time::timeout(Duration::from_secs(30), run).await;
         if self.current_sign_in() != Some(id) {
             return false; // cancelled
@@ -636,6 +637,8 @@ mod tests {
 
     /// The same, for an agent that signs out with `sh <sign_out>` first.
     fn manager_signing_out(script: &str, sign_out: Option<&'static [&'static str]>) -> Fixture {
+        let sign_out =
+            sign_out.map(|args| LaunchSpec { cmd: "sh".into(), args: args.iter().map(|a| a.to_string()).collect(), env: Default::default() });
         let sent = Rc::new(RefCell::new(Vec::new()));
         let restarts = Rc::new(Cell::new(0));
         let restarted_now = Rc::new(Cell::new(0));
@@ -646,7 +649,7 @@ mod tests {
             conn: Box::new(|| None),
             launch_spec: Box::new(move || Some(LaunchSpec { cmd: "sh".into(), args: vec!["-c".into(), script.clone()], env: Default::default() })),
             restart_agent: Box::new(move || r.set(r.get() + 1)),
-            sign_out_args: Box::new(move || sign_out),
+            sign_out: Box::new(move || sign_out.clone()),
             restart_now: Box::new(move || {
                 rn.set(rn.get() + 1);
                 Box::pin(async {})
@@ -762,7 +765,7 @@ mod tests {
             }),
             launch_spec: Box::new(|| None),
             restart_agent: Box::new(|| {}),
-            sign_out_args: Box::new(|| None),
+            sign_out: Box::new(|| None),
             restart_now: Box::new(|| Box::pin(async {})),
         });
         auth.on_initialized(&json!({

@@ -89,7 +89,7 @@ export function mark({ size = 48, cls = "", label = "" } = {}) {
 }
 
 // Agents are named for the AI you sign in with, so where the registry's icon is
-// the harness's (Antigravity, Grok Build) show that AI's logo instead. Paths are
-// relative to the extension's pages, which all sit at its root.
-const LOGOS = { "antigravity-acp": "ui/logos/gemini.svg", cursor: "ui/logos/grok.svg" };
+// the harness's (Antigravity) show that AI's logo instead. Paths are relative to
+// the extension's pages, which all sit at its root.
+const LOGOS = { "antigravity-acp": "ui/logos/gemini.svg" };
 export const logoSrc = (a) => LOGOS[a.id] ?? a.icon;

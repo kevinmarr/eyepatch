@@ -24,7 +24,8 @@ Agent icons from the ACP registry
 https://cdn.agentclientprotocol.com/registry/v1/latest/claude-acp.svg
 https://cdn.agentclientprotocol.com/registry/v1/latest/codex-acp.svg
 https://cdn.agentclientprotocol.com/registry/v1/latest/github-copilot-cli.svg
+https://cdn.agentclientprotocol.com/registry/v1/latest/grok-build.svg
 
-Gemini and Grok logos from Lobe Icons (MIT), bundled in extension/ui/logos
+Gemini logo from Lobe Icons (MIT), bundled in extension/ui/logos
 https://github.com/lobehub/lobe-icons
-The marks are trademarks of their owners.
+The mark is a trademark of its owner.

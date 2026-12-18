@@ -87,10 +87,10 @@ const SUPPORTED: &[Supported] = &[
         free: Some("Free with Google account"),
     },
     Supported { id: "github-copilot-cli", name: "Copilot", via: Some("Copilot CLI"), sign_in: &["copilot-login"], free: None },
-    // SpaceX bought Cursor and renamed it Grok Build (Nov 2026); the registry
-    // still lists Cursor's agent separately from xAI's earlier Grok Build.
-    // Whether a SuperGrok subscription covers it is unconfirmed (Dec 2026).
-    Supported { id: "cursor", name: "Grok", via: Some("Grok Build"), sign_in: &["cursor_cli_login"], free: None },
+    // xAI's own CLI, signing in with an xAI account. The registry also lists
+    // Cursor's agent ("cursor"), which SpaceX renamed Grok Build (Nov 2026), but
+    // that one signs in with, and bills, a Cursor account (Dec 2026).
+    Supported { id: "grok-build", name: "Grok", via: Some("Grok Build"), sign_in: &["grok_cli_login"], free: None },
 ];
 
 /// Our name for a supported agent, rather than the one it reports.
@@ -118,28 +118,31 @@ pub fn sign_in_method(id: &str, methods: Value) -> Value {
 }
 
 /// Sign-in methods used instead of the ones an agent offers over ACP, for
-/// agents whose own can't sign you in. Cursor's only method, `cursor_login`,
-/// just accepts credentials you already have ("Run 'agent login' first"):
-/// it can't sign in someone new, and does nothing when you're signed in.
-/// `cursor-agent login` starts a browser login either way.
-pub fn auth_methods_override(id: &str, spec: &LaunchSpec) -> Option<Value> {
+/// agents whose own can't sign you in, given the agent's own command
+/// (`AgentManager::cli_command`). Grok Build's only method, `grok.com`, runs
+/// the sign-in itself, which may fall back to a code to type in on another
+/// device; `grok login --oauth` always signs in in the browser.
+pub fn auth_methods_override(id: &str, cli: &LaunchSpec) -> Option<Value> {
+    let command =
+        |args: &[&str]| json!({ "command": cli.cmd, "args": cli.args.iter().map(String::as_str).chain(args.iter().copied()).collect::<Vec<_>>() });
     match id {
-        "cursor" => Some(json!([{
-            "id": "cursor_cli_login",
-            "name": "Cursor Login",
-            "_meta": { "terminal-auth": { "command": spec.cmd, "args": ["login"], "label": "Cursor Login" } },
-        }])),
+        "grok-build" => {
+            let mut auth = command(&["login", "--oauth"]);
+            auth["label"] = json!("Grok Login");
+            Some(json!([{ "id": "grok_cli_login", "name": "Grok Login", "_meta": { "terminal-auth": auth } }]))
+        }
         _ => None,
     }
 }
 
 /// Agents whose sign-in keeps the account they're already signed in with:
-/// Antigravity's "Continue with Google" just accepts it. Signing in again
-/// runs this first (arguments to the agent's own command), so another
-/// account or method can be chosen.
+/// Antigravity's "Continue with Google" just accepts it, and `grok login`
+/// says you're signed in. Signing in again runs this first (arguments to the
+/// agent's own command, `AgentManager::cli_command`), so another account or
+/// method can be chosen.
 pub fn sign_out_args(id: &str) -> Option<&'static [&'static str]> {
     match id {
-        "antigravity-acp" => Some(&["logout"]),
+        "antigravity-acp" | "grok-build" => Some(&["logout"]),
         _ => None,
     }
 }
@@ -663,6 +666,20 @@ impl AgentManager {
         self.custom.is_none() && self.installed.borrow().get(id).is_some_and(|i| runs_on_node(&i.launch))
     }
 
+    /// The agent's own command, to run it as a CLI (`login`, `logout`): how it
+    /// starts, without the arguments that start ACP. That's the bare command,
+    /// or Node and the script for an agent that runs on Node.
+    pub fn cli_command(&self, id: &str) -> Option<LaunchSpec> {
+        if self.custom.is_some() {
+            return None;
+        }
+        let installed = self.installed.borrow();
+        let info = installed.get(id)?;
+        let mut launch = info.launch.clone();
+        launch.args.truncate(usize::from(runs_on_node(&launch)));
+        Some(resolve_launch(&launch, &version_dir(id, &info.version)))
+    }
+
     /// How to start an agent, or None if it isn't installed.
     pub fn launch_spec(&self, id: &str) -> Option<LaunchSpec> {
         if let Some(custom) = &self.custom {
@@ -881,7 +898,7 @@ impl AgentManager {
     fn start_progress(&self, agent: &RegistryAgent, update: bool, phase: &'static str) {
         *self.installing.borrow_mut() = Some(InstallProgress {
             id: agent.id.clone(),
-            name: agent.name.clone(),
+            name: supported_name(&agent.id).map_or_else(|| agent.name.clone(), str::to_string),
             version: agent.version.clone(),
             update,
             phase,
@@ -1134,13 +1151,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cursor_authenticates_with_its_own_login_command() {
-        let spec = LaunchSpec { cmd: "/x/cursor-agent".into(), args: vec!["acp".into()], env: BTreeMap::new() };
-        let methods = auth_methods_override("cursor", &spec).unwrap();
+    fn grok_signs_in_with_its_own_login_command_in_the_browser() {
+        // Grok Build installed without npm's scripts runs on Node: the script comes first.
+        let cli = LaunchSpec { cmd: "/x/node".into(), args: vec!["/x/bin/grok".into()], env: BTreeMap::new() };
+        let methods = auth_methods_override("grok-build", &cli).unwrap();
+        assert_eq!(methods[0]["id"], "grok_cli_login");
         let meta = &methods[0]["_meta"]["terminal-auth"];
-        assert_eq!(meta["command"], "/x/cursor-agent");
-        assert_eq!(meta["args"], json!(["login"]));
-        assert!(auth_methods_override("claude-acp", &spec).is_none());
+        assert_eq!(meta["command"], "/x/node");
+        assert_eq!(meta["args"], json!(["/x/bin/grok", "login", "--oauth"]));
+        assert!(auth_methods_override("claude-acp", &cli).is_none());
+    }
+
+    #[test]
+    fn an_agents_cli_command_leaves_out_its_acp_arguments() {
+        let m = AgentManager::new(|_| {});
+        let info = |id: &str, cmd: &str, args: &[&str]| InstallInfo {
+            id: id.into(),
+            version: "1.0.0".into(),
+            launch: LaunchSpec { cmd: cmd.into(), args: args.iter().map(|a| a.to_string()).collect(), env: BTreeMap::new() },
+        };
+        m.installed.borrow_mut().insert("antigravity-acp".into(), info("antigravity-acp", "$DIR/antigravity", &["acp", "--process-per-session"]));
+        m.installed.borrow_mut().insert("grok-build".into(), info("grok-build", NODE, &["$DIR/bin/grok", "agent", "stdio"]));
+        let cli = m.cli_command("antigravity-acp").unwrap();
+        assert!(cli.cmd.ends_with("/antigravity") && cli.args.is_empty(), "{cli:?}");
+        let cli = m.cli_command("grok-build").unwrap();
+        assert!(cli.cmd.contains("node") && cli.args.len() == 1 && cli.args[0].ends_with("/bin/grok"), "{cli:?}");
+        assert!(m.cli_command("codex-acp").is_none());
     }
 
     #[test]
@@ -1153,7 +1189,7 @@ mod tests {
                 npx("nova", "Nova"),
                 npx("antigravity-acp", "Google Antigravity"),
                 npx("claude-acp", "Claude Agent"),
-                { "id": "cursor", "name": "Cursor", "version": "1.0.0", "distribution": { "binary": { "plan9-mips": { "archive": "https://example.com/a.zip", "cmd": "a" } } } },
+                { "id": "grok-build", "name": "Grok Build", "version": "1.0.0", "distribution": { "binary": { "plan9-mips": { "archive": "https://example.com/a.zip", "cmd": "a" } } } },
             ]});
             std::fs::create_dir_all(home()).unwrap();
             std::fs::write(registry_cache(), agents.to_string()).unwrap();
@@ -1163,7 +1199,7 @@ mod tests {
             let list = view["list"].as_array().unwrap();
             let ids: Vec<&str> = list.iter().map(|a| a["id"].as_str().unwrap()).collect();
             // Not nova (unsupported), nor Codex or Copilot (not in this registry).
-            assert_eq!(ids, ["claude-acp", "antigravity-acp", "cursor"]);
+            assert_eq!(ids, ["claude-acp", "antigravity-acp", "grok-build"]);
             assert_eq!((list[0]["name"].as_str(), list[0]["via"].as_str()), (Some("Claude"), Some("Claude Code")));
             assert_eq!(list[0]["kind"], "npm");
             assert_eq!(list[2]["name"], "Grok");

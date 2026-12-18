@@ -69,7 +69,12 @@ impl AgentProcess {
                         }
                     }
                 }),
-                sign_out_args: Box::new(move || sign_out_args(&m4.upgrade()?.id)),
+                sign_out: Box::new(move || {
+                    let me = m4.upgrade()?;
+                    let mut cli = me.agents.cli_command(&me.id)?;
+                    cli.args.extend(sign_out_args(&me.id)?.iter().map(|a| a.to_string()));
+                    Some(cli)
+                }),
                 restart_now: Box::new(move || {
                     let me = m5.upgrade();
                     Box::pin(async move {
@@ -259,7 +264,7 @@ impl AgentProcess {
         if let Some(name) = agent_title(&init) {
             *self.name.borrow_mut() = name;
         }
-        if let Some(methods) = self.agents.launch_spec(&self.id).and_then(|spec| auth_methods_override(&self.id, &spec)) {
+        if let Some(methods) = self.agents.cli_command(&self.id).and_then(|cli| auth_methods_override(&self.id, &cli)) {
             init["authMethods"] = methods;
         }
         init["authMethods"] = sign_in_method(&self.id, init["authMethods"].take());
