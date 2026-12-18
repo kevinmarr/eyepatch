@@ -171,8 +171,20 @@ let flowKey = "";
 
 const rowKeys = new Map(); // agent id -> what its row was last built from
 
-/** The agents listed: a custom agent alone, or every supported one. */
-const listedAgents = (s) => (s.agents.custom ? installedAgents(s) : s.agents.list);
+// An agent installed from its row stays with the uninstalled ones until its
+// install and sign-in are over, so it moves up while the dialog covers the page.
+let installingHere = null;
+
+const isInstalled = (a) => Boolean(a.installedVersion || a.custom);
+
+/** The agents listed: a custom agent alone, or every supported one, installed ones first, each group in Agent Bridge's order. */
+function listedAgents(s) {
+  if (s.agents.custom) return installedAgents(s);
+  if (installingHere && agentFlow.flow?.id !== installingHere) installingHere = null;
+  return [...s.agents.list.filter(listedUp), ...s.agents.list.filter((a) => !listedUp(a))];
+}
+/** Whether an agent is listed with the installed ones. */
+const listedUp = (a) => isInstalled(a) && a.id !== installingHere;
 
 function renderAgents(s) {
   const el = $("agents");
@@ -181,8 +193,12 @@ function renderAgents(s) {
   if ($("agents-section").hidden) return;
   const listed = listedAgents(s);
   const ids = listed.map((a) => a.id);
-  if ([...el.children].map((d) => d.dataset.agent).join() !== ids.join()) {
-    el.innerHTML = ids.map((id) => `<div class="agent" data-agent="${esc(id)}"></div>`).join("");
+  // The first not installed, after installed ones, starts a wider gap.
+  const firstAvailable = listed[0] && listedUp(listed[0]) ? listed.findIndex((a) => !listedUp(a)) : -1;
+  const layout = ids.join() + firstAvailable;
+  if (el.dataset.layout !== layout) {
+    el.dataset.layout = layout;
+    el.innerHTML = ids.map((id, i) => `<div class="agent${i === firstAvailable ? " available-first" : ""}" data-agent="${esc(id)}"></div>`).join("");
     rowKeys.clear();
   }
   const flowId = flowScreen?.step === "install" ? agentFlow.flow.id : null;
@@ -201,7 +217,7 @@ function renderAgents(s) {
     ]);
     if (rowKeys.get(a.id) === key) continue;
     rowKeys.set(a.id, key);
-    box.innerHTML = a.installedVersion || a.custom ? agentRow(a, auth, agents, flowId === a.id) : availableRow(a, agents, flowId === a.id);
+    box.innerHTML = isInstalled(a) ? agentRow(a, auth, agents, flowId === a.id) : availableRow(a, agents, flowId === a.id);
   }
 }
 
@@ -211,8 +227,6 @@ const busy = (text) => `<span class="sub">${icon("loader-circle", { size: 13, st
 function availableRow(a, agents, starting) {
   const ins = agents.installing?.id === a.id ? agents.installing : null;
   const failed = agents.installError?.id === a.id ? agents.installError : null;
-  // A free tier, for people without an AI subscription.
-  const free = a.free && !a.unavailable ? `<span class="pill free">Works with free tier</span>` : "";
   let sub = "";
   let actions = "";
   let below = "";
@@ -226,11 +240,13 @@ function availableRow(a, agents, starting) {
     sub = `<span class="sub danger">Couldn’t install: ${esc(failed.message)}</span>`;
     actions = `<button type="button" class="btn primary" data-do="install">Try again</button>`;
   } else {
-    if (a.via) sub = `<span class="sub">via ${esc(a.via)}</span>`;
+    // A free tier, for people without an AI subscription.
+    const line = [a.via && `via ${esc(a.via)}`, a.free && "Works with free tier"].filter(Boolean).join(" · ");
+    if (line) sub = `<span class="sub">${line}</span>`;
     actions = `<button type="button" class="btn outline" data-do="install" aria-label="Install ${esc(a.name)}${a.via ? `, via ${esc(a.via)}` : ""}">Install</button>`;
   }
   return (
-    `<div class="row agent${a.unavailable ? " off" : ""}">${tile(a)}<div class="main"><span class="name-line"><span class="name">${esc(a.name)}</span>${free}</span>${sub}</div>` +
+    `<div class="row agent${a.unavailable ? " off" : ""}">${tile(a, "tile outline")}<div class="main"><span class="name">${esc(a.name)}</span>${sub}</div>` +
     `<div class="actions">${actions}</div></div>${below}`
   );
 }
@@ -258,6 +274,9 @@ function agentRow(a, auth, agents, checkingAfterInstall) {
   else if (updating) sub = busy("Updating…");
   else if (updateFailed) sub = `<span class="sub danger">Couldn’t update: ${esc(updateFailed.message)}</span>`;
   else if (account) sub = `<span class="sub">${esc(account)}</span>`;
+  // Some agents (Gemini, Grok) don't say which account: say it works, and what runs it.
+  else if (auth?.state === "authenticated") sub = `<span class="sub">${["Authenticated", a.via && `via ${esc(a.via)}`].filter(Boolean).join(" · ")}</span>`;
+  else if (a.via) sub = `<span class="sub">via ${esc(a.via)}</span>`;
 
   let actions = "";
   if (!checkingAfterInstall) {
@@ -268,9 +287,10 @@ function agentRow(a, auth, agents, checkingAfterInstall) {
     else if (updateFailed && !updating) actions += `<button type="button" class="btn" data-do="install">Try again</button>`;
   }
   const items = [];
+  if (a.installedVersion) items.push(`<p class="menu-label">Version ${esc(a.installedVersion)}</p>`);
   if (auth?.methods.length && !unauthenticated) items.push(`<button type="button" class="menu-item" role="menuitem" data-do="auth">Reauthenticate</button>`);
   if (!a.custom) items.push(`<button type="button" class="menu-item danger" role="menuitem" data-do="ask-uninstall" ${agents.installing?.id === a.id ? "disabled" : ""}>Uninstall</button>`);
-  if (items.length) {
+  if (items.some((x) => x.startsWith("<button"))) {
     actions +=
       `<div class="menu-anchor"><button type="button" class="icon-btn lg" data-do="menu" aria-label="More actions for ${esc(a.name)}" aria-haspopup="menu" aria-expanded="${menuFor === a.id}">${icon("ellipsis-vertical")}</button>` +
       (menuFor === a.id ? `<div class="menu row-menu" role="menu">${items.join("")}</div>` : "") +
@@ -287,7 +307,10 @@ $("agents").addEventListener("click", (e) => {
   if (!what || !a) return;
   e.stopPropagation();
   if (what === "menu") menuFor = menuFor === a.id ? null : a.id;
-  else if (what === "install") agentFlow.install(a.id, { fromList: false });
+  else if (what === "install") {
+    agentFlow.install(a.id, { fromList: false });
+    installingHere = a.id;
+  }
   else if (what === "auth") {
     menuFor = null;
     return openAuth(a.id);

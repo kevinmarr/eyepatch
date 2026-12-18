@@ -17,11 +17,11 @@
 /* Every agent, installed or not, in one even rhythm. */
 #agents-section { gap: 0; }
 #agents-h { margin-bottom: 8px; }
-.row .name-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.row .name-line .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row .free { flex: none; height: 22px; padding: 0 8px; }
+/* Installed agents first; the rest after a wider gap. */
+#agents .agent.available-first { margin-top: 20px; }
 .row .btn.outline:hover { background: var(--surface); }
 /* Can't run here (e.g. not built for this computer): the only greyed-out agent. */
+.row-menu .menu-label { font-weight: 400; }
 .row.agent.off .name, .row.agent.off .tile { opacity: .45; }
 .code-form { display: flex; gap: 8px; }
 .code-form .field { flex: 1; min-width: 0; }

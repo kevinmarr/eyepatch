@@ -207,29 +207,35 @@ at `--fs-meta` too.
   After that, anything that breaks (Eyepatch Agent Bridge missing, outdated
   or unreachable; user scripts off) is an `.alert` under the title with its
   fix; when nothing is broken, nothing.
-- **Agents:** every agent Agent Bridge supports, always listed, in its
-  order (no "Add an agent", no dialog to pick one: the list is short and
-  fixed, and rows don't move when one is installed). Each is a `.row.agent`:
-  `.tile` (the AI's logo, from `ui/logos/` where the registry icon is the
-  harness's), name, a sub line, and its controls on the right.
-  - Installed: the account line exactly as the agent reports it, and a ⋮
-    menu (`ellipsis-vertical`) with "Reauthenticate" and "Uninstall" (red).
-    Never a trash icon for agents. Not authenticated: a red "Not
-    authenticated" line and a `.btn.primary` "Authenticate".
-  - Not installed: the agent behind it as the sub line ("via Antigravity")
-    and a `.btn.outline` "Install", quiet so the uninstalled rows don't nag.
-    Not greyed out: grey means can't. An agent whose sign-in works with the
-    AI's free plan has a small `.pill.free` after its name ("Works with free
-    tier"), for people without an AI subscription, until it's installed.
+- **Agents:** every agent Agent Bridge supports, always listed (no "Add an
+  agent", no dialog to pick one: the list is short and fixed). Installed
+  agents first, then the rest after a wider gap (no label), each group in
+  Agent Bridge's order: Settings is about what you have. Each is a
+  `.row.agent`: tile (the AI's logo, from `ui/logos/` where the registry
+  icon is the harness's), name, a sub line, and its controls on the right.
+  - Installed: a filled `.tile`; the account line exactly as the agent
+    reports it, or for an agent that doesn't say (Gemini, Grok)
+    "Authenticated · via Grok Build"; and a ⋮ menu (`ellipsis-vertical`)
+    with the version as its label ("Version 1.0.116"), "Reauthenticate" and
+    "Uninstall" (red). Never a trash icon for agents. Not authenticated: a
+    red "Not authenticated" line and a `.btn.primary` "Authenticate".
+  - Not installed: an outlined tile (`.tile.outline`, an empty slot), "via
+    Antigravity · Works with free tier" (for an agent whose sign-in works
+    with the AI's free plan) as the sub line, and a `.btn.outline`
+    "Install", quiet so these rows don't nag. Not greyed out: grey means
+    can't.
   - Installing happens in the row: "Downloading Grok (84 MB of 176 MB)…"
     and a `.progress` bar under it, then "Checking authentication…", then
-    the Authenticate dialog if the agent isn't authenticated. A failed
-    install: a red "Couldn’t install: …" and "Try again".
+    the Authenticate dialog if the agent isn't authenticated. The row moves
+    up to the installed agents once that's over, while the dialog covers the
+    page. A failed install: a red "Couldn’t install: …" and "Try again".
   - Greyed out only when it can't run here (Agent Bridge's reason as the
     sub line, e.g. not built for this computer), with no Install.
   - A custom agent replaces the list.
-- **Welcome page agent list** ("Choose your agent"): one line per agent
-  (`.agent-choice`): logo, name, the free pill, and at the right edge "via
+- **Welcome page agent list** ("Choose your agent"), a one-time choice, so
+  in Agent Bridge's fixed order: one line per agent (`.agent-choice`): logo,
+  name, a small `.pill.free` ("Works with free tier") until it's installed,
+  and at the right edge "via
   Antigravity" in faint meta text, or a "✓ Installed" `.pill`; "Install"
   takes its place on hover or keyboard focus. Installing and authenticating
   are screens in place of the list, each with a quiet "Back" to it (never a

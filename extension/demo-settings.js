@@ -151,7 +151,8 @@ function simulate(state, msg, emit) {
   }
   if (msg.type === "auth_start") {
     const auth = state.auths[msg.agentId];
-    const account = msg.methodId === "oauth-personal" ? { label: "person@gmail.com" } : { label: "Claude Max", email: "person@example.com" };
+    // Gemini and Grok don't say which account they're signed in to.
+    const account = ["antigravity-acp", "grok-build"].includes(msg.agentId) ? null : { label: "Claude Max", email: "person@example.com" };
     // Antigravity signs out first when it's signed in (agents::sign_out_args).
     const out = auth.state === "authenticated" && msg.agentId === "antigravity-acp" ? 1500 : 0;
     signIns[msg.agentId] = [
@@ -159,7 +160,7 @@ function simulate(state, msg, emit) {
       later(out + 400, () => (auth.signIn = { methodId: msg.methodId, name: msg.methodId, output: "" })),
       later(out + 3500, () => {
         delete auth.signIn;
-        Object.assign(auth, { state: "authenticated", accounts: [account] });
+        Object.assign(auth, { state: "authenticated", accounts: account ? [account] : [] });
       }),
     ];
   }
