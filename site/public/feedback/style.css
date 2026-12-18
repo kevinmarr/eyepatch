@@ -10,26 +10,26 @@
 :root {
   color-scheme: light dark;
   --bg: #FFFFFF;
-  --surface: #F4F4F2;
-  --line: #E5E5E2;
-  --text: #19191B;
-  --text-muted: #66666B;
-  --text-faint: #737378;
-  --inverse: #19191B;
+  --surface: #F5F4F1;
+  --line: #E6E5E2;
+  --text: #1A1917;
+  --text-muted: #676764;
+  --text-faint: #747471;
+  --inverse: #1A1917;
   --on-inverse: #FFFFFF;
   --danger: #C42B1C;
   --font: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #161617;
-    --surface: #242426;
-    --line: #333336;
-    --text: #EDEDEB;
-    --text-muted: #A2A2A6;
-    --text-faint: #8E8E93;
-    --inverse: #EDEDEB;
-    --on-inverse: #161617;
+    --bg: #171614;
+    --surface: #252422;
+    --line: #343331;
+    --text: #EEEDEA;
+    --text-muted: #A3A2A0;
+    --text-faint: #8F8F8C;
+    --inverse: #EEEDEA;
+    --on-inverse: #171614;
     --danger: #FF7B72;
   }
 }

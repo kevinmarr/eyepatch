@@ -59,8 +59,10 @@ design review; this skill is how to keep new UI consistent with it.
 
 ## Color tokens
 
-One neutral scale per mode, `--gray-0` to `--gray-8`, defined in
-`eyepatch.css`; each step plays the same part in light and dark, so the role
+One warm neutral scale per mode, `--gray-0` to `--gray-8`, defined in
+`eyepatch.css`: every gray has the same hue (OKLCH 95°, the warm paper of the
+store art) and low chroma, light and dark, so nothing reads as blue-gray next
+to something warm. Pure white is only the light page. Each step plays the same part in light and dark, so the role
 tokens are written once and dark mode only swaps the scale:
 
 | Step | Role tokens | For |
@@ -83,15 +85,27 @@ tokens are written once and dark mode only swaps the scale:
   is `--surface` (there's no separate code color).
 - **Contrast:** `--text-faint` is under 4.5:1 on `--surface`; text there is
   `--text-muted`.
+- **Switch knob** (`--knob`): white in light mode, `--gray-8` in dark (nothing
+  in dark mode is brighter than text). On, it's `--on-inverse`.
 - `site/public/feedback/style.css` copies the colors it needs: keep it in
   step when the scale changes.
+
+## Space
+
+Every gap, padding and margin is a `--sp-N` token, named by its size:
+2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32, 40, 56, 80. Pick the nearest step
+rather than add one. 14 is the inset of a gray block's content (alerts, code,
+confirmations, the terminal). Two indents line text up with a row's text:
+`--tool-indent` (tool rows) and `--row-indent` (Settings rows with a tile).
+1px nudges and negative margins that cancel a padding stay literal.
 
 ## Type and size
 
 Geist / Geist Mono, bundled as variable fonts in `extension/ui/fonts/`
 (SIL OFL) and declared in `eyepatch.css`; never load fonts from the network. Conversation text is
 15 px / 1.6; menus, buttons and settings 14.5 px; tool rows 13.5 px; meta
-(pills, timestamps, model) 13 px; code 12 px; empty-chat heading 26.
+(pills, timestamps, model, a tool row's time) 13 px; code 12 px; empty-chat
+heading 26; a number or letter in a small circle or tile `--fs-badge` (12).
 Weights 400 / 500 / 600 only. Icons use stroke 1.75: 18 px for actions,
 15 px in tool rows, 14 px inline.
 
@@ -109,7 +123,7 @@ The welcome page's heading uses the title size and each setup step's the
 section size, with its lead text, steps and "Let’s go" at `--fs-body` (15) and the
 "Set up Eyepatch" label at `--fs-meta` in Geist Mono (`--mono`), sentence case.
 The 32 px mark sits at the top center of every welcome screen
-(`.welcome-top`), 36 px above the content. The content starts on the
+(`.welcome-top`), 40 px above the content. The content starts on the
 same line on every screen, so moving from the intro to the steps shifts
 nothing.
 
