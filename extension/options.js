@@ -5,7 +5,7 @@
 import { fillIcons, icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
 import {
-  AgentFlow, DEMO, EXAMPLES, accountLine, agentChoices, agentOption, freeAgent, freeLine, bridgeStep, copyFrom, installProgress, installedAgents,
+  AgentFlow, DEMO, EXAMPLES, accountLine, agentChoices, agentOption, bridgeStep, copyFrom, installProgress, installedAgents,
   openExtensionSettings, openWithPanel, tile,
 } from "./setup-ui.js";
 const demo = DEMO ? await import("./demo-settings.js") : null;
@@ -348,16 +348,7 @@ function renderAddDialog() {
   $("add-flow").hidden = true;
   const html = agentChoices(state).map((a) => agentOption(a, state)).join("");
   if ($("add-list").dataset.html !== html) $("add-list").innerHTML = $("add-list").dataset.html = html;
-  const free = freeAgent(state);
-  const offer = free ? freeLine(free) : "";
-  if ($("add-free").dataset.html !== offer) $("add-free").innerHTML = $("add-free").dataset.html = offer;
 }
-$("add-free").addEventListener("click", (e) => {
-  const id = e.target.closest("[data-free]")?.dataset.free;
-  if (!id) return;
-  agentFlow.install(id);
-  renderAddDialog();
-});
 $("add-list").addEventListener("click", (e) => {
   const id = e.target.closest("[data-add]")?.dataset.add;
   const auth = e.target.closest("[data-auth]")?.dataset.auth;

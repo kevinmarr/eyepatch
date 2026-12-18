@@ -63,9 +63,8 @@ struct Supported {
     /// your account in the browser. Others (API keys, cloud accounts) aren't
     /// offered; the first of these the agent reports is used.
     sign_in: &'static [&'static str],
-    /// A free tier, for people without an AI subscription: who gets it, after
-    /// "No AI subscription?" and before "Set up <name>". Free tiers change:
-    /// reviewed Dec 2026.
+    /// A free tier, for people without an AI subscription: shown after the
+    /// agent's name, so short. Free tiers change: reviewed Dec 2026.
     free: Option<&'static str>,
 }
 
@@ -79,7 +78,7 @@ const SUPPORTED: &[Supported] = &[
         name: "Antigravity",
         maker: "Google",
         sign_in: &["oauth-personal"],
-        free: Some("Google accounts include free usage."),
+        free: Some("Free with Google account"),
     },
     Supported { id: "github-copilot-cli", name: "Copilot", maker: "GitHub", sign_in: &["copilot-login"], free: None },
     // SpaceX bought Cursor and renamed it Grok Build (Nov 2026); the registry
@@ -1157,7 +1156,7 @@ mod tests {
             assert_eq!(list[0]["kind"], "npm");
             assert_eq!(list[2]["name"], "Grok Build (Cursor)");
             assert_eq!(list[2]["unavailable"], "Not available for this OS/CPU");
-            assert_eq!(list[1]["free"], "Google accounts include free usage.");
+            assert_eq!(list[1]["free"], "Free with Google account");
             assert_eq!(list[0]["free"], Value::Null);
         });
     }

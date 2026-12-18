@@ -218,13 +218,10 @@ at `--fs-meta` too.
   order, no search; one line per agent (`.agent-choice`): logo, name, and at the right edge the maker in
   faint meta text, or a "✓ Installed" `.pill`; "Install" takes the maker's place on
   hover or keyboard focus; an agent installing says "Installing…", one
-  installed but not authenticated has an "Authenticate" `.btn`. Same list
-  on the welcome page. Above the list, for people without an AI
-  subscription, one plain muted line (`.free-line`) whose `.link` sets up a
-  free agent and authenticates it: "No AI
-  subscription? Google accounts include free usage. Set up Antigravity".
-  No logo, button or box: it mustn't read as an ad. It goes once that agent
-  is installing or installed) → "Installing Cursor": progress in place
+  installed but not authenticated has an "Authenticate" `.btn`. An agent
+  with a free tier has a small `.pill.free` after its name ("Free with
+  Google account"), for people without an AI subscription, until it's
+  installed. Same list on the welcome page) → "Installing Cursor": progress in place
   ("Downloading Cursor (84 MB of 176 MB)…" and a `.progress` bar) →
   "Checking authentication…" → closes if the agent is authenticated, else
   "Authenticate Cursor". Closing during an install leaves it running, shown

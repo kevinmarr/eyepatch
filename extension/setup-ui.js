@@ -150,6 +150,8 @@ export const agentChoices = (s) => s.agents.list.filter((a) => !a.unavailable);
  * offers Authenticate, so going Back from it can come back to it. */
 export const agentOption = (a, s) => {
   const maker = a.maker ? `<span class="maker">${esc(a.maker)}</span>` : "";
+  // A free tier, for people without an AI subscription, until it's installed.
+  const free = a.free && !a.installedVersion ? `<span class="pill free">${esc(a.free)}</span>` : "";
   const auth = s?.auths?.[a.id];
   const row = (end) => `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span><span class="end">${end}</span></div>`;
   if (!a.installedVersion && s?.agents?.installing?.id === a.id) return row(`<span class="status">Installing…</span>`);
@@ -158,16 +160,8 @@ export const agentOption = (a, s) => {
   }
   return a.installedVersion
     ? `<button type="button" class="option agent-choice" role="listitem" disabled>${tile(a)}<span class="name">${esc(a.name)}</span><span class="end"><span class="pill installed">${icon("check", { size: 13, stroke: 2.25 })}Installed</span></span></button>`
-    : `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span><span class="end">${maker}<button type="button" class="btn primary" data-add="${esc(a.id)}" aria-label="Install ${esc(a.name)}${a.maker ? `, ${esc(a.maker)}` : ""}">Install</button></span></div>`;
+    : `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span>${free}<span class="end">${maker}<button type="button" class="btn primary" data-add="${esc(a.id)}" aria-label="Install ${esc(a.name)}${a.maker ? `, ${esc(a.maker)}` : ""}">Install</button></span></div>`;
 };
-
-/** An agent with a free tier, for people without an AI subscription, until it's installed (or installing). */
-export const freeAgent = (s) =>
-  s.agents && !s.agents.custom ? s.agents.list.find((a) => a.free && !a.unavailable && !a.installedVersion && s.agents.installing?.id !== a.id) : undefined;
-
-/** Offering it, above the agent list: the link installs it, then authenticates it. */
-export const freeLine = (a) =>
-  `<p class="free-line">No AI subscription? ${esc(a.free)} <button type="button" class="link" data-free="${esc(a.id)}">Set up ${esc(a.name)}</button></p>`;
 
 // After an install, the agent starts and is asked whether it's authenticated.
 // A first start can be slow (on Windows, new programs are scanned first), so

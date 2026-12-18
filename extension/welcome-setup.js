@@ -6,7 +6,7 @@
 import { icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
 import {
-  AgentFlow, DEMO, EXAMPLES, PLATFORM, agentChoices, agentOption, freeAgent, freeLine, bridgeStep, copyFrom, installedAgents, openExtensionSettings, openWithPanel,
+  AgentFlow, DEMO, EXAMPLES, PLATFORM, agentChoices, agentOption, bridgeStep, copyFrom, installedAgents, openExtensionSettings, openWithPanel,
   readyAgent, spinner,
 } from "./setup-ui.js";
 
@@ -141,14 +141,7 @@ const SCREENS = {
     }
     if (!s.agents) return { title, sub, body: `<div class="center">${spinner("Loading agents…")}</div>` };
     const list = agentChoices(s).map((a) => agentOption(a, s)).join("");
-    const free = freeAgent(s);
-    return {
-      title,
-      sub,
-      body:
-        (free ? freeLine(free) : "") +
-        `<div class="add-list" role="list">${list}</div>`,
-    };
+    return { title, sub, body: `<div class="add-list" role="list">${list}</div>` };
   },
 
   // Teaches the way back: next time there's no welcome page, only the toolbar.
@@ -196,8 +189,6 @@ $("step-body").addEventListener("click", (e) => {
   if (what === "refresh") post({ type: "agents_refresh" });
   const add = t.closest("[data-add]")?.dataset.add;
   if (add) agentFlow.install(add);
-  const free = t.closest("[data-free]")?.dataset.free;
-  if (free) agentFlow.install(free);
   const auth = t.closest("[data-auth]")?.dataset.auth;
   if (auth) agentFlow.openAuth(auth, { fromList: true });
   const leave = t.closest("[data-leave]")?.dataset.leave;
@@ -205,7 +196,7 @@ $("step-body").addEventListener("click", (e) => {
   const example = t.closest("[data-example]")?.dataset.example;
   if (example) openWithPanel(EXAMPLES[example]);
   if (agentFlow.flow && t.closest(".agent-flow") && agentFlow.click(e) === "close") agentFlow.flow = null;
-  if (add || free || auth || leave || t.closest(".agent-flow")) render();
+  if (add || auth || leave || t.closest(".agent-flow")) render();
 });
 
 $("step-body").addEventListener("submit", (e) => {

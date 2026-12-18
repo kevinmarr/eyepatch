@@ -17,7 +17,7 @@ const agent = (id, name, maker, installedVersion = null) => ({ id, name, maker, 
 const list = [
   agent("claude-acp", "Claude Code", "Anthropic", "0.9.1"),
   agent("codex-acp", "Codex", "OpenAI", "0.5.0"),
-  { ...agent("antigravity-acp", "Antigravity", "Google"), free: "Google accounts include free usage." },
+  { ...agent("antigravity-acp", "Antigravity", "Google"), free: "Free with Google account" },
   agent("github-copilot-cli", "Copilot", "GitHub", "1.0.128"),
   agent("cursor", "Grok Build (Cursor)", "SpaceX", "1.2.0"),
 ];
