@@ -6,9 +6,12 @@
 // ?demo=walk plays out first run on the welcome page, step by step.
 // ?demo=fresh: right after setup, with installs and sign-ins that play out.
 // Add &os=win (or linux, cros) for other install commands.
-// Custom agents (agents.json) are in ?demo; ?demo=fresh and ?demo=partial show
-// "Use an agent you already have", where Open agents.json adds Pi a moment later
-// (also in ?demo=walk); ?demo=agents_file_error: agents.json isn't valid JSON.
+// Custom agents (agents.json) are in ?demo. "Use an agent you already have"
+// (Settings, and the welcome page's agent step: ?demo=partial&setup): copying
+// the prompt stands in for your agent, which adds Pi a moment later. In ?demo
+// it adds Goose, which doesn't start until you copy the prompt to fix it.
+// ?demo=agents_file_error: agents.json
+// isn't valid JSON.
 // ?demo=folder_missing: a chosen mods folder that isn't there.
 // ?demo=folder_custom, folder_default_missing, folder_error (Change… fails): the folder setting's other states.
 // ?demo=dialog&screen=<name> shows installing an agent and authenticating it
@@ -39,7 +42,7 @@ const full = {
   agents: { customFile, list: [
     ...list,
     custom("pi", "Pi", "pi-acp", { installedVersion: "0.4.2" }),
-    custom("opencode", "OpenCode", "opencode acp", { check: "failed", checkError: "command not found: opencode" }),
+    custom("opencode", "OpenCode", "opencode", { args: ["acp"], check: "failed", checkError: "command not found: opencode" }),
   ], installing: { id: "grok-build", name: "Grok Build", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "antigravity-acp", message: "the download's checksum didn't match" } },
   auths: {
     "claude-acp": { agent: "Claude", state: "authenticated", accounts: [{ label: "Claude Max", email: "person@example.com" }], methods },
@@ -196,12 +199,23 @@ export function connect() {
       if (msg.type === "mod_delete") state.mods = state.mods.filter((m) => m.id !== msg.id);
       if (msg.type === "auth_cancel") delete state.auths[msg.agentId].signIn;
       if (screen) return; // the dialog's screens stay put
-      // Opening agents.json "adds" Pi: Agent Bridge sees the file change, checks Pi, and lists it.
-      if (msg.type === "agents_file_open" && !state.agents.list.some((a) => a.custom)) {
-        const pi = custom("pi", "Pi", "pi-acp", { check: "checking" });
-        setTimeout(() => (state.agents.list.push(pi), emit()), 1500);
-        setTimeout(() => (Object.assign(pi, { check: null, installedVersion: "0.4.2" }), emit()), 3500);
+      // Your agent adds itself to agents.json: Agent Bridge sees the file change, starts it, and lists it.
+      // Fixing Goose: your agent changes its entry, and it starts this time.
+      const goose = state.agents.list.find((a) => a.id === "custom:goose");
+      if (msg.type === "demo_existing" && goose?.check === "failed") {
+        Object.assign(goose, { check: "checking", checkError: null, envNames: ["GOOSE_PROVIDER", "GOOSE_MODEL"] });
+        setTimeout(() => (Object.assign(goose, { check: null, installedVersion: "1.9.0" }), emit()), 2000);
       }
+      if (msg.type === "demo_existing" && !goose) {
+        const fails = state.agents.list.some((a) => a.id === "custom:pi");
+        const added = fails
+          ? custom("goose", "Goose", "/Users/person/.local/bin/goose", { args: ["acp"], envNames: ["GOOSE_PROVIDER"], check: "checking" })
+          : custom("pi", "Pi", "/opt/homebrew/bin/pi-acp", { envNames: ["ANTHROPIC_API_KEY"], check: "checking" });
+        setTimeout(() => (state.agents.list.push(added), emit()), 2000);
+        const done = fails ? { check: "failed", checkError: "it quit before answering initialize (exit 1): unknown provider" } : { check: null, installedVersion: "0.4.2" };
+        setTimeout(() => (Object.assign(added, done), emit()), 4000);
+      }
+      if (msg.type === "custom_agent_remove") state.agents.list = state.agents.list.filter((a) => a.id !== msg.id);
       if (variant === "walk") return simulate(state, msg, emit);
       if (variant === "fresh") simulate(state, msg, emit); // installs and sign-ins play out here too
       if (msg.type === "agent_remove") state.agents.list.find((a) => a.id === msg.id).installedVersion = null;

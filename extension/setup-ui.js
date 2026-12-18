@@ -114,49 +114,104 @@ export function installedAgents(s) {
 
 // ---------- agents you already have (agents.json) ----------
 // Agent Bridge lists the agents in ~/.eyepatch/agents.json after the supported
-// ones, each with `custom: true` and its `command`. One that started and
-// answered as an ACP agent has an `installedVersion` (the version it reports,
-// or "custom"); until then `check` is "checking", or "failed" with `checkError`.
-// `agents.customFile` is { path, error }: where the file is, and why it
-// couldn't be read.
+// ones, each with `custom: true` and what it read from the file: `command`,
+// `args` and `envNames` (the names of its `env`, never their values). One that
+// started and answered as an ACP agent has an `installedVersion` (the version
+// it reports, or "custom"); until then `check` is "checking", or "failed" with
+// `checkError`. `agents.customFile` is { path, error }: where the file is, and
+// why it couldn't be read. Agent Bridge watches the file, so all of this
+// follows it within a moment.
 
 export const customAgents = (s) => (s.agents?.list ?? []).filter((a) => a.custom);
 export const customFilePath = (s) => s.agents?.customFile?.path ?? "~/.eyepatch/agents.json";
 
-const EXAMPLE = `{
-  "agent_servers": {
-    "Pi": {
-      "type": "custom",
-      "command": "pi-acp",
-      "args": [],
-      "env": {}
-    }
-  }
-}`;
-// Pasted into the agent you use, which knows how it starts as an ACP agent.
+const ACP_AGENTS = "https://agentclientprotocol.com/get-started/registry";
+const ZED_FORMAT = "https://zed.dev/docs/ai/external-agents";
+
+// Given to the agent you want to use, which knows how it starts as an ACP agent.
 const prompt = (path) =>
   `Eyepatch, a Chrome extension, can run you as an ACP agent. Add yourself to ${path}, creating it if needed. ` +
   `It uses the same format as Zed’s agent_servers setting: {"agent_servers": {"<Name>": {"type": "custom", "command": "...", "args": [], "env": {}}}}. ` +
   `Use the command that starts you as an ACP agent, with its full path if it's not on the standard PATH. Keep any agents already in the file.`;
 
-/** How to add an agent you already have: the file, an example, and a prompt for your agent. */
-export function existingAgentHelp(s) {
-  const path = customFilePath(s);
+/**
+ * Using an agent you already have, in two steps: copy a prompt for your agent,
+ * which adds itself to agents.json; once Agent Bridge finds a new agent there,
+ * what it read and whether the agent started, with Finish. Shared by the
+ * welcome page and Settings' dialog. `active` while it's open.
+ */
+export class ExistingFlow {
+  active = false;
+  known = new Set(); // agents in the file when it opened
+
+  open(s) {
+    this.active = true;
+    this.known = new Set(customAgents(s).map((a) => a.id));
+  }
+
+  close() {
+    this.active = false;
+  }
+
+  /** Agents added since it opened. */
+  added(s) {
+    return customAgents(s).filter((a) => !this.known.has(a.id));
+  }
+
+  /** { step: "prompt" | "found", title, html, ready }: ready when Finish can be pressed. */
+  screen(s) {
+    const added = this.added(s);
+    const fileError = s.agents?.customFile?.error;
+    if (!added.length) {
+      return {
+        step: "prompt",
+        title: "Use an agent you already have",
+        html:
+          `<div class="existing-step">` +
+          `<p>Give this prompt to the agent you want to use. It will add itself to <code>${esc(customFilePath(s))}</code>.</p>` +
+          `<div class="existing-copy"><button type="button" class="btn primary" data-copy="${esc(prompt(customFilePath(s)))}">${icon("copy", { size: 15 })}Copy prompt</button></div>` +
+          (fileError ? `<p class="error-text">agents.json: ${esc(fileError)}</p>` : "") +
+          `<p class="existing-foot">Works with any <a href="${ACP_AGENTS}" target="_blank" rel="noopener">ACP agent</a>, in the same format as <a href="${ZED_FORMAT}" target="_blank" rel="noopener">Zed’s agent_servers</a>.</p>` +
+          `</div>`,
+        ready: false,
+      };
+    }
+    const title = added.length === 1 ? `Use ${esc(added[0].name)}` : `Use ${added.length} agents`;
+    return {
+      step: "found",
+      title,
+      html: `<div class="existing-step">${added.map((a) => foundAgent(a, customFilePath(s))).join("")}${fileError ? `<p class="error-text">agents.json: ${esc(fileError)}</p>` : ""}</div>`,
+      ready: added.some((a) => a.installedVersion) && !added.some((a) => a.check === "checking"),
+    };
+  }
+}
+
+// Given to the same agent when its entry didn't start.
+const fixPrompt = (a, path) =>
+  `Eyepatch couldn't start the "${a.name}" agent you added to ${path}: ${a.checkError}. ` +
+  `Fix its entry so that its command starts you as an ACP agent, with its full path if it's not on the standard PATH.`;
+
+/** What Agent Bridge read for an agent, and whether it started. */
+function foundAgent(a, path) {
+  const status =
+    a.check === "failed"
+      ? `<span class="sub danger">Couldn’t start: ${esc(a.checkError)}</span>`
+      : a.installedVersion
+        ? `<span class="sub">${icon("check", { size: 14, stroke: 2.25 })}Started as an ACP agent${a.installedVersion !== "custom" ? ` · v${esc(a.installedVersion)}` : ""}</span>`
+        : `<span class="sub">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}Checking…</span>`;
+  const rows = [
+    ["Command", a.command],
+    a.args?.length && ["Arguments", a.args.join(" ")],
+    a.envNames?.length && ["Environment", a.envNames.join(", ")],
+  ].filter(Boolean);
   return (
-    `<div class="existing-help">` +
-    `<p>Add any ACP agent to <code>${esc(path)}</code>, in the same format as Zed’s <code>agent_servers</code>.</p>` +
-    `<div class="snippet"><pre class="terminal">${esc(EXAMPLE)}</pre><button type="button" class="icon-btn" data-copy="${esc(EXAMPLE)}" aria-label="Copy example" title="Copy">${icon("copy", { size: 15 })}</button></div>` +
-    `<div class="flow-actions"><button type="button" class="btn" data-copy="${esc(prompt(path))}">${icon("copy", { size: 15 })}Copy a prompt for your agent</button>` +
-    `<button type="button" class="btn primary" data-do="agents-file">Open agents.json</button></div>` +
+    `<div class="found-agent">` +
+    `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(a.name)}</span>${status}</div></div>` +
+    `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd><code>${esc(v)}</code></dd>`).join("")}</dl>` +
+    (a.check === "failed" ? `<div class="found-fix"><button type="button" class="btn" data-copy="${esc(fixPrompt(a, path))}">${icon("copy", { size: 15 })}Copy a prompt to fix it</button></div>` : "") +
     `</div>`
   );
 }
-
-/** Why agents.json couldn't be read, or why an agent in it didn't start: one line each. */
-export const customProblems = (s) => [
-  ...(s.agents?.customFile?.error ? [`agents.json: ${s.agents.customFile.error}`] : []),
-  ...customAgents(s).filter((a) => a.check === "failed").map((a) => `${a.name}: ${a.checkError}`),
-];
 
 /** An installed agent that's ready to chat: authenticated, or with no way to authenticate here. */
 export const readyAgent = (s) =>

@@ -6,8 +6,8 @@
 import { icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
 import {
-  AgentFlow, DEMO, EXAMPLES, PLATFORM, agentChoices, agentOption, bridgeStep, copyFrom, customAgents, customProblems, existingAgentHelp, installedAgents,
-  openExtensionSettings, openWithPanel, readyAgent, spinner, tile,
+  AgentFlow, DEMO, EXAMPLES, PLATFORM, agentChoices, agentOption, bridgeStep, copyFrom, ExistingFlow, installedAgents,
+  openExtensionSettings, openWithPanel, readyAgent, spinner,
 } from "./setup-ui.js";
 
 const demo = DEMO ? await import("./demo-settings.js") : null;
@@ -26,7 +26,7 @@ let step = null;
 let bodyKey = "";
 let downloaded = false; // the installer (macOS .pkg, Windows .exe) was downloaded
 let pinned = false;
-let existing = false; // "Use an agent you already have" is open
+const existing = new ExistingFlow(); // "Use an agent you already have"
 
 const post = (msg) => port.postMessage(msg);
 const rerender = () => render();
@@ -70,7 +70,7 @@ const STEPS = ["bridge", "scripts", "agent", "try"];
 function currentStep(s) {
   if (!s.connected) return "bridge";
   if (!s.userScripts) return "scripts";
-  if (agentFlow.flow || !readyAgent(s)) return "agent";
+  if (agentFlow.flow || existing.active || !readyAgent(s)) return "agent";
   return "try";
 }
 
@@ -98,28 +98,14 @@ function render() {
   }
 }
 
-/** An agent you already have, in agents.json. The step moves on by itself once one
- * starts as an ACP agent (and is authenticated): Agent Bridge watches the file. */
+/** An agent you already have, in agents.json: copy the prompt, then Finish once
+ * Agent Bridge finds the agent and it starts. Back returns to the agent list. */
 function existingScreen(s) {
-  const found = customAgents(s)
-    .map((a) => {
-      const end =
-        a.check === "failed"
-          ? `<span class="status danger">Couldn’t start</span>`
-          : a.installedVersion
-            ? `<span class="pill installed">${icon("check", { size: 13, stroke: 2.25 })}Ready</span>`
-            : `<span class="status">Checking…</span>`;
-      return `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span><span class="end">${end}</span></div>`;
-    })
-    .join("");
-  const problems = customProblems(s).map((p) => `<p class="error-text">${esc(p)}</p>`).join("");
+  const screen = existing.screen(s);
+  const finish = screen.step === "found" ? `<button type="button" class="btn primary" data-do="existing-finish"${screen.ready ? "" : " disabled"}>Finish</button>` : "";
   return {
-    title: "Use an agent you already have",
-    body:
-      existingAgentHelp(s) +
-      (found ? `<div class="add-list" role="list">${found}</div>` : "") +
-      problems +
-      `<div class="center"><button type="button" class="btn quiet" data-do="existing-back">Back</button></div>`,
+    title: screen.title,
+    body: screen.html + `<div class="center"><div class="flow-actions"><button type="button" class="btn quiet" data-do="existing-back">Back</button>${finish}</div></div>`,
   };
 }
 
@@ -150,6 +136,7 @@ const SCREENS = {
       const screen = agentFlow.screen();
       return { title: screen.title, body: `<div class="agent-flow">${AgentFlow.html(screen)}</div>` };
     }
+    if (existing.active) return existingScreen(s);
     // Installed but not authenticated (say, the page was reloaded part way).
     const waiting = installedAgents(s).find((a) => s.auths[a.id]?.state === "unauthenticated" && !leftAgents.has(a.id));
     if (waiting) {
@@ -160,7 +147,6 @@ const SCREENS = {
           `<button type="button" class="btn primary" data-auth="${esc(waiting.id)}">Authenticate</button></div></div>`,
       };
     }
-    if (existing) return existingScreen(s);
     const title = "Choose your agent";
     const sub = "Eyepatch will fetch and install your AI provider’s coding agent for you.";
     if (s.agents?.registryError) {
@@ -211,6 +197,8 @@ $("step-body").addEventListener("click", (e) => {
   if (copy) {
     copyFrom(copy);
     if (DEMO && step === "bridge") post({ type: "demo_bridge" });
+    // The demo stands in for your agent, which adds itself to agents.json.
+    if (DEMO && copy.closest(".existing-step")) post({ type: "demo_existing" });
   }
   const what = t.closest("[data-do]")?.dataset.do;
   if (what === "scripts") {
@@ -218,11 +206,9 @@ $("step-body").addEventListener("click", (e) => {
     if (DEMO) post({ type: "demo_scripts" });
   }
   if (what === "refresh") post({ type: "agents_refresh" });
-  if (what === "agents-file") post({ type: "agents_file_open" });
-  if (what === "existing" || what === "existing-back") {
-    existing = what === "existing";
-    render();
-  }
+  if (what === "existing") existing.open(state);
+  if (what === "existing-back" || what === "existing-finish") existing.close();
+  if (what?.startsWith("existing")) render();
   const add = t.closest("[data-add]")?.dataset.add;
   if (add) agentFlow.install(add);
   const auth = t.closest("[data-auth]")?.dataset.auth;

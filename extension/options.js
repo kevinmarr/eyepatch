@@ -5,7 +5,7 @@
 import { fillIcons, icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
 import {
-  AgentFlow, DEMO, EXAMPLES, accountLine, bridgeStep, copyFrom, customAgents, existingAgentHelp, installName, installProgress, installedAgents,
+  AgentFlow, DEMO, EXAMPLES, accountLine, bridgeStep, copyFrom, ExistingFlow, installName, installProgress, installedAgents,
   openExtensionSettings, openWithPanel, tile,
 } from "./setup-ui.js";
 const demo = DEMO ? await import("./demo-settings.js") : null;
@@ -74,6 +74,7 @@ function render(s) {
   followFlow();
   renderAgents(s);
   renderAgentsStatus(s);
+  renderExisting(s);
   renderMods(s);
   renderModsFolder(s);
 }
@@ -238,6 +239,10 @@ function availableRow(a, agents, starting) {
 }
 
 function agentRow(a, auth, agents, checkingAfterInstall) {
+  if (confirming === `agent:${a.id}` && a.command) {
+    return `<div class="confirm"><div class="main"><span class="name">Remove ${esc(a.name)}?</span><span class="sub">It’s taken out of agents.json. ${esc(a.name)} itself stays on your computer.</span></div>
+      <div class="actions"><button type="button" class="btn quiet" data-do="confirm-cancel">Cancel</button><button type="button" class="btn danger" data-do="remove">Remove</button></div></div>`;
+  }
   if (confirming === `agent:${a.id}`) {
     const others = installedAgents(state).filter((x) => x.id !== a.id);
     const consequence = others.length ? `Tabs using ${esc(a.name)} switch to ${esc(others[0].name)}.` : `Tabs using ${esc(a.name)} can’t chat until you install another agent.`;
@@ -282,7 +287,7 @@ function agentRow(a, auth, agents, checkingAfterInstall) {
   // From agents.json: the command it runs, and the file to change it in.
   if (a.command) items.push(`<p class="menu-label mono">${esc(a.command)}</p>`);
   if (auth?.methods.length && !unauthenticated) items.push(`<button type="button" class="menu-item" role="menuitem" data-do="auth">Reauthenticate</button>`);
-  if (a.command) items.push(`<button type="button" class="menu-item" role="menuitem" data-do="agents-file">Edit agents.json</button>`);
+  if (a.command) items.push(`<button type="button" class="menu-item danger" role="menuitem" data-do="ask-uninstall">Remove</button>`);
   if (!a.custom) items.push(`<button type="button" class="menu-item danger" role="menuitem" data-do="ask-uninstall" ${agents.installing?.id === a.id ? "disabled" : ""}>Uninstall</button>`);
   // Nothing to do here: say it's installed, beside its menu.
   if (!actions && !a.custom) actions += `<span class="pill installed">${icon("check", { size: 13, stroke: 2.25 })}Installed</span>`;
@@ -308,9 +313,9 @@ $("agents").addEventListener("click", (e) => {
     menuFor = null;
     return openAuth(a.id);
   } else if (what === "recheck") post({ type: "auth_recheck", agentId: a.id });
-  else if (what === "agents-file") {
-    menuFor = null;
-    post({ type: "agents_file_open" });
+  else if (what === "remove") {
+    confirming = null;
+    post({ type: "custom_agent_remove", id: a.id });
   }
   else if (what === "ask-uninstall") {
     menuFor = null;
@@ -337,35 +342,67 @@ document.addEventListener("keydown", (e) => {
 });
 
 // Under the list: the agent list couldn't be fetched; agents.json couldn't be
-// read; and, until it lists an agent, a quiet way to add one you already have.
-let showExisting = false;
+// read; and a row to use an agent you already have, which opens its dialog.
 function renderAgentsStatus(s) {
   const error = s.connected && s.agents?.registryError;
   const fileError = s.connected && s.agents?.customFile?.error;
   let html = error
     ? `<div class="install-status"><span class="error-text">${esc(error)}</span><div><button type="button" class="btn" data-do="refresh">Try again</button></div></div>`
     : "";
-  if (fileError) {
+  if (fileError && !existing.active) {
     html +=
       `<div class="row agent"><span class="tile outline">${icon("file-code", { size: 18 })}</span><div class="main"><span class="name">agents.json</span><span class="sub danger">${esc(fileError)}</span></div>` +
       `<div class="actions"><button type="button" class="btn" data-do="agents-file">Open</button></div></div>`;
-  } else if (s.connected && s.agents && !s.agents.custom && !customAgents(s).length) {
-    html +=
-      `<div class="existing"><button type="button" class="btn quiet" data-do="existing" aria-expanded="${showExisting}">Use an agent you already have</button></div>` +
-      (showExisting ? `<div class="inset-box">${existingAgentHelp(s)}</div>` : "");
+  }
+  if (s.connected && s.agents && !s.agents.custom) {
+    html += `<button type="button" class="row agent add-agent" data-do="existing"><span class="tile outline">${icon("plus", { size: 18 })}</span><span class="main"><span class="name">Use an agent you already have</span></span></button>`;
   }
   if ($("agents-status").dataset.html !== html) $("agents-status").innerHTML = $("agents-status").dataset.html = html;
 }
 $("agents-status").addEventListener("click", (e) => {
   const what = e.target.closest("[data-do]")?.dataset.do;
-  const copy = e.target.closest("[data-copy]");
-  if (copy) copyFrom(copy);
   if (what === "refresh") post({ type: "agents_refresh" });
   if (what === "agents-file") post({ type: "agents_file_open" });
   if (what === "existing") {
-    showExisting = !showExisting;
+    existing.open(state);
     rerender();
   }
+});
+
+// ---------- use an agent you already have ----------
+// The welcome page's two steps, in a dialog: copy the prompt, then Finish once
+// the agent it adds to agents.json has started.
+
+const existing = new ExistingFlow();
+let existingKey = "";
+function renderExisting(s) {
+  const dialog = $("existing-dialog");
+  if (!existing.active) {
+    if (dialog.open) dialog.close();
+    return;
+  }
+  if (!dialog.open) dialog.showModal();
+  const screen = existing.screen(s);
+  const finish = screen.step === "found" ? `<div class="flow-actions"><button type="button" class="btn primary" data-do="finish"${screen.ready ? "" : " disabled"}>Finish</button></div>` : "";
+  const key = screen.title + screen.html + finish;
+  if (existingKey === key) return;
+  existingKey = key;
+  $("existing-h").innerHTML = `<span>${screen.title}</span>`;
+  $("existing-body").innerHTML = screen.html + finish;
+}
+$("existing-close").addEventListener("click", () => $("existing-dialog").close());
+$("existing-dialog").addEventListener("click", (e) => e.target === $("existing-dialog") && $("existing-dialog").close());
+$("existing-dialog").addEventListener("close", () => {
+  existing.close();
+  existingKey = "";
+  rerender();
+});
+$("existing-body").addEventListener("click", (e) => {
+  const copy = e.target.closest("[data-copy]");
+  if (copy) copyFrom(copy);
+  // The demo stands in for your agent, which adds itself to agents.json.
+  if (copy && DEMO) post({ type: "demo_existing" });
+  if (e.target.closest("[data-do=finish]")) $("existing-dialog").close();
 });
 
 // ---------- authenticate ----------

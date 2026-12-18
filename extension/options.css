@@ -109,12 +109,23 @@
 /* Agents from agents.json: the command they run, in mono. */
 .row .sub.mono, .menu-label.mono { font-family: var(--mono); font-size: var(--fs-meta); font-weight: 400; }
 .menu-label.mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
-/* Under the agent list: "Use an agent you already have", lined up with the rows' names. */
-.existing { margin: 4px 0 8px 46px; }
-.existing-help { display: flex; flex-direction: column; gap: 12px; font-size: var(--fs-ui); line-height: 1.5; }
-.existing-help p { margin: 0; }
-.existing-help code { font-family: var(--mono); font-size: var(--fs-meta); }
-.existing-help .flow-actions .btn { gap: 6px; }
-.snippet { position: relative; }
-.snippet .terminal { white-space: pre; overflow-x: auto; padding-right: 44px; }
-.snippet .icon-btn { position: absolute; top: 6px; right: 6px; }
+/* Under the agent list: a row to use an agent you already have, lined up with the agents. */
+.add-agent { width: 100%; border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.add-agent .name { color: var(--text-muted); }
+.add-agent .tile { color: var(--text-muted); }
+.add-agent:hover .name, .add-agent:hover .tile { color: var(--text); }
+/* Its two steps (Settings' dialog and the welcome page). */
+.existing-step { display: flex; flex-direction: column; gap: 16px; font-size: var(--fs-ui); line-height: 1.5; }
+.existing-step p { margin: 0; }
+.existing-step code { font-family: var(--mono); font-size: var(--fs-meta); }
+.existing-copy .btn { gap: 6px; }
+.existing-foot { color: var(--text-muted); }
+.existing-foot a { color: inherit; text-underline-offset: 3px; }
+.found-agent { display: flex; flex-direction: column; gap: 4px; }
+.found-agent .row.agent { min-height: 0; }
+.found-agent .sub { display: flex; align-items: center; gap: 6px; }
+.found-agent dl { margin: 0 0 0 60px; display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; }
+.found-agent dt { color: var(--text-muted); }
+.found-agent dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.found-fix { margin: 8px 0 0 60px; }
+.found-fix .btn { gap: 6px; }
