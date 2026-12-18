@@ -57,28 +57,46 @@ const INSTALL_INFO: &str = ".eyepatch-install.json";
 /// can be run as a custom agent (EYEPATCH_AGENT).
 struct Supported {
     id: &'static str,
+    /// What people know it by: the AI subscription it signs in with ("Gemini"),
+    /// which stays put while the agent behind it changes. Used everywhere
+    /// Eyepatch names the agent.
     name: &'static str,
-    maker: &'static str,
+    /// The agent itself ("Antigravity"), shown as "via Antigravity" in the
+    /// agent list, since its own sign-in page uses that name. None when it's
+    /// the same as the name.
+    via: Option<&'static str>,
     /// The sign-in Eyepatch uses: the agent's own method that signs in with
     /// your account in the browser. Others (API keys, cloud accounts) aren't
     /// offered; the first of these the agent reports is used.
     sign_in: &'static [&'static str],
     /// A free tier, for people without an AI subscription: shown after the
-    /// agent's name, so short. Free tiers change: reviewed Dec 2026.
+    /// name, so short. Free tiers change: reviewed Dec 2026.
     free: Option<&'static str>,
 }
 
 const SUPPORTED: &[Supported] = &[
     // claude-login replaces claude-ai-login when Claude thinks it's on a remote machine (SSH).
-    Supported { id: "claude-acp", name: "Claude Code", maker: "Anthropic", sign_in: &["claude-ai-login", "claude-login"], free: None },
-    Supported { id: "codex-acp", name: "Codex", maker: "OpenAI", sign_in: &["chat-gpt"], free: None },
+    Supported { id: "claude-acp", name: "Claude", via: Some("Claude Code"), sign_in: &["claude-ai-login", "claude-login"], free: None },
+    Supported { id: "codex-acp", name: "ChatGPT", via: Some("Codex"), sign_in: &["chat-gpt"], free: None },
     // A usage limit that resets, not credits.
-    Supported { id: "antigravity-acp", name: "Antigravity", maker: "Google", sign_in: &["oauth-personal"], free: Some("Free with Google account") },
-    Supported { id: "github-copilot-cli", name: "Copilot", maker: "GitHub", sign_in: &["copilot-login"], free: None },
+    Supported {
+        id: "antigravity-acp",
+        name: "Gemini",
+        via: Some("Antigravity"),
+        sign_in: &["oauth-personal"],
+        free: Some("Free with Google account"),
+    },
+    Supported { id: "github-copilot-cli", name: "Copilot", via: Some("Copilot CLI"), sign_in: &["copilot-login"], free: None },
     // SpaceX bought Cursor and renamed it Grok Build (Nov 2026); the registry
     // still lists Cursor's agent separately from xAI's earlier Grok Build.
-    Supported { id: "cursor", name: "Grok Build (Cursor)", maker: "SpaceX", sign_in: &["cursor_cli_login"], free: None },
+    // Whether a SuperGrok subscription covers it is unconfirmed (Dec 2026).
+    Supported { id: "cursor", name: "Grok", via: Some("Grok Build"), sign_in: &["cursor_cli_login"], free: None },
 ];
+
+/// Our name for a supported agent, rather than the one it reports.
+pub fn supported_name(id: &str) -> Option<&'static str> {
+    supported(id).map(|a| a.name)
+}
 
 fn supported(id: &str) -> Option<&'static Supported> {
     SUPPORTED.iter().find(|a| a.id == id)
@@ -1082,7 +1100,7 @@ impl AgentManager {
                 Some(json!({
                     "id": s.id,
                     "name": s.name,
-                    "maker": s.maker,
+                    "via": s.via,
                     "icon": a.and_then(|a| a.icon.clone()),
                     "website": a.and_then(|a| a.website.clone().or_else(|| a.repository.clone())),
                     "version": a.map(|a| a.version.clone()).or_else(|| installed.map(|i| i.version.clone())),
@@ -1146,9 +1164,9 @@ mod tests {
             let ids: Vec<&str> = list.iter().map(|a| a["id"].as_str().unwrap()).collect();
             // Not nova (unsupported), nor Codex or Copilot (not in this registry).
             assert_eq!(ids, ["claude-acp", "antigravity-acp", "cursor"]);
-            assert_eq!((list[0]["name"].as_str(), list[0]["maker"].as_str()), (Some("Claude Code"), Some("Anthropic")));
+            assert_eq!((list[0]["name"].as_str(), list[0]["via"].as_str()), (Some("Claude"), Some("Claude Code")));
             assert_eq!(list[0]["kind"], "npm");
-            assert_eq!(list[2]["name"], "Grok Build (Cursor)");
+            assert_eq!(list[2]["name"], "Grok");
             assert_eq!(list[2]["unavailable"], "Not available for this OS/CPU");
             assert_eq!(list[1]["free"], "Free with Google account");
             assert_eq!(list[0]["free"], Value::Null);

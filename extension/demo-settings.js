@@ -12,14 +12,14 @@
 
 const variant = new URLSearchParams(location.search).get("demo");
 
-const agent = (id, name, maker, installedVersion = null) => ({ id, name, maker, installedVersion });
+const agent = (id, name, via, installedVersion = null) => ({ id, name, via, installedVersion });
 // Agent Bridge's supported agents, in its order.
 const list = [
-  agent("claude-acp", "Claude Code", "Anthropic", "0.9.1"),
-  agent("codex-acp", "Codex", "OpenAI", "0.5.0"),
-  { ...agent("antigravity-acp", "Antigravity", "Google"), free: "Free with Google account" },
-  agent("github-copilot-cli", "Copilot", "GitHub", "1.0.128"),
-  agent("cursor", "Grok Build (Cursor)", "SpaceX", "1.2.0"),
+  agent("claude-acp", "Claude", "Claude Code", "0.9.1"),
+  agent("codex-acp", "ChatGPT", "Codex", "0.5.0"),
+  { ...agent("antigravity-acp", "Gemini", "Antigravity"), free: "Free with Google account" },
+  agent("github-copilot-cli", "Copilot", "Copilot CLI", "1.0.128"),
+  agent("cursor", "Grok", "Grok Build", "1.2.0"),
 ];
 // Each agent offers one sign-in (Agent Bridge picks it).
 const methods = [{ id: "claude-ai-login", name: "Claude Subscription", description: "Use Claude subscription", kind: "terminal" }];
@@ -30,8 +30,8 @@ const full = {
   userScripts: true,
   agents: { list, installing: { id: "github-copilot-cli", name: "Copilot", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "antigravity-acp", message: "the download's checksum didn't match" } },
   auths: {
-    "claude-acp": { agent: "Claude Code", state: "authenticated", accounts: [{ label: "Claude Max", email: "person@example.com" }], methods },
-    "codex-acp": { agent: "Codex", state: "authenticated", accounts: [], methods: [{ id: "chat-gpt", name: "Login with ChatGPT" }], restartPending: true },
+    "claude-acp": { agent: "Claude", state: "authenticated", accounts: [{ label: "Claude Max", email: "person@example.com" }], methods },
+    "codex-acp": { agent: "ChatGPT", state: "authenticated", accounts: [], methods: [{ id: "chat-gpt", name: "Login with ChatGPT" }], restartPending: true },
     "github-copilot-cli": {
       agent: "Copilot",
       state: "unauthenticated",
@@ -39,7 +39,7 @@ const full = {
       methods: [{ id: "copilot-login", name: "Log in with Copilot CLI", kind: "terminal" }],
       signIn: { methodId: "copilot-login", name: "Log in with Copilot CLI", output: "To authenticate, visit https://github.com/login/device and enter code 1A2B-3C4D." },
     },
-    cursor: { agent: "Grok Build (Cursor)", state: "unauthenticated", accounts: [], methods: [{ id: "cursor_cli_login", name: "Cursor Login", kind: "terminal" }], error: "the link expired" },
+    cursor: { agent: "Grok", state: "unauthenticated", accounts: [], methods: [{ id: "cursor_cli_login", name: "Cursor Login", kind: "terminal" }], error: "the link expired" },
   },
   modsFolder: { path: "/Users/person/.eyepatch/mods", display: "~/.eyepatch/mods", custom: false, missing: false },
   modUpdates: { mods: { "kl-wine-searcher.user.js": { version: "2.1.0" }, "dark-mode.user.css": { edited: true }, "search-hide-ai.user.js": { error: "HTTP 404" } } },
@@ -85,9 +85,9 @@ const more = {
   cursor: { installedVersion: null },
 };
 const catalog = list.map((a) => ({ ...a, ...more[a.id] }));
-const installing = (phase, more = {}) => ({ agents: { installing: { id: "cursor", name: "Grok Build (Cursor)", phase, received: 0, total: null, update: false, ...more } } });
-const cursorAuth = (more = {}) => ({ auths: { cursor: { agent: "Grok Build (Cursor)", state: "unauthenticated", accounts: [], methods: [{ id: "cursor_cli_login", name: "Cursor Login", kind: "terminal" }], ...more } } });
-const claudeAuth = (more = {}) => ({ auths: { "claude-acp": { agent: "Claude Code", state: "unauthenticated", accounts: [], methods, ...more } } });
+const installing = (phase, more = {}) => ({ agents: { installing: { id: "cursor", name: "Grok", phase, received: 0, total: null, update: false, ...more } } });
+const cursorAuth = (more = {}) => ({ auths: { cursor: { agent: "Grok", state: "unauthenticated", accounts: [], methods: [{ id: "cursor_cli_login", name: "Cursor Login", kind: "terminal" }], ...more } } });
+const claudeAuth = (more = {}) => ({ auths: { "claude-acp": { agent: "Claude", state: "unauthenticated", accounts: [], methods, ...more } } });
 const installed = { agents: { list: catalog.map((a) => (a.id === "cursor" ? { ...a, installedVersion: "2026.12.02" } : a)) } };
 const loginOutput =
   "Starting login process...\nAuthenticating with Cursor...\nWaiting for browser authentication...\nOpen a browser and navigate to this link: https://cursor.com/loginDeepControl?challenge=p1Yzq7_lVpxPZ6JZ&uuid=075f69be-44de-4ce8&mode=login&redirectTarget=cli";

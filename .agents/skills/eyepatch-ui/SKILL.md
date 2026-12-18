@@ -215,8 +215,8 @@ at `--fs-meta` too.
   changes (text only, no agent logo), and a quiet "Back" sits beside the
   screen's buttons where there's somewhere to go back to (never a back arrow
   in the header). The list (the few agents Agent Bridge supports, in its
-  order, no search; one line per agent (`.agent-choice`): logo, name, and at the right edge the maker in
-  faint meta text, or a "✓ Installed" `.pill`; "Install" takes the maker's place on
+  order, no search; one line per agent (`.agent-choice`): logo, name, and at the right edge the agent behind it in
+  faint meta text ("via Antigravity"), or a "✓ Installed" `.pill`; "Install" takes its place on
   hover or keyboard focus; an agent installing says "Installing…", one
   installed but not authenticated has an "Authenticate" `.btn`. An agent
   with a free tier has a small `.pill.free` after its name ("Free with

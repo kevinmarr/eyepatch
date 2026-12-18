@@ -148,7 +148,9 @@ most recently.
 
 Eyepatch offers a few agents, each tried with it: Claude Code, Codex,
 Antigravity, Copilot and Grok Build (Cursor), listed in `SUPPORTED` in
-`agent-bridge/src/agents.rs`. The [ACP registry](https://agentclientprotocol.com/get-started/registry)
+`agent-bridge/src/agents.rs`. Eyepatch names them by the AI subscription
+they sign in with (Claude, ChatGPT, Gemini, Copilot, Grok), which stays put
+while the agents behind them change; the agent list adds "via Antigravity". The [ACP registry](https://agentclientprotocol.com/get-started/registry)
 has many more, but each agent needs its own adjustments to work well. Any
 other ACP agent can be run with `EYEPATCH_AGENT="command args"`, which
 replaces the list (you sign in to it yourself).

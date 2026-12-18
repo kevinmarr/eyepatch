@@ -85,8 +85,8 @@
 .add-list .option { cursor: default; }
 .add-list .option .btn { height: 30px; padding: 0 12px; opacity: 0; }
 .add-list .option:hover .btn, .add-list .option:focus-within .btn, .add-list .option .btn.shown { opacity: 1; }
-/* An agent to install: logo and name, then at the right its maker, or
-   Installed. Install fades in over the maker on hover or keyboard focus. */
+/* An agent to install: logo and name, then at the right the agent behind it ("via Antigravity"), or
+   Installed. Install fades in over it on hover or keyboard focus. */
 .add-list .agent-choice { min-height: 44px; padding: 6px 12px 6px 12px; }
 .agent-choice > .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-choice .end { flex: none; margin-left: auto; max-width: 45%; display: grid; align-items: center; justify-items: end; }
@@ -94,12 +94,12 @@
 .agent-choice .free { flex: none; height: 22px; padding: 0 8px; }
 .add-list .agent-choice:hover .free { background: var(--bg); } /* the row turns --surface */
 .agent-choice .status { font-size: var(--fs-meta); color: var(--text-muted); white-space: nowrap; }
-.agent-choice .maker { font-size: var(--fs-meta); color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.add-list .agent-choice:hover .maker, .add-list .agent-choice:focus-within .maker { opacity: 0; }
-/* Faded out, the maker still paints over Install (opacity makes it a layer of
+.agent-choice .via { font-size: var(--fs-meta); color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.add-list .agent-choice:hover .via, .add-list .agent-choice:focus-within .via { opacity: 0; }
+/* Faded out, the via text still paints over Install (opacity makes it a layer of
    its own), so clicks go through it. */
-.agent-choice .maker { pointer-events: none; }
-.add-list .installed { height: 24px; gap: 4px; padding: 0 10px 0 8px; } /* a .pill, so it doesn't read as a maker */
+.agent-choice .via { pointer-events: none; }
+.add-list .installed { height: 24px; gap: 4px; padding: 0 10px 0 8px; } /* a .pill, so it doesn't read as "via" text */
 
 
 

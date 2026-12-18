@@ -144,12 +144,13 @@ export function installProgress(ins) {
 /** Agents to list for installing, in Agent Bridge's order. */
 export const agentChoices = (s) => s.agents.list.filter((a) => !a.unavailable);
 
-/** One row of the agent list: its name, then at the right who makes it, or
- * that it's installed. Install takes the maker's place on hover or focus.
+/** One row of the agent list: its name (the AI subscription), then at the
+ * right the agent behind it ("via Antigravity"), or that it's installed.
+ * Install takes that place on hover or focus.
  * An agent being installed says so; one installed but not authenticated
  * offers Authenticate, so going Back from it can come back to it. */
 export const agentOption = (a, s) => {
-  const maker = a.maker ? `<span class="maker">${esc(a.maker)}</span>` : "";
+  const via = a.via ? `<span class="via">via ${esc(a.via)}</span>` : "";
   // A free tier, for people without an AI subscription, until it's installed.
   const free = a.free && !a.installedVersion ? `<span class="pill free">${esc(a.free)}</span>` : "";
   const auth = s?.auths?.[a.id];
@@ -160,7 +161,7 @@ export const agentOption = (a, s) => {
   }
   return a.installedVersion
     ? `<button type="button" class="option agent-choice" role="listitem" disabled>${tile(a)}<span class="name">${esc(a.name)}</span><span class="end"><span class="pill installed">${icon("check", { size: 13, stroke: 2.25 })}Installed</span></span></button>`
-    : `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span>${free}<span class="end">${maker}<button type="button" class="btn primary" data-add="${esc(a.id)}" aria-label="Install ${esc(a.name)}${a.maker ? `, ${esc(a.maker)}` : ""}">Install</button></span></div>`;
+    : `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span>${free}<span class="end">${via}<button type="button" class="btn primary" data-add="${esc(a.id)}" aria-label="Install ${esc(a.name)}${a.via ? `, via ${esc(a.via)}` : ""}">Install</button></span></div>`;
 };
 
 // After an install, the agent starts and is asked whether it's authenticated.
