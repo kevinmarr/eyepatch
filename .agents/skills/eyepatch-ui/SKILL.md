@@ -212,9 +212,10 @@ at `--fs-meta` too.
   fixed, and rows don't move when one is installed). Each is a
   `.row.agent`: tile (the AI's logo, from `ui/logos/` where the registry
   icon is the harness's), name, a sub line, and its controls on the right.
-  - Installed: a filled `.tile`; the account line exactly as the agent
-    reports it, or for an agent that doesn't say (Gemini, Grok)
-    "Authenticated · via Grok Build"; a "✓ Installed" `.pill` when there's
+  The sub line says the one thing you need for each state:
+  - Installed: a filled `.tile`; what you're signed in to, as the agent
+    reports it ("Claude Max · person@example.com"), or just "Authenticated"
+    for an agent that doesn't say (Gemini, Grok); a "✓ Installed" `.pill` when there's
     nothing to do (no Authenticate or Try again); and a ⋮ menu
     (`ellipsis-vertical`) labeled with the CLI and its own version ("Claude
     Code v2.1.347", "Grok Build v1.0.117": named, so it isn't mistaken for

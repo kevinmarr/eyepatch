@@ -260,9 +260,8 @@ function agentRow(a, auth, agents, checkingAfterInstall) {
   else if (updating) sub = busy("Updating…");
   else if (updateFailed) sub = `<span class="sub danger">Couldn’t update: ${esc(updateFailed.message)}</span>`;
   else if (account) sub = `<span class="sub">${esc(account)}</span>`;
-  // Some agents (Gemini, Grok) don't say which account: say it works, and what runs it.
-  else if (auth?.state === "authenticated") sub = `<span class="sub">${["Authenticated", a.via && `via ${esc(a.via)}`].filter(Boolean).join(" · ")}</span>`;
-  else if (a.via) sub = `<span class="sub">via ${esc(a.via)}</span>`;
+  // Some agents (Gemini, Grok) don't say which account they're signed in to.
+  else if (auth?.state === "authenticated") sub = `<span class="sub">Authenticated</span>`;
 
   let actions = "";
   if (!checkingAfterInstall) {
