@@ -6,6 +6,9 @@
 // ?demo=walk plays out first run on the welcome page, step by step.
 // ?demo=fresh: right after setup, with installs and sign-ins that play out.
 // Add &os=win (or linux, cros) for other install commands.
+// Custom agents (agents.json) are in ?demo; ?demo=fresh and ?demo=partial show
+// "Use an agent you already have", where Open agents.json adds Pi a moment later
+// (also in ?demo=walk); ?demo=agents_file_error: agents.json isn't valid JSON.
 // ?demo=folder_missing: a chosen mods folder that isn't there.
 // ?demo=folder_custom, folder_default_missing, folder_error (Change… fails): the folder setting's other states.
 // ?demo=dialog&screen=<name> shows installing an agent and authenticating it
@@ -26,10 +29,18 @@ const list = [
 const methods = [{ id: "claude-ai-login", name: "Claude Subscription", description: "Use Claude subscription", kind: "terminal" }];
 const googleMethods = [{ id: "oauth-personal", name: "Continue with Google", description: "Log in with your Google account" }];
 
+// Agents from ~/.eyepatch/agents.json, after the supported ones.
+const custom = (id, name, command, more = {}) => ({ id: `custom:${id}`, name, custom: true, command, ...more });
+const customFile = { path: "~/.eyepatch/agents.json", error: null };
+
 const full = {
   connected: true,
   userScripts: true,
-  agents: { list, installing: { id: "grok-build", name: "Grok Build", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "antigravity-acp", message: "the download's checksum didn't match" } },
+  agents: { customFile, list: [
+    ...list,
+    custom("pi", "Pi", "pi-acp", { installedVersion: "0.4.2" }),
+    custom("opencode", "OpenCode", "opencode acp", { check: "failed", checkError: "command not found: opencode" }),
+  ], installing: { id: "grok-build", name: "Grok Build", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "antigravity-acp", message: "the download's checksum didn't match" } },
   auths: {
     "claude-acp": { agent: "Claude", state: "authenticated", accounts: [{ label: "Claude Max", email: "person@example.com" }], methods },
     "codex-acp": { agent: "ChatGPT", state: "authenticated", accounts: [], methods: [{ id: "chat-gpt", name: "Login with ChatGPT" }], restartPending: true },
@@ -73,6 +84,8 @@ fresh.agents.list = list.map((a) => ({ ...a, installedVersion: a.id === "claude-
 fresh.auths = { "claude-acp": full.auths["claude-acp"] };
 const partial = { connected: true, userScripts: true, agents: { list: list.map((a) => ({ ...a, installedVersion: null })) }, auths: {}, mods: [] };
 const scripts = { ...partial, userScripts: false };
+const agents_file_error = structuredClone(fresh);
+agents_file_error.agents.customFile = { ...customFile, error: "Line 4: expected ',' or '}' after a value" };
 
 // Installing and authenticating, step by step: state changes, and where the flow is.
 const more = {
@@ -168,7 +181,7 @@ function simulate(state, msg, emit) {
 
 export function connect() {
   const listeners = [];
-  const state = structuredClone(screen ? dialogState() : ({ setup, walk, partial, scripts, fresh, folder_missing, folder_default_missing, folder_custom, folder_error, updating, update_failed, too_old, extension_outdated }[variant] ?? full));
+  const state = structuredClone(screen ? dialogState() : ({ setup, walk, partial, scripts, fresh, agents_file_error, folder_missing, folder_default_missing, folder_custom, folder_error, updating, update_failed, too_old, extension_outdated }[variant] ?? full));
   const emit = () => setTimeout(() => listeners.forEach((l) => l({ type: "state", state: structuredClone(state) })), 0);
   return {
     onMessage: {
@@ -183,6 +196,12 @@ export function connect() {
       if (msg.type === "mod_delete") state.mods = state.mods.filter((m) => m.id !== msg.id);
       if (msg.type === "auth_cancel") delete state.auths[msg.agentId].signIn;
       if (screen) return; // the dialog's screens stay put
+      // Opening agents.json "adds" Pi: Agent Bridge sees the file change, checks Pi, and lists it.
+      if (msg.type === "agents_file_open" && !state.agents.list.some((a) => a.custom)) {
+        const pi = custom("pi", "Pi", "pi-acp", { check: "checking" });
+        setTimeout(() => (state.agents.list.push(pi), emit()), 1500);
+        setTimeout(() => (Object.assign(pi, { check: null, installedVersion: "0.4.2" }), emit()), 3500);
+      }
       if (variant === "walk") return simulate(state, msg, emit);
       if (variant === "fresh") simulate(state, msg, emit); // installs and sign-ins play out here too
       if (msg.type === "agent_remove") state.agents.list.find((a) => a.id === msg.id).installedVersion = null;

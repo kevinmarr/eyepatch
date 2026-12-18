@@ -31,6 +31,8 @@ const state = {
       { id: "claude-acp", name: "Claude", installedVersion: "1" },
       { id: "codex-acp", name: "ChatGPT", installedVersion: "1" },
       { id: "antigravity-acp", name: "Gemini", installedVersion: "1" },
+      // From agents.json.
+      { id: "custom:pi", name: "Pi", custom: true, command: "pi-acp", installedVersion: "0.4.2" },
     ],
   },
   userScripts: true,

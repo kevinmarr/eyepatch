@@ -6,8 +6,8 @@
 import { icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
 import {
-  AgentFlow, DEMO, EXAMPLES, PLATFORM, agentChoices, agentOption, bridgeStep, copyFrom, installedAgents, openExtensionSettings, openWithPanel,
-  readyAgent, spinner,
+  AgentFlow, DEMO, EXAMPLES, PLATFORM, agentChoices, agentOption, bridgeStep, copyFrom, customAgents, customProblems, existingAgentHelp, installedAgents,
+  openExtensionSettings, openWithPanel, readyAgent, spinner, tile,
 } from "./setup-ui.js";
 
 const demo = DEMO ? await import("./demo-settings.js") : null;
@@ -26,6 +26,7 @@ let step = null;
 let bodyKey = "";
 let downloaded = false; // the installer (macOS .pkg, Windows .exe) was downloaded
 let pinned = false;
+let existing = false; // "Use an agent you already have" is open
 
 const post = (msg) => port.postMessage(msg);
 const rerender = () => render();
@@ -97,6 +98,31 @@ function render() {
   }
 }
 
+/** An agent you already have, in agents.json. The step moves on by itself once one
+ * starts as an ACP agent (and is authenticated): Agent Bridge watches the file. */
+function existingScreen(s) {
+  const found = customAgents(s)
+    .map((a) => {
+      const end =
+        a.check === "failed"
+          ? `<span class="status danger">Couldn’t start</span>`
+          : a.installedVersion
+            ? `<span class="pill installed">${icon("check", { size: 13, stroke: 2.25 })}Ready</span>`
+            : `<span class="status">Checking…</span>`;
+      return `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span><span class="end">${end}</span></div>`;
+    })
+    .join("");
+  const problems = customProblems(s).map((p) => `<p class="error-text">${esc(p)}</p>`).join("");
+  return {
+    title: "Use an agent you already have",
+    body:
+      existingAgentHelp(s) +
+      (found ? `<div class="add-list" role="list">${found}</div>` : "") +
+      problems +
+      `<div class="center"><button type="button" class="btn quiet" data-do="existing-back">Back</button></div>`,
+  };
+}
+
 const SCREENS = {
   bridge(s) {
     const { todo, body } = bridgeStep(s);
@@ -134,6 +160,7 @@ const SCREENS = {
           `<button type="button" class="btn primary" data-auth="${esc(waiting.id)}">Authenticate</button></div></div>`,
       };
     }
+    if (existing) return existingScreen(s);
     const title = "Choose your agent";
     const sub = "Eyepatch will fetch and install your AI provider’s coding agent for you.";
     if (s.agents?.registryError) {
@@ -141,7 +168,11 @@ const SCREENS = {
     }
     if (!s.agents) return { title, sub, body: `<div class="center">${spinner("Loading agents…")}</div>` };
     const list = agentChoices(s).map((a) => agentOption(a, s)).join("");
-    return { title, sub, body: `<div class="add-list" role="list">${list}</div>` };
+    return {
+      title,
+      sub,
+      body: `<div class="add-list" role="list">${list}</div><div class="center"><button type="button" class="btn quiet" data-do="existing">Use an agent you already have</button></div>`,
+    };
   },
 
   // Teaches the way back: next time there's no welcome page, only the toolbar.
@@ -179,7 +210,7 @@ $("step-body").addEventListener("click", (e) => {
   const copy = t.closest("[data-copy]");
   if (copy) {
     copyFrom(copy);
-    if (DEMO) post({ type: "demo_bridge" });
+    if (DEMO && step === "bridge") post({ type: "demo_bridge" });
   }
   const what = t.closest("[data-do]")?.dataset.do;
   if (what === "scripts") {
@@ -187,6 +218,11 @@ $("step-body").addEventListener("click", (e) => {
     if (DEMO) post({ type: "demo_scripts" });
   }
   if (what === "refresh") post({ type: "agents_refresh" });
+  if (what === "agents-file") post({ type: "agents_file_open" });
+  if (what === "existing" || what === "existing-back") {
+    existing = what === "existing";
+    render();
+  }
   const add = t.closest("[data-add]")?.dataset.add;
   if (add) agentFlow.install(add);
   const auth = t.closest("[data-auth]")?.dataset.auth;

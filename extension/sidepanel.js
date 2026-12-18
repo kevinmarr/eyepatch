@@ -456,7 +456,7 @@ function renderAgentMenu() {
       )
       .join("") +
     // Settings can add the rest; once every supported AI is installed there's nothing to add.
-    (agents.list.some((a) => !a.unavailable && !installed.includes(a))
+    (agents.list.some((a) => !a.unavailable && !a.custom && !installed.includes(a))
       ? `<button type="button" class="menu-item" role="menuitem" data-action="add"><span class="tile sm">${icon("plus", { size: 15 })}</span><span class="grow">Add more agents</span></button>`
       : "") +
     `</div>`;

@@ -63,3 +63,5 @@
 .numbered .icon, .numbered .mark { display: inline-block; vertical-align: -3px; margin: 0 2px; color: var(--text); }
 .ideas { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
 .ideas p { margin: 0; font-size: var(--fs-ui); color: var(--text-muted); }
+.step-body .existing-help .flow-actions { justify-content: center; }
+.step-body .agent-choice .status.danger { color: var(--danger); }

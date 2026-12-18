@@ -5,7 +5,7 @@
 import { fillIcons, icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
 import {
-  AgentFlow, DEMO, EXAMPLES, accountLine, bridgeStep, copyFrom, installName, installProgress, installedAgents,
+  AgentFlow, DEMO, EXAMPLES, accountLine, bridgeStep, copyFrom, customAgents, existingAgentHelp, installName, installProgress, installedAgents,
   openExtensionSettings, openWithPanel, tile,
 } from "./setup-ui.js";
 const demo = DEMO ? await import("./demo-settings.js") : null;
@@ -251,7 +251,10 @@ function agentRow(a, auth, agents, checkingAfterInstall) {
   const failed = Boolean(auth?.error) && !auth?.signIn;
 
   let sub = "";
-  if (auth?.signIn) sub = `<span class="sub">${auth.signIn.signingOut ? "Signing out" : "Authenticating"}</span>`;
+  // An agent from agents.json: Agent Bridge starts it to check it's an ACP agent.
+  if (a.check === "checking") sub = busy("Checking…");
+  else if (a.check === "failed") sub = `<span class="sub danger">Couldn’t start: ${esc(a.checkError)}</span>`;
+  else if (auth?.signIn) sub = `<span class="sub">${auth.signIn.signingOut ? "Signing out" : "Authenticating"}</span>`;
   else if (checkingAfterInstall) sub = busy("Checking authentication…");
   else if (auth?.restartPending) sub = busy("Restarting after the current reply…");
   else if (auth?.checking) sub = busy("Checking…");
@@ -262,6 +265,7 @@ function agentRow(a, auth, agents, checkingAfterInstall) {
   else if (account) sub = `<span class="sub">${esc(account)}</span>`;
   // Some agents (Gemini, Grok) don't say which account they're signed in to.
   else if (auth?.state === "authenticated") sub = `<span class="sub">Authenticated</span>`;
+  else if (a.command) sub = `<span class="sub mono">${esc(a.command)}</span>`;
 
   let actions = "";
   if (!checkingAfterInstall) {
@@ -275,7 +279,10 @@ function agentRow(a, auth, agents, checkingAfterInstall) {
   // The CLI behind it and its version ("Grok Build v1.0.117"), named so it isn't
   // mistaken for Eyepatch's. Agent Bridge reads it from the install (null until then).
   if (a.cliVersion) items.push(`<p class="menu-label">${esc(a.via ?? a.name)} v${esc(a.cliVersion)}</p>`);
+  // From agents.json: the command it runs, and the file to change it in.
+  if (a.command) items.push(`<p class="menu-label mono">${esc(a.command)}</p>`);
   if (auth?.methods.length && !unauthenticated) items.push(`<button type="button" class="menu-item" role="menuitem" data-do="auth">Reauthenticate</button>`);
+  if (a.command) items.push(`<button type="button" class="menu-item" role="menuitem" data-do="agents-file">Edit agents.json</button>`);
   if (!a.custom) items.push(`<button type="button" class="menu-item danger" role="menuitem" data-do="ask-uninstall" ${agents.installing?.id === a.id ? "disabled" : ""}>Uninstall</button>`);
   // Nothing to do here: say it's installed, beside its menu.
   if (!actions && !a.custom) actions += `<span class="pill installed">${icon("check", { size: 13, stroke: 2.25 })}Installed</span>`;
@@ -301,6 +308,10 @@ $("agents").addEventListener("click", (e) => {
     menuFor = null;
     return openAuth(a.id);
   } else if (what === "recheck") post({ type: "auth_recheck", agentId: a.id });
+  else if (what === "agents-file") {
+    menuFor = null;
+    post({ type: "agents_file_open" });
+  }
   else if (what === "ask-uninstall") {
     menuFor = null;
     confirming = `agent:${a.id}`;
@@ -325,16 +336,36 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// Under the list: the agent list couldn't be fetched.
+// Under the list: the agent list couldn't be fetched; agents.json couldn't be
+// read; and, until it lists an agent, a quiet way to add one you already have.
+let showExisting = false;
 function renderAgentsStatus(s) {
   const error = s.connected && s.agents?.registryError;
-  const html = error
+  const fileError = s.connected && s.agents?.customFile?.error;
+  let html = error
     ? `<div class="install-status"><span class="error-text">${esc(error)}</span><div><button type="button" class="btn" data-do="refresh">Try again</button></div></div>`
     : "";
+  if (fileError) {
+    html +=
+      `<div class="row agent"><span class="tile outline">${icon("file-code", { size: 18 })}</span><div class="main"><span class="name">agents.json</span><span class="sub danger">${esc(fileError)}</span></div>` +
+      `<div class="actions"><button type="button" class="btn" data-do="agents-file">Open</button></div></div>`;
+  } else if (s.connected && s.agents && !s.agents.custom && !customAgents(s).length) {
+    html +=
+      `<div class="existing"><button type="button" class="btn quiet" data-do="existing" aria-expanded="${showExisting}">Use an agent you already have</button></div>` +
+      (showExisting ? `<div class="inset-box">${existingAgentHelp(s)}</div>` : "");
+  }
   if ($("agents-status").dataset.html !== html) $("agents-status").innerHTML = $("agents-status").dataset.html = html;
 }
 $("agents-status").addEventListener("click", (e) => {
-  if (e.target.closest("[data-do=refresh]")) post({ type: "agents_refresh" });
+  const what = e.target.closest("[data-do]")?.dataset.do;
+  const copy = e.target.closest("[data-copy]");
+  if (copy) copyFrom(copy);
+  if (what === "refresh") post({ type: "agents_refresh" });
+  if (what === "agents-file") post({ type: "agents_file_open" });
+  if (what === "existing") {
+    showExisting = !showExisting;
+    rerender();
+  }
 });
 
 // ---------- authenticate ----------

@@ -96,8 +96,10 @@ export const BRIDGE_TIP = "Eyepatch Agent Bridge is the companion application ne
 /** Copy buttons in command boxes. */
 export async function copyFrom(button) {
   await navigator.clipboard.writeText(button.dataset.copy).catch(() => {});
-  button.innerHTML = icon("check", { size: 15 });
-  setTimeout(() => (button.innerHTML = icon("copy", { size: 15 })), 1200);
+  const was = button.innerHTML;
+  // A text button keeps saying what it copies; an icon button turns into a check.
+  button.innerHTML = button.classList.contains("btn") ? `${icon("check", { size: 15 })}Copied` : icon("check", { size: 15 });
+  setTimeout(() => (button.innerHTML = was), 1200);
 }
 
 export const openExtensionSettings = () => openTabBeside(`chrome://extensions/?id=${DEMO ? "" : chrome.runtime.id}`);
@@ -109,6 +111,52 @@ export function installedAgents(s) {
   if (!agents) return [];
   return agents.custom ? [{ id: "custom", name: s.auths.custom?.agent ?? "Custom agent", icon: null, custom: true }] : agents.list.filter((a) => a.installedVersion);
 }
+
+// ---------- agents you already have (agents.json) ----------
+// Agent Bridge lists the agents in ~/.eyepatch/agents.json after the supported
+// ones, each with `custom: true` and its `command`. One that started and
+// answered as an ACP agent has an `installedVersion` (the version it reports,
+// or "custom"); until then `check` is "checking", or "failed" with `checkError`.
+// `agents.customFile` is { path, error }: where the file is, and why it
+// couldn't be read.
+
+export const customAgents = (s) => (s.agents?.list ?? []).filter((a) => a.custom);
+export const customFilePath = (s) => s.agents?.customFile?.path ?? "~/.eyepatch/agents.json";
+
+const EXAMPLE = `{
+  "agent_servers": {
+    "Pi": {
+      "type": "custom",
+      "command": "pi-acp",
+      "args": [],
+      "env": {}
+    }
+  }
+}`;
+// Pasted into the agent you use, which knows how it starts as an ACP agent.
+const prompt = (path) =>
+  `Eyepatch, a Chrome extension, can run you as an ACP agent. Add yourself to ${path}, creating it if needed. ` +
+  `It uses the same format as Zed’s agent_servers setting: {"agent_servers": {"<Name>": {"type": "custom", "command": "...", "args": [], "env": {}}}}. ` +
+  `Use the command that starts you as an ACP agent, with its full path if it's not on the standard PATH. Keep any agents already in the file.`;
+
+/** How to add an agent you already have: the file, an example, and a prompt for your agent. */
+export function existingAgentHelp(s) {
+  const path = customFilePath(s);
+  return (
+    `<div class="existing-help">` +
+    `<p>Add any ACP agent to <code>${esc(path)}</code>, in the same format as Zed’s <code>agent_servers</code>.</p>` +
+    `<div class="snippet"><pre class="terminal">${esc(EXAMPLE)}</pre><button type="button" class="icon-btn" data-copy="${esc(EXAMPLE)}" aria-label="Copy example" title="Copy">${icon("copy", { size: 15 })}</button></div>` +
+    `<div class="flow-actions"><button type="button" class="btn" data-copy="${esc(prompt(path))}">${icon("copy", { size: 15 })}Copy a prompt for your agent</button>` +
+    `<button type="button" class="btn primary" data-do="agents-file">Open agents.json</button></div>` +
+    `</div>`
+  );
+}
+
+/** Why agents.json couldn't be read, or why an agent in it didn't start: one line each. */
+export const customProblems = (s) => [
+  ...(s.agents?.customFile?.error ? [`agents.json: ${s.agents.customFile.error}`] : []),
+  ...customAgents(s).filter((a) => a.check === "failed").map((a) => `${a.name}: ${a.checkError}`),
+];
 
 /** An installed agent that's ready to chat: authenticated, or with no way to authenticate here. */
 export const readyAgent = (s) =>
@@ -148,7 +196,7 @@ export function installProgress(ins) {
 }
 
 /** Agents to list for installing, in Agent Bridge's order. */
-export const agentChoices = (s) => s.agents.list.filter((a) => !a.unavailable);
+export const agentChoices = (s) => s.agents.list.filter((a) => !a.unavailable && !a.custom);
 
 /** One row of the agent list: its name (the AI subscription), then at the
  * right the agent behind it ("via Antigravity"), or that it's installed.

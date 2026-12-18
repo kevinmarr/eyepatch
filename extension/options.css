@@ -105,3 +105,16 @@
 
 
 
+
+/* Agents from agents.json: the command they run, in mono. */
+.row .sub.mono, .menu-label.mono { font-family: var(--mono); font-size: var(--fs-meta); font-weight: 400; }
+.menu-label.mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
+/* Under the agent list: "Use an agent you already have", lined up with the rows' names. */
+.existing { margin: 4px 0 8px 46px; }
+.existing-help { display: flex; flex-direction: column; gap: 12px; font-size: var(--fs-ui); line-height: 1.5; }
+.existing-help p { margin: 0; }
+.existing-help code { font-family: var(--mono); font-size: var(--fs-meta); }
+.existing-help .flow-actions .btn { gap: 6px; }
+.snippet { position: relative; }
+.snippet .terminal { white-space: pre; overflow-x: auto; padding-right: 44px; }
+.snippet .icon-btn { position: absolute; top: 6px; right: 6px; }
