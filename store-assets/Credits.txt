@@ -20,5 +20,11 @@ https://www.google.com/favicon.ico
 https://ssl.gstatic.com/calendar/images/dynamiclogo_2020q4/calendar_31_2x.png
 https://en.wikipedia.org/static/favicon/wikipedia.ico
 
-Agent icons from the ACP registry, including
-https://cdn.agentclientprotocol.com/registry/v1/latest/antigravity-acp.svg
+Agent icons from the ACP registry
+https://cdn.agentclientprotocol.com/registry/v1/latest/claude-acp.svg
+https://cdn.agentclientprotocol.com/registry/v1/latest/codex-acp.svg
+https://cdn.agentclientprotocol.com/registry/v1/latest/github-copilot-cli.svg
+
+Gemini and Grok logos from Lobe Icons (MIT), bundled in extension/ui/logos
+https://github.com/lobehub/lobe-icons
+The marks are trademarks of their owners.

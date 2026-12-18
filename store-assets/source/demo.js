@@ -3,15 +3,15 @@
 const original = await import(import.meta.url + "?original");
 export const tab = { url: "https://www.google.com/search?q=listening+room+ideas", title: "listening room ideas" };
 
+// Supported agents, named as Eyepatch names them. Gemini and Grok use the
+// extension's own logos (extension/ui/logos), so they need no icon here.
 const agents = [
-  ["claude-acp", "Claude Code"],
-  ["codex-acp", "Codex"],
-  ["antigravity-acp", "Antigravity"],
-  ["cursor", "Cursor"],
-  ["github-copilot-cli", "GitHub Copilot"],
-  ["opencode", "OpenCode"],
-  ["grok-build", "Grok Build"],
-].map(([id, name]) => ({ id, name, icon: `/store-assets/source/agents/${id}.svg`, installedVersion: "1" }));
+  ["claude-acp", "Claude", true],
+  ["codex-acp", "ChatGPT", true],
+  ["antigravity-acp", "Gemini"],
+  ["github-copilot-cli", "Copilot", true],
+  ["cursor", "Grok"],
+].map(([id, name, icon]) => ({ id, name, ...(icon ? { icon: `/store-assets/source/agents/${id}.svg` } : {}), installedVersion: "1" }));
 
 const mods = [
   ["calendar.google.com", "Copy availability", "Copy selected times as a list.", true],

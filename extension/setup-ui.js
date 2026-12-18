@@ -2,7 +2,7 @@
 // Bridge, installing and authenticating an agent, and opening a site with
 // the side panel. Both pages get the same state from the service worker.
 
-import { icon } from "./icons.js";
+import { icon, logoSrc } from "./icons.js";
 import { esc } from "./markdown.js";
 
 export const DEMO = new URLSearchParams(location.search).has("demo");
@@ -18,13 +18,8 @@ export async function openTabBeside(url) {
 // A spinner only while Eyepatch is busy, never while it's waiting for you to do something.
 export const spinner = (text) => `<span class="working">${icon("loader-circle", { size: 15, stroke: 2.25, cls: "spin" })}${text}</span>`;
 
-// Agents are named for the AI you sign in with, so where the registry's icon is
-// the harness's (Antigravity, Grok Build) show that AI's logo instead.
-const LOGOS = { "antigravity-acp": "ui/logos/gemini.svg", cursor: "ui/logos/grok.svg" };
-const logo = (a) => LOGOS[a.id] ?? a.icon; // pages sit at the extension root
-
 export const tile = (a, cls = "tile") => {
-  const src = logo(a);
+  const src = logoSrc(a);
   return `<span class="${cls}">${src ? `<img src="${esc(src)}" alt="" />` : esc(a.name?.[0] ?? "?")}</span>`;
 };
 

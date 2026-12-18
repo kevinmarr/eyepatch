@@ -1,5 +1,5 @@
 import { modApplies } from "./match.js";
-import { fillIcons, icon, mark } from "./icons.js";
+import { fillIcons, icon, logoSrc, mark } from "./icons.js";
 import { codeBlock, esc, inline, markdown } from "./markdown.js";
 import { browserTool, isQuestionRequest, toolTitle } from "./tool-names.js";
 import { varGrid, wireVars } from "./mod-vars.js";
@@ -111,7 +111,8 @@ const currentAgent = () => state?.agents?.list.find((a) => a.id === state.agents
 const needsAuth = (s) => s?.auth?.state === "unauthenticated";
 
 function agentLogo(agent) {
-  return agent?.icon ? `<img class="agent-logo" src="${esc(agent.icon)}" alt="" />` : icon("code");
+  const src = agent && logoSrc(agent);
+  return src ? `<img class="agent-logo" src="${esc(src)}" alt="" />` : icon("code");
 }
 
 function setState(s) {
@@ -443,7 +444,7 @@ function renderAgentMenu() {
   $("agent").setAttribute("aria-expanded", String(open));
   if (!open) return;
   const installed = agents.list.filter((a) => a.installedVersion || a.id === agents.selected);
-  const tile = (a) => (a.icon ? `<span class="tile sm"><img class="agent-logo" src="${esc(a.icon)}" alt="" /></span>` : `<span class="tile sm">${esc(a.name[0] ?? "?")}</span>`);
+  const tile = (a, src = logoSrc(a)) => (src ? `<span class="tile sm"><img class="agent-logo" src="${esc(src)}" alt="" /></span>` : `<span class="tile sm">${esc(a.name[0] ?? "?")}</span>`);
   el.innerHTML =
     `<div class="menu-group">` +
     installed
@@ -454,7 +455,7 @@ function renderAgentMenu() {
           `</button>`,
       )
       .join("") +
-    `<button type="button" class="menu-item" role="menuitem" data-action="add"><span class="tile sm">${icon("plus", { size: 15 })}</span><span class="grow">Add more agents</span></button></div>`;
+    `<button type="button" class="menu-item" role="menuitem" data-action="add"><span class="tile sm">${icon("plus", { size: 15 })}</span><span class="grow">Add an AI</span></button></div>`;
 }
 $("agent-menu").addEventListener("click", (e) => {
   const t = e.target.closest("[data-agent], [data-action]");
