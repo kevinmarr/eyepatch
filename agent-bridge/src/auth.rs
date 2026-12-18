@@ -5,7 +5,8 @@
 //!
 //! Everything agent-specific comes from the agent over ACP (except sign-in
 //! methods for the few agents in `agents::auth_methods_override`, and signing
-//! out first for those in `agents::sign_out_args`):
+//! out first for those in `agents::sign_out_args`; agents that offer ACP's
+//! `logout` and run the sign-in themselves are signed out with it first):
 //! - `authMethods` from `initialize` lists how it can sign in. "terminal"
 //!   methods are a command we run (its output and a line of input are relayed
 //!   to the panel, e.g. to paste an OAuth code); other methods are handed to
@@ -326,13 +327,23 @@ impl Auth {
         }
     }
 
-    /// Signing in again, for agents that would just keep the account they have:
-    /// sign out, then restart the agent so it forgets that account. False if
-    /// that failed or was cancelled.
+    /// Signing in again, for agents that would just keep the account they have
+    /// (Codex's ChatGPT sign-in, Antigravity's Google one): sign out first. With
+    /// its own command and a restart so it forgets that account
+    /// (`agents::sign_out_args`), else with ACP's `logout` where the agent offers
+    /// it and runs the sign-in itself. (A terminal sign-in, like Claude's `auth
+    /// login`, always asks, so signing out would only risk leaving you signed
+    /// out.) False if that failed or was cancelled.
     async fn sign_out_first(&self, method: &Value) -> bool {
-        let (Some(args), Some(spec)) = ((self.deps.sign_out_args)(), (self.deps.launch_spec)()) else {
-            return true;
+        let logout = !is_terminal(method) && {
+            let caps = &self.st.borrow().caps;
+            !caps["logout"].is_null() && caps["logout"] != false
         };
+        let command = (self.deps.sign_out_args)().zip((self.deps.launch_spec)());
+        let conn = if command.is_none() && logout { (self.deps.conn)() } else { None };
+        if command.is_none() && conn.is_none() {
+            return true;
+        }
         let id = self.next_id();
         self.st.borrow_mut().sign_in = Some(SignIn {
             id,
@@ -345,6 +356,23 @@ impl Auth {
             signing_out: true,
         });
         self.send();
+        let name = self.st.borrow().agent_name.clone();
+        let Some((args, spec)) = command else {
+            crate::info!("[auth] signing out first: logout");
+            let conn = conn.expect("checked above");
+            let result = tokio::time::timeout(Duration::from_secs(30), conn.request("logout", json!({}))).await;
+            if self.current_sign_in() != Some(id) {
+                return false; // cancelled
+            }
+            self.st.borrow_mut().sign_in = None;
+            let failure = match result {
+                Ok(Ok(_)) => return true,
+                Ok(Err(e)) => e.message,
+                Err(_) => "it didn't finish".into(),
+            };
+            self.fail(&format!("couldn't sign out of {name} first ({failure})"));
+            return false;
+        };
         crate::info!("[auth] signing out first: {} {}", proc_name(&spec.cmd), args.join(" "));
         let run = Command::new(&spec.cmd).args(args).current_dir(mods_dir()).envs(&spec.env).stdin(Stdio::null()).kill_on_drop(true).output();
         let result = tokio::time::timeout(Duration::from_secs(30), run).await;
@@ -363,7 +391,6 @@ impl Auth {
         };
         if let Some(f) = failure {
             self.st.borrow_mut().sign_in = None;
-            let name = self.st.borrow().agent_name.clone();
             self.fail(&format!("couldn't sign out of {name} first ({f})"));
             return false;
         }
@@ -699,6 +726,92 @@ mod tests {
             let error = m.last()["error"].as_str().unwrap_or_default().to_string();
             assert!(error.contains("sign out") && error.contains("exit 4") && error.contains("locked"), "{error}");
             assert_eq!(m.last()["signIn"], Value::Null);
+        });
+    }
+
+    /// An Auth connected to a fake agent that offers ACP's `logout` and answers
+    /// `logout` (or fails it, with `logout_error`) and `authenticate`. Returns the
+    /// methods it was asked for, in order.
+    type Shared<T> = Rc<RefCell<Vec<T>>>;
+
+    fn manager_with_logout(logout_error: Option<&'static str>) -> (Rc<Auth>, Shared<String>, Shared<Value>) {
+        use crate::rpc::{Incoming, RpcConn};
+        let (ours, theirs) = tokio::io::duplex(1 << 16);
+        let ((our_read, our_write), (their_read, their_write)) = (tokio::io::split(ours), tokio::io::split(theirs));
+        let asked = Rc::new(RefCell::new(Vec::new()));
+        let a = asked.clone();
+        let agent = RpcConn::new(their_read, their_write, move |msg| {
+            if let Incoming::Request { method, reply, .. } = msg {
+                if method != "session/new" {
+                    a.borrow_mut().push(method.clone()); // not the sign-in checks
+                }
+                match (method.as_str(), logout_error) {
+                    ("logout", Some(e)) => reply.err(-32603, e),
+                    _ => reply.ok(json!({})),
+                }
+            }
+        });
+        let conn = RpcConn::new(our_read, our_write, |_| {});
+        let sent = Rc::new(RefCell::new(Vec::new()));
+        let s = sent.clone();
+        let auth = Auth::new(AuthDeps {
+            send: Box::new(move |msg| s.borrow_mut().push(msg["auth"].clone())),
+            conn: Box::new(move || {
+                let _keep = &agent;
+                Some(conn.clone())
+            }),
+            launch_spec: Box::new(|| None),
+            restart_agent: Box::new(|| {}),
+            sign_out_args: Box::new(|| None),
+            restart_now: Box::new(|| Box::pin(async {})),
+        });
+        auth.on_initialized(&json!({
+            "protocolVersion": 1,
+            "authMethods": [{ "id": "chat-gpt", "name": "ChatGPT" }],
+            "agentCapabilities": { "auth": { "logout": {} } },
+            "agentInfo": { "name": "fake", "title": "Fake" },
+        }));
+        (auth, asked, sent)
+    }
+
+    #[test]
+    fn signing_in_again_logs_out_over_acp_for_agents_that_offer_it() {
+        LocalTest::run(async {
+            // Signed in: logout, then authenticate, with no restart.
+            let (auth, asked, sent) = manager_with_logout(None);
+            auth.apply_status(&json!({ "state": "authenticated" }));
+            auth.start("chat-gpt").await;
+            assert_eq!(*asked.borrow(), ["logout", "authenticate"]);
+            assert!(sent.borrow().iter().any(|a| a["signIn"]["signingOut"] == true));
+            // Signed out already: straight to authenticate.
+            let (auth, asked, _) = manager_with_logout(None);
+            auth.apply_status(&json!({ "state": "unauthenticated" }));
+            auth.start("chat-gpt").await;
+            assert_eq!(*asked.borrow(), ["authenticate"]);
+            // Logout failed: say so, and don't authenticate.
+            let (auth, asked, sent) = manager_with_logout(Some("locked"));
+            auth.apply_status(&json!({ "state": "authenticated" }));
+            auth.start("chat-gpt").await;
+            assert_eq!(*asked.borrow(), ["logout"]);
+            let last = sent.borrow().last().cloned().unwrap();
+            let error = last["error"].as_str().unwrap_or_default();
+            assert!(error.contains("sign out of Fake") && error.contains("locked"), "{error}");
+            assert_eq!(last["signIn"], Value::Null);
+        });
+    }
+
+    #[test]
+    fn a_terminal_sign_in_again_doesnt_log_out_first() {
+        LocalTest::run(async {
+            crate::mods::ensure_mods_dir().unwrap();
+            let m = manager("echo signed in");
+            let mut init = m.init.clone();
+            init["agentCapabilities"] = json!({ "auth": { "logout": {} } });
+            m.auth.on_initialized(&init);
+            m.auth.apply_status(&json!({ "state": "authenticated" }));
+            m.auth.start("login").await;
+            assert!(!m.sent.borrow().iter().any(|a| a["signIn"]["signingOut"] == true));
+            until(|| m.restarts.get() == 1).await; // the login command ran
         });
     }
 
