@@ -128,6 +128,12 @@ pub fn supported_name(id: &str) -> Option<&'static str> {
     supported(id).map(|a| a.name)
 }
 
+/// What an install is of: the CLI ("Installing Antigravity"), not the AI, which
+/// would sound like downloading the model.
+fn install_name(id: &str) -> Option<&'static str> {
+    supported(id).map(|a| a.via.unwrap_or(a.name))
+}
+
 fn supported(id: &str) -> Option<&'static Supported> {
     SUPPORTED.iter().find(|a| a.id == id)
 }
@@ -986,7 +992,7 @@ impl AgentManager {
     fn start_progress(&self, agent: &RegistryAgent, update: bool, phase: &'static str) {
         *self.installing.borrow_mut() = Some(InstallProgress {
             id: agent.id.clone(),
-            name: supported_name(&agent.id).map_or_else(|| agent.name.clone(), str::to_string),
+            name: install_name(&agent.id).map_or_else(|| agent.name.clone(), str::to_string),
             version: agent.version.clone(),
             update,
             phase,

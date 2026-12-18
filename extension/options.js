@@ -5,7 +5,7 @@
 import { fillIcons, icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
 import {
-  AgentFlow, DEMO, EXAMPLES, accountLine, bridgeStep, copyFrom, installProgress, installedAgents,
+  AgentFlow, DEMO, EXAMPLES, accountLine, bridgeStep, copyFrom, installName, installProgress, installedAgents,
   openExtensionSettings, openWithPanel, tile,
 } from "./setup-ui.js";
 const demo = DEMO ? await import("./demo-settings.js") : null;
@@ -219,7 +219,7 @@ function availableRow(a, agents, starting) {
   if (a.unavailable) sub = `<span class="sub">${esc(a.unavailable)}</span>`;
   else if (ins || starting) {
     // Until Agent Bridge reports the install, it's starting.
-    const { what, bar } = installProgress(ins ?? { name: a.name, phase: "starting" });
+    const { what, bar } = installProgress(ins ?? { name: installName(a), phase: "starting" });
     sub = `<span class="sub">${what}</span>`;
     below = `<div class="install-status">${bar}</div>`;
   } else if (failed) {

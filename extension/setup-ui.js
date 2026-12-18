@@ -129,6 +129,9 @@ const asksForCode = (output) => /\b(code|paste)\b/i.test(output.replace(/https?:
 const fmtSize = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
 const ofTotal = (ins) => (ins.received ? ` (${fmtSize(ins.received)}${ins.total ? ` of ${fmtSize(ins.total)}` : ""})` : "");
 
+/** What installing an agent installs: its CLI ("Antigravity"), not the AI. */
+export const installName = (a) => a.via ?? a.name;
+
 /** What an install is doing, and its progress bar. */
 export function installProgress(ins) {
   const what = {
@@ -234,11 +237,12 @@ export class AgentFlow {
     const back = !!flow.fromList;
 
     if (flow.screen === "install") {
-      const title = `Installing ${esc(a.name)}`;
+      // The CLI, not the AI: "Installing Gemini" sounds like downloading the model.
+      const title = `Installing ${esc(installName(a))}`;
       const failed = state.agents.installError?.id === a.id ? state.agents.installError : null;
       if (!a.installedVersion && !failed) {
         // Until Agent Bridge reports the install, it's starting.
-        const { what, bar } = installProgress(ins?.id === a.id && !ins.update ? ins : { name: a.name, phase: "starting" });
+        const { what, bar } = installProgress(ins?.id === a.id && !ins.update ? ins : { name: installName(a), phase: "starting" });
         return { title, back, step: "install", body: `<div class="install-progress"><span class="muted">${what}</span>${bar}</div>` };
       }
       if (failed) {
@@ -270,7 +274,7 @@ export class AgentFlow {
           this.tick = null;
           this.rerender();
         }, 1000);
-        return { title: `Installing ${esc(a.name)}`, back, step: "install", body: spinner("Checking authentication…") };
+        return { title: `Installing ${esc(installName(a))}`, back, step: "install", body: spinner("Checking authentication…") };
       }
       if (auth?.state !== "unauthenticated" || !auth.methods.length) return null;
     }

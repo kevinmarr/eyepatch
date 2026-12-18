@@ -29,7 +29,7 @@ const googleMethods = [{ id: "oauth-personal", name: "Continue with Google", des
 const full = {
   connected: true,
   userScripts: true,
-  agents: { list, installing: { id: "grok-build", name: "Grok", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "antigravity-acp", message: "the download's checksum didn't match" } },
+  agents: { list, installing: { id: "grok-build", name: "Grok Build", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "antigravity-acp", message: "the download's checksum didn't match" } },
   auths: {
     "claude-acp": { agent: "Claude", state: "authenticated", accounts: [{ label: "Claude Max", email: "person@example.com" }], methods },
     "codex-acp": { agent: "ChatGPT", state: "authenticated", accounts: [], methods: [{ id: "chat-gpt", name: "Login with ChatGPT" }], restartPending: true },
@@ -79,7 +79,7 @@ const more = {
   "grok-build": { installedVersion: null },
 };
 const catalog = list.map((a) => ({ ...a, ...more[a.id] }));
-const installing = (phase, more = {}) => ({ agents: { installing: { id: "grok-build", name: "Grok", phase, received: 0, total: null, update: false, ...more } } });
+const installing = (phase, more = {}) => ({ agents: { installing: { id: "grok-build", name: "Grok Build", phase, received: 0, total: null, update: false, ...more } } });
 const grokAuth = (more = {}) => ({ auths: { "grok-build": { agent: "Grok", state: "unauthenticated", accounts: [], methods: [{ id: "grok_cli_login", name: "Grok Login", kind: "terminal" }], ...more } } });
 const claudeAuth = (more = {}) => ({ auths: { "claude-acp": { agent: "Claude", state: "unauthenticated", accounts: [], methods, ...more } } });
 const installed = { agents: { list: catalog.map((a) => (a.id === "grok-build" ? { ...a, installedVersion: "1.0.116" } : a)) } };
@@ -140,8 +140,8 @@ function simulate(state, msg, emit) {
   if (msg.type === "agent_install") {
     const a = state.agents.list.find((x) => x.id === msg.id);
     const total = 120e6;
-    for (let i = 0; i <= 10; i++) later(300 + i * 250, () => (state.agents.installing = { id: a.id, name: a.name, phase: "downloading", received: (total * i) / 10, total }));
-    later(3200, () => (state.agents.installing = { id: a.id, name: a.name, phase: "extracting" }));
+    for (let i = 0; i <= 10; i++) later(300 + i * 250, () => (state.agents.installing = { id: a.id, name: a.via ?? a.name, phase: "downloading", received: (total * i) / 10, total }));
+    later(3200, () => (state.agents.installing = { id: a.id, name: a.via ?? a.name, phase: "extracting" }));
     later(4000, () => {
       state.agents.installing = null;
       a.installedVersion = a.cliVersion = "1.0.0";

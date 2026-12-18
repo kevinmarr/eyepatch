@@ -227,7 +227,9 @@ at `--fs-meta` too.
     with the AI's free plan) as the sub line, and a `.btn.outline`
     "Install", quiet so these rows don't nag. Not greyed out: grey means
     can't.
-  - Installing happens in the row: "Downloading Grok (84 MB of 176 MB)…"
+  - Installing happens in the row, naming the CLI rather than the AI
+    ("Installing Antigravity", never "Installing Gemini", which sounds like
+    downloading the model): "Downloading Grok Build (84 MB of 176 MB)…"
     and a `.progress` bar under it, then "Checking authentication…", then
     the Authenticate dialog if the agent isn't authenticated. A failed install: a red "Couldn’t install: …" and "Try again".
   - Greyed out only when it can't run here (Agent Bridge's reason as the
