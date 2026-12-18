@@ -73,13 +73,7 @@ const SUPPORTED: &[Supported] = &[
     Supported { id: "claude-acp", name: "Claude Code", maker: "Anthropic", sign_in: &["claude-ai-login", "claude-login"], free: None },
     Supported { id: "codex-acp", name: "Codex", maker: "OpenAI", sign_in: &["chat-gpt"], free: None },
     // A usage limit that resets, not credits.
-    Supported {
-        id: "antigravity-acp",
-        name: "Antigravity",
-        maker: "Google",
-        sign_in: &["oauth-personal"],
-        free: Some("Free with Google account"),
-    },
+    Supported { id: "antigravity-acp", name: "Antigravity", maker: "Google", sign_in: &["oauth-personal"], free: Some("Free with Google account") },
     Supported { id: "github-copilot-cli", name: "Copilot", maker: "GitHub", sign_in: &["copilot-login"], free: None },
     // SpaceX bought Cursor and renamed it Grok Build (Nov 2026); the registry
     // still lists Cursor's agent separately from xAI's earlier Grok Build.
