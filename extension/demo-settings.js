@@ -16,10 +16,9 @@ const agent = (id, name, via, installedVersion = null) => ({ id, name, via, inst
 // Agent Bridge's supported agents, in its order.
 const list = [
   agent("claude-acp", "Claude", "Claude Code", "0.9.1"),
-  agent("codex-acp", "ChatGPT", "Codex", "0.5.0"),
-  { ...agent("antigravity-acp", "Gemini", "Antigravity"), free: "Free with Google account" },
-  agent("github-copilot-cli", "Copilot", "Copilot CLI", "1.0.128"),
-  agent("grok-build", "Grok", "Grok Build", "1.2.0"),
+  { ...agent("codex-acp", "ChatGPT", "Codex", "0.5.0"), free: true },
+  { ...agent("antigravity-acp", "Gemini", "Antigravity"), free: true },
+  { ...agent("grok-build", "Grok", "Grok Build", "1.2.0"), free: true },
 ];
 // Each agent offers one sign-in (Agent Bridge picks it).
 const methods = [{ id: "claude-ai-login", name: "Claude Subscription", description: "Use Claude subscription", kind: "terminal" }];
@@ -28,17 +27,10 @@ const googleMethods = [{ id: "oauth-personal", name: "Continue with Google", des
 const full = {
   connected: true,
   userScripts: true,
-  agents: { list, installing: { id: "github-copilot-cli", name: "Copilot", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "antigravity-acp", message: "the download's checksum didn't match" } },
+  agents: { list, installing: { id: "grok-build", name: "Grok", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "antigravity-acp", message: "the download's checksum didn't match" } },
   auths: {
     "claude-acp": { agent: "Claude", state: "authenticated", accounts: [{ label: "Claude Max", email: "person@example.com" }], methods },
     "codex-acp": { agent: "ChatGPT", state: "authenticated", accounts: [], methods: [{ id: "chat-gpt", name: "Login with ChatGPT" }], restartPending: true },
-    "github-copilot-cli": {
-      agent: "Copilot",
-      state: "unauthenticated",
-      accounts: [],
-      methods: [{ id: "copilot-login", name: "Log in with Copilot CLI", kind: "terminal" }],
-      signIn: { methodId: "copilot-login", name: "Log in with Copilot CLI", output: "To authenticate, visit https://github.com/login/device and enter code 1A2B-3C4D." },
-    },
     "grok-build": { agent: "Grok", state: "unauthenticated", accounts: [], methods: [{ id: "grok_cli_login", name: "Grok Login", kind: "terminal" }], error: "the link expired" },
   },
   modsFolder: { path: "/Users/person/.eyepatch/mods", display: "~/.eyepatch/mods", custom: false, missing: false },
@@ -154,7 +146,7 @@ function simulate(state, msg, emit) {
     later(4000, () => {
       state.agents.installing = null;
       a.installedVersion = "1.0.0";
-      state.auths[a.id] = { agent: a.name, state: "unknown", accounts: [], methods: a.free ? googleMethods : methods, checking: true };
+      state.auths[a.id] = { agent: a.name, state: "unknown", accounts: [], methods: a.id === "antigravity-acp" ? googleMethods : methods, checking: true };
     });
     later(5000, () => Object.assign(state.auths[a.id], { state: "unauthenticated", checking: false }));
   }
@@ -162,7 +154,7 @@ function simulate(state, msg, emit) {
     const auth = state.auths[msg.agentId];
     const account = msg.methodId === "oauth-personal" ? { label: "person@gmail.com" } : { label: "Claude Max", email: "person@example.com" };
     // Antigravity signs out first when it's signed in (agents::sign_out_args).
-    const out = auth.state === "authenticated" && state.agents.list.find((a) => a.id === msg.agentId)?.free ? 1500 : 0;
+    const out = auth.state === "authenticated" && msg.agentId === "antigravity-acp" ? 1500 : 0;
     signIns[msg.agentId] = [
       ...(out ? [later(100, () => (auth.signIn = { methodId: msg.methodId, name: msg.methodId, output: "", signingOut: true }))] : []),
       later(out + 400, () => (auth.signIn = { methodId: msg.methodId, name: msg.methodId, output: "" })),

@@ -1,4 +1,4 @@
-//! Node.js, for the agents published on npm (Codex, Gemini CLI, Copilot…).
+//! Node.js, for the agents published on npm (Codex, Grok Build…).
 //! Agent Bridge doesn't include a JavaScript runtime: it uses the person's own
 //! Node when it's recent enough (and has npm beside it), and otherwise
 //! downloads the current Node LTS from nodejs.org into ~/.eyepatch/runtime

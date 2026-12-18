@@ -69,28 +69,23 @@ struct Supported {
     /// your account in the browser. Others (API keys, cloud accounts) aren't
     /// offered; the first of these the agent reports is used.
     sign_in: &'static [&'static str],
-    /// A free tier, for people without an AI subscription: shown after the
-    /// name, so short. Free tiers change: reviewed Dec 2026.
-    free: Option<&'static str>,
+    /// Its sign-in works with the AI's free plan, for people without an AI
+    /// subscription ("Works with free tier" in the list). Free tiers change:
+    /// reviewed Dec 2026.
+    free: bool,
 }
 
 const SUPPORTED: &[Supported] = &[
     // claude-login replaces claude-ai-login when Claude thinks it's on a remote machine (SSH).
-    Supported { id: "claude-acp", name: "Claude", via: Some("Claude Code"), sign_in: &["claude-ai-login", "claude-login"], free: None },
-    Supported { id: "codex-acp", name: "ChatGPT", via: Some("Codex"), sign_in: &["chat-gpt"], free: None },
+    Supported { id: "claude-acp", name: "Claude", via: Some("Claude Code"), sign_in: &["claude-ai-login", "claude-login"], free: false },
+    // Free and Go plans include the Codex CLI, with smaller usage limits.
+    Supported { id: "codex-acp", name: "ChatGPT", via: Some("Codex"), sign_in: &["chat-gpt"], free: true },
     // A usage limit that resets, not credits.
-    Supported {
-        id: "antigravity-acp",
-        name: "Gemini",
-        via: Some("Antigravity"),
-        sign_in: &["oauth-personal"],
-        free: Some("Free with Google account"),
-    },
-    Supported { id: "github-copilot-cli", name: "Copilot", via: Some("Copilot CLI"), sign_in: &["copilot-login"], free: None },
+    Supported { id: "antigravity-acp", name: "Gemini", via: Some("Antigravity"), sign_in: &["oauth-personal"], free: true },
     // xAI's own CLI, signing in with an xAI account. The registry also lists
     // Cursor's agent ("cursor"), which SpaceX renamed Grok Build (Nov 2026), but
     // that one signs in with, and bills, a Cursor account (Dec 2026).
-    Supported { id: "grok-build", name: "Grok", via: Some("Grok Build"), sign_in: &["grok_cli_login"], free: None },
+    Supported { id: "grok-build", name: "Grok", via: Some("Grok Build"), sign_in: &["grok_cli_login"], free: true },
 ];
 
 /// Our name for a supported agent, rather than the one it reports.
@@ -1198,14 +1193,14 @@ mod tests {
             let view = m.view();
             let list = view["list"].as_array().unwrap();
             let ids: Vec<&str> = list.iter().map(|a| a["id"].as_str().unwrap()).collect();
-            // Not nova (unsupported), nor Codex or Copilot (not in this registry).
+            // Not nova (unsupported), nor Codex (not in this registry).
             assert_eq!(ids, ["claude-acp", "antigravity-acp", "grok-build"]);
             assert_eq!((list[0]["name"].as_str(), list[0]["via"].as_str()), (Some("Claude"), Some("Claude Code")));
             assert_eq!(list[0]["kind"], "npm");
             assert_eq!(list[2]["name"], "Grok");
             assert_eq!(list[2]["unavailable"], "Not available for this OS/CPU");
-            assert_eq!(list[1]["free"], "Free with Google account");
-            assert_eq!(list[0]["free"], Value::Null);
+            assert_eq!(list[1]["free"], true);
+            assert_eq!(list[0]["free"], false);
         });
     }
 

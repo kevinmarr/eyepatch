@@ -23,7 +23,6 @@ https://en.wikipedia.org/static/favicon/wikipedia.ico
 Agent icons from the ACP registry
 https://cdn.agentclientprotocol.com/registry/v1/latest/claude-acp.svg
 https://cdn.agentclientprotocol.com/registry/v1/latest/codex-acp.svg
-https://cdn.agentclientprotocol.com/registry/v1/latest/github-copilot-cli.svg
 https://cdn.agentclientprotocol.com/registry/v1/latest/grok-build.svg
 
 Gemini logo from Lobe Icons (MIT), bundled in extension/ui/logos

@@ -219,9 +219,9 @@ at `--fs-meta` too.
   faint meta text ("via Antigravity"), or a "✓ Installed" `.pill`; "Install" takes its place on
   hover or keyboard focus; an agent installing says "Installing…", one
   installed but not authenticated has an "Authenticate" `.btn`. An agent
-  with a free tier has a small `.pill.free` after its name ("Free with
-  Google account"), for people without an AI subscription, until it's
-  installed. Same list on the welcome page) → "Installing Grok": progress in place
+  whose sign-in works with the AI's free plan has a small `.pill.free`
+  after its name ("Works with free tier"), for people without an AI
+  subscription, until it's installed. Same list on the welcome page) → "Installing Grok": progress in place
   ("Downloading Grok (84 MB of 176 MB)…" and a `.progress` bar) →
   "Checking authentication…" → closes if the agent is authenticated, else
   "Authenticate Grok". Closing during an install leaves it running, shown

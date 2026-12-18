@@ -155,7 +155,7 @@ export const agentChoices = (s) => s.agents.list.filter((a) => !a.unavailable);
 export const agentOption = (a, s) => {
   const via = a.via ? `<span class="via">via ${esc(a.via)}</span>` : "";
   // A free tier, for people without an AI subscription, until it's installed.
-  const free = a.free && !a.installedVersion ? `<span class="pill free">${esc(a.free)}</span>` : "";
+  const free = a.free && !a.installedVersion ? `<span class="pill free">Works with free tier</span>` : "";
   const auth = s?.auths?.[a.id];
   const row = (end) => `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span><span class="end">${end}</span></div>`;
   if (!a.installedVersion && s?.agents?.installing?.id === a.id) return row(`<span class="status">Installing…</span>`);

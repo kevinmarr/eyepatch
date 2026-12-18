@@ -9,7 +9,6 @@ const agents = [
   ["claude-acp", "Claude", true],
   ["codex-acp", "ChatGPT", true],
   ["antigravity-acp", "Gemini"],
-  ["github-copilot-cli", "Copilot", true],
   ["grok-build", "Grok", true],
 ].map(([id, name, icon]) => ({ id, name, ...(icon ? { icon: `/store-assets/source/agents/${id}.svg` } : {}), installedVersion: "1" }));
 

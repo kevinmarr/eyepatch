@@ -1,7 +1,7 @@
 # Eyepatch
 
 Modify any website by chatting with a coding agent from Chrome's side panel.
-The agent (Claude Code, Codex, Antigravity, Copilot or Grok Build) runs on your
+The agent (Claude Code, Codex, Antigravity or Grok Build) runs on your
 machine and talks to the extension through **Eyepatch Agent Bridge**, Eyepatch's
 companion app, using the
 [Agent Client Protocol](https://agentclientprotocol.com). In anything
@@ -147,9 +147,9 @@ icon → **Options**). New tabs start with the agent you installed or picked
 most recently.
 
 Eyepatch offers a few agents, each tried with it: Claude Code, Codex,
-Antigravity, Copilot and xAI's Grok Build, listed in `SUPPORTED` in
+Antigravity and xAI's Grok Build, listed in `SUPPORTED` in
 `agent-bridge/src/agents.rs`. Eyepatch names them by the AI subscription
-they sign in with (Claude, ChatGPT, Gemini, Copilot, Grok), which stays put
+they sign in with (Claude, ChatGPT, Gemini, Grok), which stays put
 while the agents behind them change; the agent list adds "via Antigravity". The [ACP registry](https://agentclientprotocol.com/get-started/registry)
 has many more, but each agent needs its own adjustments to work well. Any
 other ACP agent can be run with `EYEPATCH_AGENT="command args"`, which
@@ -162,7 +162,7 @@ with ACP:
 
 - Agents published as downloads (Claude Code, Antigravity, Grok Build) are
   downloaded and checked against the registry's checksum.
-- Agents published as npm packages (Codex, Copilot) are
+- Agents published as npm packages (Codex, Grok Build) are
   installed with npm and run on Node.js. Your own Node is used if it's version
   22 or newer (on your `PATH`, or Homebrew's); otherwise the first npm agent
   you install downloads Node 24 from nodejs.org into `~/.eyepatch/runtime`,
