@@ -169,7 +169,7 @@ export class ExistingFlow {
     return customAgents(s).filter((a) => !this.known.has(a.id));
   }
 
-  /** { step: "prompt" | "found", title, html, ready }: ready when Finish can be pressed. */
+  /** { step: "prompt" | "found", title, sub, html, ready }: `sub` is the lead line under the title; ready when Finish can be pressed. */
   screen(s) {
     const added = this.added(s);
     const fileError = s.agents?.customFile?.error;
@@ -187,11 +187,20 @@ export class ExistingFlow {
         ready: false,
       };
     }
-    const title = added.length === 1 ? `Use ${esc(added[0].name)}` : `Use ${added.length} agents`;
+    const path = customFilePath(s);
+    const error = fileError ? `<p class="error-text">agents.json: ${esc(fileError)}</p>` : "";
+    // One agent (the usual case): its name in the title, whether it started as the
+    // lead line, then what was read. Several: a line each, with how each went.
+    const one = added.length === 1 && added[0];
     return {
       step: "found",
-      title,
-      html: `<div class="existing-step">${added.map((a) => foundAgent(a, customFilePath(s))).join("")}${fileError ? `<p class="error-text">agents.json: ${esc(fileError)}</p>` : ""}</div>`,
+      title: one ? `Use ${esc(one.name)}` : `Use ${added.length} agents`,
+      sub: one ? `<span class="started">${startedLine(one)}</span>` : "",
+      html: one
+        ? `<div class="existing-step">${foundDetails(one)}${one.check === "failed" ? fixButton(one, path) : ""}${error}</div>`
+        : `<div class="existing-step"><div class="add-list" role="list">${added
+            .map((a) => `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span><span class="end"><span class="status started">${startedLine(a)}</span></span></div>`)
+            .join("")}</div>${added.filter((a) => a.check === "failed").map((a) => fixButton(a, path)).join("")}${error}</div>`,
       ready: added.some((a) => a.installedVersion) && !added.some((a) => a.check === "checking"),
     };
   }
@@ -202,27 +211,25 @@ const fixPrompt = (a, path) =>
   `Eyepatch couldn't start the "${a.name}" agent you added to ${path}: ${a.checkError}. ` +
   `Fix its entry so that its command starts you as an ACP agent, with its full path if it's not on the standard PATH.`;
 
-/** What Agent Bridge read for an agent, and whether it started. */
-function foundAgent(a, path) {
-  const status =
-    a.check === "failed"
-      ? `<span class="sub danger">Couldn’t start: ${esc(a.checkError)}</span>`
-      : a.installedVersion
-        ? `<span class="sub">${icon("check", { size: 14, stroke: 2.25 })}Started as an ACP agent${a.installedVersion !== "custom" ? ` · v${esc(a.installedVersion)}` : ""}</span>`
-        : `<span class="sub">${icon("loader-circle", { size: 13, stroke: 2.25, cls: "spin" })}Checking…</span>`;
+/** Whether an agent started: the screen's lead line for one agent, or the end of its line for several. */
+function startedLine(a) {
+  if (a.check === "failed") return `<span class="danger">Couldn’t start: ${esc(a.checkError)}</span>`;
+  if (a.installedVersion) return `${icon("check", { size: 15, stroke: 2.25 })}Started as an ACP agent${a.installedVersion !== "custom" ? ` · v${esc(a.installedVersion)}` : ""}`;
+  return `${icon("loader-circle", { size: 15, stroke: 2.25, cls: "spin" })}Checking…`;
+}
+
+/** What Agent Bridge read for an agent: a run of label and value, across the column. */
+function foundDetails(a) {
   const rows = [
     ["Command", a.command],
     a.args?.length && ["Arguments", a.args.join(" ")],
     a.envNames?.length && ["Environment", a.envNames.join(", ")],
   ].filter(Boolean);
-  return (
-    `<div class="found-agent">` +
-    `<div class="row agent">${tile(a)}<div class="main"><span class="name">${esc(a.name)}</span>${status}</div></div>` +
-    `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd><code>${esc(v)}</code></dd>`).join("")}</dl>` +
-    (a.check === "failed" ? `<div class="found-fix"><button type="button" class="btn" data-copy="${esc(fixPrompt(a, path))}">${icon("copy", { size: 15 })}Copy a prompt to fix it</button></div>` : "") +
-    `</div>`
-  );
+  return `<dl class="found">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`;
 }
+
+const fixButton = (a, path) =>
+  `<div class="found-fix"><button type="button" class="btn" data-copy="${esc(fixPrompt(a, path))}">${icon("copy", { size: 15 })}Copy a prompt to fix it</button></div>`;
 
 /** An installed agent that's ready to chat: authenticated, or with no way to authenticate here. */
 export const readyAgent = (s) =>

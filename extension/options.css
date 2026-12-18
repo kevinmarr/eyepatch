@@ -133,11 +133,15 @@
 .existing-copy .btn { gap: var(--sp-6); }
 .existing-foot { color: var(--text-muted); }
 .existing-foot a { color: inherit; text-underline-offset: 3px; }
-.found-agent { display: flex; flex-direction: column; gap: var(--sp-4); }
-.found-agent .row.agent { min-height: 0; }
-.found-agent .sub { display: flex; align-items: center; gap: var(--sp-6); }
-.found-agent dl { margin: 0 0 0 var(--row-indent); display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-6) var(--sp-16); }
-.found-agent dt { color: var(--text-muted); }
-.found-agent dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.found-fix { margin: var(--sp-8) 0 0 var(--row-indent); }
+/* The agent it found: whether it started (the lead line), then what was read,
+   label and value across the column, hairlines between. */
+.started { display: inline-flex; align-items: center; gap: var(--sp-6); }
+.started .danger { color: var(--danger); }
+.dialog-sub { margin: calc(-1 * var(--sp-12)) 0 0; font-size: var(--fs-ui); line-height: var(--lh-text); color: var(--text-muted); }
+dl.found { margin: 0; display: flex; flex-direction: column; }
+dl.found > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-24); padding: var(--sp-10) 0; }
+dl.found > div + div { border-top: 1px solid var(--line); }
+dl.found dt { flex: none; color: var(--text-muted); }
+dl.found dd { margin: 0; min-width: 0; text-align: right; font-family: var(--mono); font-size: var(--fs-meta); overflow-wrap: anywhere; }
 .found-fix .btn { gap: var(--sp-6); }
+.agent-choice .status.started .danger { white-space: normal; }

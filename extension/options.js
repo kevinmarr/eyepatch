@@ -387,11 +387,12 @@ function renderExisting(s) {
     screen.step === "found"
       ? `<div class="flow-actions"><button type="button" class="btn quiet" data-do="back">Back</button><button type="button" class="btn primary" data-do="finish"${screen.ready ? "" : " disabled"}>Finish</button></div>`
       : "";
-  const key = screen.title + screen.html + finish;
+  const sub = screen.sub ? `<p class="dialog-sub">${screen.sub}</p>` : "";
+  const key = screen.title + sub + screen.html + finish;
   if (existingKey === key) return;
   existingKey = key;
   $("existing-h").innerHTML = `<span>${screen.title}</span>`;
-  $("existing-body").innerHTML = screen.html + finish;
+  $("existing-body").innerHTML = sub + screen.html + finish;
 }
 $("existing-close").addEventListener("click", () => $("existing-dialog").close());
 $("existing-dialog").addEventListener("click", (e) => e.target === $("existing-dialog") && $("existing-dialog").close());
