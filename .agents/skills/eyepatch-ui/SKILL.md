@@ -207,17 +207,18 @@ at `--fs-meta` too.
   After that, anything that breaks (Eyepatch Agent Bridge missing, outdated
   or unreachable; user scripts off) is an `.alert` under the title with its
   fix; when nothing is broken, nothing.
-- **Agents:** every agent Agent Bridge supports, always listed (no "Add an
-  agent", no dialog to pick one: the list is short and fixed). Installed
-  agents first, then the rest after a wider gap (no label), each group in
-  Agent Bridge's order: Settings is about what you have. Each is a
+- **Agents:** every agent Agent Bridge supports, always listed in its
+  order (no "Add an agent", no dialog to pick one: the list is short and
+  fixed, and rows don't move when one is installed). Each is a
   `.row.agent`: tile (the AI's logo, from `ui/logos/` where the registry
   icon is the harness's), name, a sub line, and its controls on the right.
   - Installed: a filled `.tile`; the account line exactly as the agent
     reports it, or for an agent that doesn't say (Gemini, Grok)
-    "Authenticated · via Grok Build"; and a ⋮ menu (`ellipsis-vertical`)
-    with the version as its label ("Version 1.0.116"), "Reauthenticate" and
-    "Uninstall" (red). Never a trash icon for agents. Not authenticated: a
+    "Authenticated · via Grok Build"; a "✓ Installed" `.pill` when there's
+    nothing to do (no Authenticate or Try again); and a ⋮ menu
+    (`ellipsis-vertical`) labeled with what's installed and its version
+    ("Grok Build v1.0.116", "Claude Agent ACP v0.118.1": named, so it isn't
+    mistaken for Eyepatch's version), then "Reauthenticate" and "Uninstall" (red). Never a trash icon for agents. Not authenticated: a
     red "Not authenticated" line and a `.btn.primary` "Authenticate".
   - Not installed: an outlined tile (`.tile.outline`, an empty slot), "via
     Antigravity · Works with free tier" (for an agent whose sign-in works
@@ -226,9 +227,7 @@ at `--fs-meta` too.
     can't.
   - Installing happens in the row: "Downloading Grok (84 MB of 176 MB)…"
     and a `.progress` bar under it, then "Checking authentication…", then
-    the Authenticate dialog if the agent isn't authenticated. The row moves
-    up to the installed agents once that's over, while the dialog covers the
-    page. A failed install: a red "Couldn’t install: …" and "Try again".
+    the Authenticate dialog if the agent isn't authenticated. A failed install: a red "Couldn’t install: …" and "Try again".
   - Greyed out only when it can't run here (Agent Bridge's reason as the
     sub line, e.g. not built for this computer), with no Install.
   - A custom agent replaces the list.

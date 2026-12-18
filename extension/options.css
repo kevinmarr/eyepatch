@@ -17,8 +17,7 @@
 /* Every agent, installed or not, in one even rhythm. */
 #agents-section { gap: 0; }
 #agents-h { margin-bottom: 8px; }
-/* Installed agents first; the rest after a wider gap. */
-#agents .agent.available-first { margin-top: 20px; }
+.row .pill.installed { height: 24px; gap: 4px; padding: 0 10px 0 8px; }
 .row .btn.outline:hover { background: var(--surface); }
 /* Can't run here (e.g. not built for this computer): the only greyed-out agent. */
 .row-menu .menu-label { font-weight: 400; }

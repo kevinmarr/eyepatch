@@ -17,8 +17,8 @@ const variant = new URLSearchParams(location.search).get("demo");
 const agent = (id, name, via, installedVersion = null) => ({ id, name, via, installedVersion });
 // Agent Bridge's supported agents, in its order.
 const list = [
-  agent("claude-acp", "Claude", "Claude Code", "0.9.1"),
-  { ...agent("codex-acp", "ChatGPT", "Codex", "0.5.0"), free: true },
+  { ...agent("claude-acp", "Claude", "Claude Code", "0.118.1"), package: "Claude Agent ACP" },
+  { ...agent("codex-acp", "ChatGPT", "Codex", "2.16.1"), free: true, package: "Codex ACP" },
   { ...agent("antigravity-acp", "Gemini", "Antigravity"), free: true },
   { ...agent("grok-build", "Grok", "Grok Build", "1.2.0"), free: true },
 ];

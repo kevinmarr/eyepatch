@@ -73,19 +73,30 @@ struct Supported {
     /// subscription ("Works with free tier" in the list). Free tiers change:
     /// reviewed Dec 2026.
     free: bool,
+    /// What its installed version is the version of ("Claude Agent ACP
+    /// 0.118.1" in its menu), when that isn't `via`: Claude Code and Codex
+    /// come as ACP adapters, versioned on their own.
+    package: Option<&'static str>,
 }
 
 const SUPPORTED: &[Supported] = &[
     // claude-login replaces claude-ai-login when Claude thinks it's on a remote machine (SSH).
-    Supported { id: "claude-acp", name: "Claude", via: Some("Claude Code"), sign_in: &["claude-ai-login", "claude-login"], free: false },
+    Supported {
+        id: "claude-acp",
+        name: "Claude",
+        via: Some("Claude Code"),
+        sign_in: &["claude-ai-login", "claude-login"],
+        free: false,
+        package: Some("Claude Agent ACP"),
+    },
     // Free and Go plans include the Codex CLI, with smaller usage limits.
-    Supported { id: "codex-acp", name: "ChatGPT", via: Some("Codex"), sign_in: &["chat-gpt"], free: true },
+    Supported { id: "codex-acp", name: "ChatGPT", via: Some("Codex"), sign_in: &["chat-gpt"], free: true, package: Some("Codex ACP") },
     // A usage limit that resets, not credits.
-    Supported { id: "antigravity-acp", name: "Gemini", via: Some("Antigravity"), sign_in: &["oauth-personal"], free: true },
+    Supported { id: "antigravity-acp", name: "Gemini", via: Some("Antigravity"), sign_in: &["oauth-personal"], free: true, package: None },
     // xAI's own CLI, signing in with an xAI account. The registry also lists
     // Cursor's agent ("cursor"), which SpaceX renamed Grok Build (Nov 2026), but
     // that one signs in with, and bills, a Cursor account (Dec 2026).
-    Supported { id: "grok-build", name: "Grok", via: Some("Grok Build"), sign_in: &["grok_cli_login"], free: true },
+    Supported { id: "grok-build", name: "Grok", via: Some("Grok Build"), sign_in: &["grok_cli_login"], free: true, package: None },
 ];
 
 /// Our name for a supported agent, rather than the one it reports.
@@ -1120,6 +1131,7 @@ impl AgentManager {
                     "kind": match how { Some(How::Binary(_)) => json!("download"), Some(How::Npx(_)) => json!("npm"), _ => Value::Null },
                     "unavailable": match how { Some(How::Unavailable(r)) => json!(r), _ => Value::Null },
                     "free": s.free,
+                    "package": s.package.or(s.via).unwrap_or(s.name),
                 }))
             })
             .collect();
@@ -1200,6 +1212,8 @@ mod tests {
             assert_eq!(list[2]["name"], "Grok");
             assert_eq!(list[2]["unavailable"], "Not available for this OS/CPU");
             assert_eq!(list[1]["free"], true);
+            assert_eq!(list[0]["package"], "Claude Agent ACP");
+            assert_eq!(list[1]["package"], "Antigravity");
             assert_eq!(list[0]["free"], false);
         });
     }
