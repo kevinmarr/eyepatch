@@ -455,7 +455,11 @@ function renderAgentMenu() {
           `</button>`,
       )
       .join("") +
-    `<button type="button" class="menu-item" role="menuitem" data-action="add"><span class="tile sm">${icon("plus", { size: 15 })}</span><span class="grow">Add an AI</span></button></div>`;
+    // Settings can add the rest; once every supported AI is installed there's nothing to add.
+    (agents.list.some((a) => !a.unavailable && !installed.includes(a))
+      ? `<button type="button" class="menu-item" role="menuitem" data-action="add"><span class="tile sm">${icon("plus", { size: 15 })}</span><span class="grow">Add an AI</span></button>`
+      : "") +
+    `</div>`;
 }
 $("agent-menu").addEventListener("click", (e) => {
   const t = e.target.closest("[data-agent], [data-action]");

@@ -168,9 +168,9 @@ function renderAgents(s) {
   const agents = s.agents;
   $("agents-section").hidden = !s.connected || !agents;
   if ($("agents-section").hidden) return;
-  $("add-btn").hidden = Boolean(agents.custom);
-
   const installed = installedAgents(s);
+  // Nothing left to add once every supported AI is installed.
+  $("add-btn").hidden = Boolean(agents.custom) || !agents.list.some((a) => !a.unavailable && !installed.includes(a));
   const ids = installed.map((a) => a.id);
   if ([...el.children].map((d) => d.dataset.agent).join() !== ids.join()) {
     el.innerHTML = ids.map((id) => `<div class="agent" data-agent="${esc(id)}"></div>`).join("");
