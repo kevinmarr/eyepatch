@@ -27,6 +27,7 @@
   /* Color. Black and white; red only for errors and destructive actions. */
   --bg: #FFFFFF;
   --surface: #F4F4F2;      /* bubbles, code, pills, chips, hover, alerts */
+  --surface-hover: #E9E9E5; /* a --surface thing on a hovered row: one more --bg → --surface step */
   --line: #E5E5E2;         /* hairlines: floating things, outlined boxes, and between settings (see the skill) */
   --text: #19191B;
   --text-muted: #66666B;   /* secondary text, quiet buttons */
@@ -83,6 +84,7 @@
   :root {
     --bg: #161617;
     --surface: #242426;
+    --surface-hover: #323234;
     --line: #333336;
     --text: #EDEDEB;
     --text-muted: #A2A2A6;
