@@ -207,29 +207,36 @@ at `--fs-meta` too.
   After that, anything that breaks (Eyepatch Agent Bridge missing, outdated
   or unreachable; user scripts off) is an `.alert` under the title with its
   fix; when nothing is broken, nothing.
-- **Agents:** `.row.agent`: `.tile`, name, account line exactly as the agent
-  reports it, and a ⋮ menu (`ellipsis-vertical`) with "Reauthenticate" and
-  "Uninstall" (red). Never a trash icon for agents. Not authenticated: a red
-  "Not authenticated" line and a `.btn.primary` "Authenticate".
-- **Add an agent** is one `<dialog class="dialog">` with screens; the title
-  changes (text only, no agent logo), and a quiet "Back" sits beside the
-  screen's buttons where there's somewhere to go back to (never a back arrow
-  in the header). The list (the few agents Agent Bridge supports, in its
-  order, no search; one line per agent (`.agent-choice`): logo (the AI's, from `ui/logos/` where the registry icon is the harness's), name, and at the right edge the agent behind it in
-  faint meta text ("via Antigravity"), or a "✓ Installed" `.pill`; "Install" takes its place on
-  hover or keyboard focus; an agent installing says "Installing…", one
-  installed but not authenticated has an "Authenticate" `.btn`. An agent
-  whose sign-in works with the AI's free plan has a small `.pill.free`
-  after its name ("Works with free tier"), for people without an AI
-  subscription, until it's installed. Same list on the welcome page) → "Installing Grok": progress in place
-  ("Downloading Grok (84 MB of 176 MB)…" and a `.progress` bar) →
-  "Checking authentication…" → closes if the agent is authenticated, else
-  "Authenticate Grok". Closing during an install leaves it running, shown
-  under the agent list. Every screen reached from the list has "Back" to
-  the list (on the welcome page too, where there's no ×); an install
-  carries on.
-- **Authentication** is the dialog's "Authenticate <agent>" screen, also
-  opened by Authenticate, Reauthenticate and the side panel's link. Each
+- **Agents:** every agent Agent Bridge supports, always listed, in its
+  order (no "Add an agent", no dialog to pick one: the list is short and
+  fixed, and rows don't move when one is installed). Each is a `.row.agent`:
+  `.tile` (the AI's logo, from `ui/logos/` where the registry icon is the
+  harness's), name, a sub line, and its controls on the right.
+  - Installed: the account line exactly as the agent reports it, and a ⋮
+    menu (`ellipsis-vertical`) with "Reauthenticate" and "Uninstall" (red).
+    Never a trash icon for agents. Not authenticated: a red "Not
+    authenticated" line and a `.btn.primary` "Authenticate".
+  - Not installed: the agent behind it as the sub line ("via Antigravity")
+    and a `.btn.outline` "Install", quiet so the uninstalled rows don't nag.
+    Not greyed out: grey means can't. An agent whose sign-in works with the
+    AI's free plan has a small `.pill.free` after its name ("Works with free
+    tier"), for people without an AI subscription, until it's installed.
+  - Installing happens in the row: "Downloading Grok (84 MB of 176 MB)…"
+    and a `.progress` bar under it, then "Checking authentication…", then
+    the Authenticate dialog if the agent isn't authenticated. A failed
+    install: a red "Couldn’t install: …" and "Try again".
+  - Greyed out only when it can't run here (Agent Bridge's reason as the
+    sub line, e.g. not built for this computer), with no Install.
+  - A custom agent replaces the list.
+- **Welcome page agent list** ("Choose your agent"): one line per agent
+  (`.agent-choice`): logo, name, the free pill, and at the right edge "via
+  Antigravity" in faint meta text, or a "✓ Installed" `.pill`; "Install"
+  takes its place on hover or keyboard focus. Installing and authenticating
+  are screens in place of the list, each with a quiet "Back" to it (never a
+  back arrow); an install carries on.
+- **Authentication** is Settings' one agent `<dialog class="dialog">`,
+  "Authenticate <agent>" (title text only, no logo), opened after an install
+  and by Authenticate, Reauthenticate and the side panel's link. Each
   agent has one way to sign in (its own, in the browser), started at once:
   "Finish authenticating in your browser" (static, no spinner). An agent
   that signs out first says "Signing out of <agent>…". A

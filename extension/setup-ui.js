@@ -189,9 +189,10 @@ export class AgentFlow {
     this.flow = null;
   }
 
-  install(id) {
+  /** Install an agent. `fromList`: picked from the agent list, so Back goes there. */
+  install(id, { fromList = true } = {}) {
     const state = this.getState();
-    this.flow = { screen: "install", id, fromList: true };
+    this.flow = { screen: "install", id, fromList };
     // A failed attempt's error goes once the new one starts; don't show it meanwhile.
     if (state.agents.installError?.id === id) state.agents.installError = null;
     this.post({ type: "agent_install", id });
@@ -220,7 +221,9 @@ export class AgentFlow {
     return state.agents.list.find((x) => x.id === this.flow.id) ?? installedAgents(state).find((x) => x.id === this.flow.id);
   }
 
-  /** The Install or Authenticate screen: { title, body, actions, back, list }, or null when the flow is over. */
+  /** The Install or Authenticate screen: { title, body, actions, back, step }, or null when the flow is over.
+   * `step` is "install" until the agent is installed and has said whether it's authenticated
+   * (Settings shows that in the agent's row; `failed` when the install failed). */
   screen() {
     const state = this.getState();
     const flow = this.flow;
@@ -236,12 +239,14 @@ export class AgentFlow {
       if (!a.installedVersion && !failed) {
         // Until Agent Bridge reports the install, it's starting.
         const { what, bar } = installProgress(ins?.id === a.id && !ins.update ? ins : { name: a.name, phase: "starting" });
-        return { title, back, body: `<div class="install-progress"><span class="muted">${what}</span>${bar}</div>` };
+        return { title, back, step: "install", body: `<div class="install-progress"><span class="muted">${what}</span>${bar}</div>` };
       }
       if (failed) {
         return {
           title,
           back,
+          step: "install",
+          failed: true,
           body: `<span class="error-text">Couldn’t install: ${esc(failed.message)}</span>`,
           actions: `<button type="button" class="btn primary" data-flow="install">Try again</button>`,
         };
@@ -265,7 +270,7 @@ export class AgentFlow {
           this.tick = null;
           this.rerender();
         }, 1000);
-        return { title: `Installing ${esc(a.name)}`, back, body: spinner("Checking authentication…") };
+        return { title: `Installing ${esc(a.name)}`, back, step: "install", body: spinner("Checking authentication…") };
       }
       if (auth?.state !== "unauthenticated" || !auth.methods.length) return null;
     }

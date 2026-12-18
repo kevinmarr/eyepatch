@@ -14,12 +14,15 @@
 .row .sub .spin { display: inline-block; vertical-align: -2px; margin-right: 4px; }
 .tile img { width: 22px; height: 22px; }
 @media (prefers-color-scheme: dark) { .tile img { filter: invert(1); } }
-/* Agent rows, install status and "Add an agent" share one even rhythm. */
+/* Every agent, installed or not, in one even rhythm. */
 #agents-section { gap: 0; }
 #agents-h { margin-bottom: 8px; }
-.add-row { min-height: 72px; width: 100%; border: 0; background: transparent; text-align: left; padding: 0; color: var(--text); }
-.add-row:hover .name { text-decoration: underline; text-decoration-color: var(--text-faint); text-underline-offset: 3px; }
-.add-tile { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line); color: var(--text-muted); }
+.row .name-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.row .name-line .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .free { flex: none; height: 22px; padding: 0 8px; }
+.row .btn.outline:hover { background: var(--surface); }
+/* Can't run here (e.g. not built for this computer): the only greyed-out agent. */
+.row.agent.off .name, .row.agent.off .tile { opacity: .45; }
 .code-form { display: flex; gap: 8px; }
 .code-form .field { flex: 1; min-width: 0; }
 .error-text { color: var(--danger); font-size: var(--fs-ui); }
@@ -61,13 +64,12 @@
 .install-body dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .install-body .actions { display: flex; justify-content: flex-end; gap: 8px; }
 
-/* Add an agent */
+/* Authenticate an agent */
 .dialog[open] { display: flex; flex-direction: column; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 16px 8px 24px; }
 .dialog-head h2 { margin: 0; font-size: var(--fs-section); font-weight: 600; letter-spacing: -0.01em; flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
 .dialog-head h2 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#add-dialog .dialog-head { gap: 8px; }
-.add-pick { display: flex; flex-direction: column; min-height: 0; }
+#auth-dialog .dialog-head { gap: 8px; }
 
 /* An agent's Install and Authenticate screens */
 .agent-flow { display: flex; flex-direction: column; gap: 20px; padding: 8px 24px 24px; min-height: 0; }
@@ -76,6 +78,7 @@
 .flow-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .install-progress { display: flex; flex-direction: column; gap: 10px; }
 .flow-body .browser { display: flex; align-items: center; gap: 10px; color: var(--text-muted); }
+/* The welcome page's agent list */
 .add-list { overflow-y: auto; padding: 0 12px 16px; display: flex; flex-direction: column; gap: 2px; }
 .add-list .option { min-height: 52px; }
 .add-list .option[disabled] { cursor: default; background: transparent; }

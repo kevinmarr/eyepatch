@@ -4,11 +4,13 @@
 // scripts off; ?demo=updating, update_failed,
 // too_old or extension_outdated for Agent Bridge versions that don't match.
 // ?demo=walk plays out first run on the welcome page, step by step.
+// ?demo=fresh: right after setup, with installs and sign-ins that play out.
 // Add &os=win (or linux, cros) for other install commands.
 // ?demo=folder_missing: a chosen mods folder that isn't there.
 // ?demo=folder_custom, folder_default_missing, folder_error (Change… fails): the folder setting's other states.
-// ?demo=dialog&screen=<name> opens the Add an agent dialog at one of its
-// screens (see SCREENS below); ?demo=dialog lists them.
+// ?demo=dialog&screen=<name> shows installing an agent and authenticating it
+// at one of its steps (see SCREENS below): installs in the agent's row,
+// authentication in the dialog.
 
 const variant = new URLSearchParams(location.search).get("demo");
 
@@ -72,7 +74,7 @@ fresh.auths = { "claude-acp": full.auths["claude-acp"] };
 const partial = { connected: true, userScripts: true, agents: { list: list.map((a) => ({ ...a, installedVersion: null })) }, auths: {}, mods: [] };
 const scripts = { ...partial, userScripts: false };
 
-// The Add an agent dialog's screens: state changes, and where the dialog is.
+// Installing and authenticating, step by step: state changes, and where the flow is.
 const more = {
   "grok-build": { installedVersion: null },
 };
@@ -84,8 +86,6 @@ const installed = { agents: { list: catalog.map((a) => (a.id === "grok-build" ? 
 const loginOutput =
   "Signing in with Grok...\n\nOpen this URL to sign in:\n  https://auth.x.ai/oauth2/authorize?response_type=code&client_id=b1a00492&redirect_uri=http%3A%2F%2F127.0.0.1%3A33587%2Fcallback&referrer=grok-build";
 export const SCREENS = {
-  pick: { flow: null },
-  "pick-hover": { flow: null, focus: "grok-build" }, // Install shows on hover; focus stands in for it
   "install-starting": { flow: { screen: "install", id: "grok-build" } },
   downloading: { flow: { screen: "install", id: "grok-build" }, ...installing("downloading", { received: 84e6, total: 175.7e6 }) },
   "downloading-node": { flow: { screen: "install", id: "grok-build" }, ...installing("node", { received: 12e6, total: 48e6 }) },
@@ -102,16 +102,15 @@ export const SCREENS = {
   browser: { flow: { screen: "auth", id: "claude-acp", started: true, seen: true }, ...claudeAuth({ signIn: { methodId: "claude-ai-login", name: "Claude Subscription", output: "" } }) },
   restarting: { flow: { screen: "auth", id: "grok-build", started: true, seen: true }, ...installed, ...grokAuth({ state: "authenticated", restartPending: true }) },
   "checking-after-auth": { flow: { screen: "auth", id: "grok-build", started: true, seen: true }, ...installed, ...grokAuth({ state: "unknown" }) },
-  // The dialog closed: on the page.
+  // No flow (the dialog closed): only the page.
   "closed-during-install": { flow: undefined, ...installing("downloading", { received: 84e6, total: 175.7e6 }) },
   "closed-not-authenticated": { flow: undefined, ...installed, ...grokAuth() },
   "already-authenticated": { flow: { screen: "auth", id: "grok-build", started: true, seen: true, already: true }, ...installed, ...grokAuth({ state: "authenticated", accounts: [{ label: "person@example.com" }] }) },
   "auth-failed": { flow: { screen: "auth", id: "grok-build", started: true, seen: true }, ...installed, ...grokAuth({ error: "it didn't finish (exit 1). Login timed out" }) },
 };
-const screen = variant === "dialog" ? (SCREENS[new URLSearchParams(location.search).get("screen")] ?? SCREENS.pick) : null;
-/** Where the dialog opens, for ?demo=dialog. */
+const screen = variant === "dialog" ? (SCREENS[new URLSearchParams(location.search).get("screen")] ?? SCREENS["closed-not-authenticated"]) : null;
+/** Where the flow starts, for ?demo=dialog. */
 export const dialogFlow = screen && screen.flow;
-export const dialogFocus = screen?.focus;
 
 function dialogState() {
   const s = structuredClone(full);
@@ -184,6 +183,7 @@ export function connect() {
       if (msg.type === "auth_cancel") delete state.auths[msg.agentId].signIn;
       if (screen) return; // the dialog's screens stay put
       if (variant === "walk") return simulate(state, msg, emit);
+      if (variant === "fresh") simulate(state, msg, emit); // installs and sign-ins play out here too
       if (msg.type === "agent_remove") state.agents.list.find((a) => a.id === msg.id).installedVersion = null;
       // The folder dialog "picks" ~/code/browser-mods; the mods move along.
       if (msg.type === "mods_folder_choose" || msg.type === "mods_folder_default") {

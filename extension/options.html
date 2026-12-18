@@ -22,8 +22,7 @@
       <section id="agents-section" class="section" aria-labelledby="agents-h" hidden>
         <h2 id="agents-h">Agents</h2>
         <div id="agents"></div>
-        <div id="add-status"></div>
-        <button id="add-btn" type="button" class="row add-row"><span class="tile add-tile"><svg data-icon="plus"></svg></span><span class="main"><span class="name">Add an agent</span></span></button>
+        <div id="agents-status"></div>
       </section>
 
       <section id="mods-section" class="section" aria-labelledby="mods-h" hidden>
@@ -39,15 +38,12 @@
       </section>
     </main>
 
-    <dialog id="add-dialog" class="dialog" aria-labelledby="add-h">
+    <dialog id="auth-dialog" class="dialog" aria-labelledby="auth-h">
       <div class="dialog-head">
-        <h2 id="add-h">Add an agent</h2>
-        <button id="add-close" type="button" class="icon-btn" aria-label="Close"><svg data-icon="x"></svg></button>
+        <h2 id="auth-h"></h2>
+        <button id="auth-close" type="button" class="icon-btn" aria-label="Close"><svg data-icon="x"></svg></button>
       </div>
-      <div id="add-pick" class="add-pick">
-        <div id="add-list" class="add-list" role="list"></div>
-      </div>
-      <div id="add-flow" class="agent-flow" hidden></div>
+      <div id="auth-flow" class="agent-flow"></div>
     </dialog>
     <dialog id="install-dialog" class="dialog" aria-labelledby="install-h">
       <div class="dialog-head">
