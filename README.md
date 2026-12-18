@@ -1,7 +1,7 @@
 # Eyepatch
 
 Modify any website by chatting with a coding agent from Chrome's side panel.
-The agent (Claude, Codex, Gemini CLI or any other ACP agent) runs on your
+The agent (Claude Code, Codex, Antigravity, Copilot or Grok Build) runs on your
 machine and talks to the extension through **Eyepatch Agent Bridge**, Eyepatch's
 companion app, using the
 [Agent Client Protocol](https://agentclientprotocol.com). In anything
@@ -144,14 +144,23 @@ chat and start a new conversation with your next message.
 
 Agents are installed and removed on the Options page (right-click the toolbar
 icon → **Options**). New tabs start with the agent you installed or picked
-most recently. The list comes from the [ACP registry](https://agentclientprotocol.com/get-started/registry),
-the same one Zed uses. Like Zed, Eyepatch installs its own copy of the agent
-you pick in `~/.eyepatch/agents/<id>/<version>`, so it always has a version
-that works with ACP:
+most recently.
 
-- Agents published as downloads (Claude Agent, Cursor, OpenCode, …) are
+Eyepatch offers a few agents, each tried with it: Claude Code, Codex,
+Antigravity, Copilot and Grok Build (Cursor), listed in `SUPPORTED` in
+`agent-bridge/src/agents.rs`. The [ACP registry](https://agentclientprotocol.com/get-started/registry)
+has many more, but each agent needs its own adjustments to work well. Any
+other ACP agent can be run with `EYEPATCH_AGENT="command args"`, which
+replaces the list (you sign in to it yourself).
+
+Their versions and downloads come from the ACP registry, the same one Zed
+uses. Like Zed, Eyepatch installs its own copy of the agent you pick in
+`~/.eyepatch/agents/<id>/<version>`, so it always has a version that works
+with ACP:
+
+- Agents published as downloads (Claude Code, Antigravity, Grok Build) are
   downloaded and checked against the registry's checksum.
-- Agents published as npm packages (Codex, Gemini CLI, GitHub Copilot, …) are
+- Agents published as npm packages (Codex, Copilot) are
   installed with npm and run on Node.js. Your own Node is used if it's version
   22 or newer (on your `PATH`, or Homebrew's); otherwise the first npm agent
   you install downloads Node 24 from nodejs.org into `~/.eyepatch/runtime`,
@@ -214,9 +223,12 @@ If you're already signed in to Claude Code or Codex, there's nothing to do.
 
 The Options page lists each installed agent with whatever account it reports
 (Claude Agent reports one; Codex doesn't) and **Reauthenticate** in its ⋮ menu.
-Its sign-in options come from the agent over ACP, so this works for any ACP agent.
-Some the agent runs itself. Others are commands Agent Bridge runs, relaying the
-output (with clickable links) and a box to paste a code back. While the
+Each agent has one way to sign in: with your own account, in the browser (a
+subscription, a ChatGPT, Google or GitHub account). API keys and cloud
+accounts aren't offered; use `EYEPATCH_AGENT` for those. Agent Bridge picks
+that method from the ones the agent reports over ACP (`SUPPORTED` again).
+Some the agent runs itself. Others are commands Agent Bridge runs, relaying a
+box to paste a code back if the command asks for one. While the
 Options page is open, Agent Bridge keeps every installed agent running so they
 can report their status.
 
@@ -362,8 +374,8 @@ and preprocessors (`@preprocessor stylus`/`less`) aren't supported.
   `design.html` for every component. The design rules are in
   [eyepatch-ui](.agents/skills/eyepatch-ui/SKILL.md).
 - **Without Chrome:** `npm run fake-extension "make the h1 red"` starts an
-  Agent Bridge and drives it with canned page data. Add `FAKE_AGENT=claude-acp` (any registry
-  id) to pick and install that agent first.
+  Agent Bridge and drives it with canned page data. Add `FAKE_AGENT=claude-acp` (any supported
+  agent's id) to pick and install that agent first.
 - **Tests:** `cargo test` checks match patterns, mod parsing, the native
   messaging format, and Agent Bridge end to end as Chrome runs it (with a fake
   agent, `tests/fake-agent.mjs`, using the browser tools; it needs `node`).

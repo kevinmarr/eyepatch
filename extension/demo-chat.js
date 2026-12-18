@@ -29,8 +29,8 @@ const state = {
     selected: "claude-acp",
     list: [
       { id: "claude-acp", name: "Claude Code", installedVersion: "1" },
-      { id: "codex", name: "Codex", installedVersion: "1" },
-      { id: "gemini", name: "Gemini CLI", installedVersion: "1" },
+      { id: "codex-acp", name: "Codex", installedVersion: "1" },
+      { id: "antigravity-acp", name: "Antigravity", installedVersion: "1" },
     ],
   },
   userScripts: true,

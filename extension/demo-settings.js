@@ -12,47 +12,34 @@
 
 const variant = new URLSearchParams(location.search).get("demo");
 
-const agent = (id, name, maker, installedVersion = null, tags = []) => ({ id, name, maker, tags, installedVersion });
+const agent = (id, name, maker, installedVersion = null) => ({ id, name, maker, installedVersion });
+// Agent Bridge's supported agents, in its order.
 const list = [
-  agent("claude-acp", "Claude Code", "Anthropic", "0.9.1", ["Claude Agent"]),
-  agent("codex", "Codex", "OpenAI", "0.5.0", ["ChatGPT", "GPT"]),
-  agent("gemini", "Gemini CLI", "Google", "0.21.0"),
-  agent("cursor", "Cursor", "SpaceXSI", "1.2.0", ["Grok", "SpaceXAI", "xAI", "Anysphere"]),
-  agent("opencode", "OpenCode", "Anomaly", "0.15.0", ["SST"]),
-  { ...agent("antigravity-acp", "Antigravity", "Google", null, ["Gemini", "Google Antigravity"]), free: { note: "Google accounts include free usage.", methodId: "oauth-personal" } },
-  agent("cline", "Cline", null),
-  agent("goose", "goose", "Block"),
-  agent("github-copilot", "Copilot CLI", "GitHub", null, ["Microsoft", "GitHub Copilot"]),
-  agent("qwen", "Qwen Code", "Alibaba"),
-  agent("augment", "Auggie", "Augment Code"),
-  agent("kimi", "Kimi Code", "Moonshot AI"),
+  agent("claude-acp", "Claude Code", "Anthropic", "0.9.1"),
+  agent("codex-acp", "Codex", "OpenAI", "0.5.0"),
+  { ...agent("antigravity-acp", "Antigravity", "Google"), free: "Google accounts include free usage." },
+  agent("github-copilot-cli", "Copilot", "GitHub", "1.0.128"),
+  agent("cursor", "Grok Build (Cursor)", "SpaceX", "1.2.0"),
 ];
-const methods = [
-  { id: "claude", name: "Claude subscription", description: "Pro, Max, Team or Enterprise" },
-  { id: "console", name: "Anthropic Console", description: "API usage billing" },
-];
-// Antigravity's own, so ?demo=walk shows its free tier choosing "Continue with Google".
-const googleMethods = [
-  { id: "oauth-personal", name: "Continue with Google", description: "Log in with your Google account" },
-  { id: "gemini-api-key", name: "Gemini API key", description: "Use an API key with Gemini Developer API" },
-];
+// Each agent offers one sign-in (Agent Bridge picks it).
+const methods = [{ id: "claude-ai-login", name: "Claude Subscription", description: "Use Claude subscription", kind: "terminal" }];
+const googleMethods = [{ id: "oauth-personal", name: "Continue with Google", description: "Log in with your Google account" }];
 
 const full = {
   connected: true,
   userScripts: true,
-  agents: { list, installing: { id: "opencode", name: "OpenCode", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "goose", message: "the download's checksum didn't match" } },
+  agents: { list, installing: { id: "github-copilot-cli", name: "Copilot", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "antigravity-acp", message: "the download's checksum didn't match" } },
   auths: {
     "claude-acp": { agent: "Claude Code", state: "authenticated", accounts: [{ label: "Claude Max", email: "person@example.com" }], methods },
-    codex: { agent: "Codex", state: "authenticated", accounts: [], methods: [{ id: "chatgpt", name: "ChatGPT account" }, { id: "apikey", name: "API key" }], signIn: { methodId: "chatgpt", name: "ChatGPT account", output: "" } },
-    gemini: {
-      agent: "Gemini CLI",
+    "codex-acp": { agent: "Codex", state: "authenticated", accounts: [], methods: [{ id: "chat-gpt", name: "Login with ChatGPT" }], restartPending: true },
+    "github-copilot-cli": {
+      agent: "Copilot",
       state: "unauthenticated",
       accounts: [],
-      methods: [{ id: "google", name: "Google account", kind: "terminal" }],
-      signIn: { methodId: "google", name: "Google account", output: "$ gemini auth login\nCode Assist login required.\nOpen this URL in your browser to authenticate:\nhttps://accounts.google.com/o/oauth2/v2/auth?client_id=681255809395&scope=openid\n\nEnter the authorization code:" },
+      methods: [{ id: "copilot-login", name: "Log in with Copilot CLI", kind: "terminal" }],
+      signIn: { methodId: "copilot-login", name: "Log in with Copilot CLI", output: "To authenticate, visit https://github.com/login/device and enter code 1A2B-3C4D." },
     },
-    cursor: { agent: "Cursor", state: "unauthenticated", accounts: [], methods: [{ id: "cursor", name: "Cursor account" }], error: "the link expired" },
-    opencode: { agent: "OpenCode", state: "authenticated", accounts: [{ label: "OpenRouter API key" }], methods: [], restartPending: true },
+    cursor: { agent: "Grok Build (Cursor)", state: "unauthenticated", accounts: [], methods: [{ id: "cursor_cli_login", name: "Cursor Login", kind: "terminal" }], error: "the link expired" },
   },
   modsFolder: { path: "/Users/person/.eyepatch/mods", display: "~/.eyepatch/mods", custom: false, missing: false },
   modUpdates: { mods: { "kl-wine-searcher.user.js": { version: "2.1.0" }, "dark-mode.user.css": { edited: true }, "search-hide-ai.user.js": { error: "HTTP 404" } } },
@@ -98,8 +85,8 @@ const more = {
   cursor: { installedVersion: null },
 };
 const catalog = list.map((a) => ({ ...a, ...more[a.id] }));
-const installing = (phase, more = {}) => ({ agents: { installing: { id: "cursor", name: "Cursor", phase, received: 0, total: null, update: false, ...more } } });
-const cursorAuth = (more = {}) => ({ auths: { cursor: { agent: "Cursor", state: "unauthenticated", accounts: [], methods: [{ id: "cursor_cli_login", name: "Cursor Login", kind: "terminal" }], ...more } } });
+const installing = (phase, more = {}) => ({ agents: { installing: { id: "cursor", name: "Grok Build (Cursor)", phase, received: 0, total: null, update: false, ...more } } });
+const cursorAuth = (more = {}) => ({ auths: { cursor: { agent: "Grok Build (Cursor)", state: "unauthenticated", accounts: [], methods: [{ id: "cursor_cli_login", name: "Cursor Login", kind: "terminal" }], ...more } } });
 const claudeAuth = (more = {}) => ({ auths: { "claude-acp": { agent: "Claude Code", state: "unauthenticated", accounts: [], methods, ...more } } });
 const installed = { agents: { list: catalog.map((a) => (a.id === "cursor" ? { ...a, installedVersion: "2026.12.02" } : a)) } };
 const loginOutput =
@@ -114,14 +101,13 @@ export const SCREENS = {
   "waiting-for-other-install": { flow: { screen: "install", id: "cursor" }, ...installing("waiting") },
   "install-failed": { flow: { screen: "install", id: "cursor" }, agents: { installError: { id: "cursor", message: "the download's checksum didn't match" } } },
   "checking-after-install": { flow: { screen: "auth", id: "cursor", started: false, since: Infinity }, ...installed, ...cursorAuth({ state: "unknown" }) },
-  "choose-method": { flow: { screen: "auth", id: "claude-acp", started: false }, ...claudeAuth() },
   starting: { flow: { screen: "auth", id: "cursor", started: true }, ...installed, ...cursorAuth() },
   terminal: { flow: { screen: "auth", id: "cursor", started: true, seen: true }, ...installed, ...cursorAuth({ signIn: { methodId: "cursor_cli_login", name: "Cursor Login", output: loginOutput } }) },
   "terminal-with-code": {
     flow: { screen: "auth", id: "claude-acp", started: true, seen: true },
-    ...claudeAuth({ methods: methods.map((m) => ({ ...m, kind: "terminal" })), signIn: { methodId: "claude", name: "Claude subscription", output: "Browser didn't open? Use the url below to sign in:\n\nhttps://claude.ai/oauth/authorize?code=true&client_id=9d1c250a&response_type=code\n\nPaste code here if prompted >" } }),
+    ...claudeAuth({ signIn: { methodId: "claude-ai-login", name: "Claude Subscription", output: "Browser didn't open? Use the url below to sign in:\n\nhttps://claude.ai/oauth/authorize?code=true&client_id=9d1c250a&response_type=code\n\nPaste code here if prompted >" } }),
   },
-  browser: { flow: { screen: "auth", id: "claude-acp", started: true, seen: true }, ...claudeAuth({ signIn: { methodId: "claude", name: "Claude subscription", output: "" } }) },
+  browser: { flow: { screen: "auth", id: "claude-acp", started: true, seen: true }, ...claudeAuth({ signIn: { methodId: "claude-ai-login", name: "Claude Subscription", output: "" } }) },
   restarting: { flow: { screen: "auth", id: "cursor", started: true, seen: true }, ...installed, ...cursorAuth({ state: "authenticated", restartPending: true }) },
   "checking-after-auth": { flow: { screen: "auth", id: "cursor", started: true, seen: true }, ...installed, ...cursorAuth({ state: "unknown" }) },
   // The dialog closed: on the page.

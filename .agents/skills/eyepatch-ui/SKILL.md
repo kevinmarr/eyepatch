@@ -214,27 +214,28 @@ at `--fs-meta` too.
 - **Add an agent** is one `<dialog class="dialog">` with screens; the title
   changes (text only, no agent logo), and a quiet "Back" sits beside the
   screen's buttons where there's somewhere to go back to (never a back arrow
-  in the header). The list (search by name, maker or tag; one line per
-  agent (`.agent-choice`): logo, name, and at the right edge the maker in
+  in the header). The list (the few agents Agent Bridge supports, in its
+  order, no search; one line per agent (`.agent-choice`): logo, name, and at the right edge the maker in
   faint meta text, or a "✓ Installed" `.pill`; "Install" takes the maker's place on
   hover or keyboard focus; an agent installing says "Installing…", one
   installed but not authenticated has an "Authenticate" `.btn`. Same list
-  on the welcome page. Above the search field, for people without an AI
+  on the welcome page. Above the list, for people without an AI
   subscription, one plain muted line (`.free-line`) whose `.link` sets up a
-  free agent and authenticates it the way its free tier needs: "No AI
+  free agent and authenticates it: "No AI
   subscription? Google accounts include free usage. Set up Antigravity".
   No logo, button or box: it mustn't read as an ad. It goes once that agent
   is installing or installed) → "Installing Cursor": progress in place
   ("Downloading Cursor (84 MB of 176 MB)…" and a `.progress` bar) →
   "Checking authentication…" → closes if the agent is authenticated, else
   "Authenticate Cursor". Closing during an install leaves it running, shown
-  under the agent list. Every screen reached from the list has "Back" (on
-  the welcome page too, where there's no ×): to the methods from a method
-  that started, otherwise to the list; an install carries on.
+  under the agent list. Every screen reached from the list has "Back" to
+  the list (on the welcome page too, where there's no ×); an install
+  carries on.
 - **Authentication** is the dialog's "Authenticate <agent>" screen, also
-  opened by Authenticate, Reauthenticate and the side panel's link: choose a
-  method (`.option`s; only one method starts at once), then "Finish
-  authenticating in your browser" (static, no spinner) for every method. A
+  opened by Authenticate, Reauthenticate and the side panel's link. Each
+  agent has one way to sign in (its own, in the browser), started at once:
+  "Finish authenticating in your browser" (static, no spinner). An agent
+  that signs out first says "Signing out of <agent>…". A
   login command's output stays hidden; a `.field` to paste a code appears
   only once the command asks for one. Failure: red reason (with the
   command's last lines) and "Try again". Closing cancels it; the dialog

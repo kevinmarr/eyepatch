@@ -307,7 +307,6 @@ let flowKey = "";
 
 $("add-btn").addEventListener("click", openAddDialog);
 $("add-close").addEventListener("click", () => $("add-dialog").close());
-$("add-filter").addEventListener("input", renderAddDialog);
 $("add-dialog").addEventListener("click", (e) => e.target === $("add-dialog") && $("add-dialog").close());
 // Closing stops a sign-in in progress; an install carries on (under the list).
 $("add-dialog").addEventListener("close", () => agentFlow.cancel());
@@ -326,11 +325,13 @@ if (demo?.dialogFlow !== undefined && new URLSearchParams(location.search).get("
 function openAddDialog() {
   const ins = state?.agents?.installing;
   agentFlow.flow = ins && !ins.update ? { screen: "install", id: ins.id, fromList: true } : null;
-  $("add-filter").value = "";
   $("add-dialog").showModal();
   renderAddDialog();
-  if (!agentFlow.flow) $("add-filter").focus();
+  if (!agentFlow.flow) focusList();
 }
+
+/** Focus the list's first button (an agent's Install shows while focused). */
+const focusList = () => ($("add-list").querySelector("button") ?? $("add-close")).focus();
 
 function openAuth(id) {
   agentFlow.openAuth(id);
@@ -345,7 +346,7 @@ function renderAddDialog() {
   $("add-h").textContent = "Add an agent";
   $("add-pick").hidden = false;
   $("add-flow").hidden = true;
-  const html = agentChoices(state, $("add-filter").value.trim().toLowerCase()).map((a) => agentOption(a, state)).join("") || `<p class="muted" style="padding: 8px 14px">No agents match.</p>`;
+  const html = agentChoices(state).map((a) => agentOption(a, state)).join("");
   if ($("add-list").dataset.html !== html) $("add-list").innerHTML = $("add-list").dataset.html = html;
   const free = freeAgent(state);
   const offer = free ? freeLine(free) : "";
@@ -354,7 +355,7 @@ function renderAddDialog() {
 $("add-free").addEventListener("click", (e) => {
   const id = e.target.closest("[data-free]")?.dataset.free;
   if (!id) return;
-  agentFlow.install(id, state.agents.list.find((a) => a.id === id)?.free?.methodId);
+  agentFlow.install(id);
   renderAddDialog();
 });
 $("add-list").addEventListener("click", (e) => {
@@ -384,7 +385,7 @@ function renderFlow() {
 $("add-flow").addEventListener("click", (e) => {
   if (agentFlow.click(e) === "close") return $("add-dialog").close();
   rerender();
-  if (!agentFlow.flow) $("add-filter").focus(); // Back to the list
+  if (!agentFlow.flow) focusList(); // Back to the list
 });
 $("add-flow").addEventListener("submit", (e) => agentFlow.submit(e));
 

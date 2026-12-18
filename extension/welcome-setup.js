@@ -24,7 +24,6 @@ let port;
 let started = false;
 let step = null;
 let bodyKey = "";
-let filter = "";
 let downloaded = false; // the installer (macOS .pkg, Windows .exe) was downloaded
 let pinned = false;
 
@@ -93,15 +92,8 @@ function render() {
   $("step-sub").hidden = !sub;
   const key = step + body;
   if (bodyKey !== key) {
-    // Keep the search field (and what's typed in it) while the list under it changes.
-    const focused = document.activeElement?.id;
     bodyKey = key;
     $("step-body").innerHTML = body;
-    if (focused === "agent-filter") {
-      const input = $("agent-filter");
-      input?.focus();
-      input?.setSelectionRange(filter.length, filter.length);
-    }
   }
 }
 
@@ -148,14 +140,13 @@ const SCREENS = {
       return { title, sub, body: `<p class="error-text">${esc(s.agents.registryError)}</p><div class="center"><button type="button" class="btn" data-do="refresh">Try again</button></div>` };
     }
     if (!s.agents) return { title, sub, body: `<div class="center">${spinner("Loading agents…")}</div>` };
-    const list = agentChoices(s, filter.toLowerCase()).map((a) => agentOption(a, s)).join("") || `<p class="muted none">No agents match</p>`;
+    const list = agentChoices(s).map((a) => agentOption(a, s)).join("");
     const free = freeAgent(s);
     return {
       title,
       sub,
       body:
         (free ? freeLine(free) : "") +
-        `<label class="search">${icon("search", { size: 16 })}<input id="agent-filter" type="search" placeholder="Search agents" aria-label="Search agents" value="${esc(filter)}" /></label>` +
         `<div class="add-list" role="list">${list}</div>`,
     };
   },
@@ -206,7 +197,7 @@ $("step-body").addEventListener("click", (e) => {
   const add = t.closest("[data-add]")?.dataset.add;
   if (add) agentFlow.install(add);
   const free = t.closest("[data-free]")?.dataset.free;
-  if (free) agentFlow.install(free, state.agents.list.find((a) => a.id === free)?.free?.methodId);
+  if (free) agentFlow.install(free);
   const auth = t.closest("[data-auth]")?.dataset.auth;
   if (auth) agentFlow.openAuth(auth, { fromList: true });
   const leave = t.closest("[data-leave]")?.dataset.leave;
@@ -215,12 +206,6 @@ $("step-body").addEventListener("click", (e) => {
   if (example) openWithPanel(EXAMPLES[example]);
   if (agentFlow.flow && t.closest(".agent-flow") && agentFlow.click(e) === "close") agentFlow.flow = null;
   if (add || free || auth || leave || t.closest(".agent-flow")) render();
-});
-
-$("step-body").addEventListener("input", (e) => {
-  if (e.target.id !== "agent-filter") return;
-  filter = e.target.value.trim();
-  render();
 });
 
 $("step-body").addEventListener("submit", (e) => {
