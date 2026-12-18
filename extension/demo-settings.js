@@ -17,10 +17,10 @@ const variant = new URLSearchParams(location.search).get("demo");
 const agent = (id, name, via, installedVersion = null) => ({ id, name, via, installedVersion });
 // Agent Bridge's supported agents, in its order.
 const list = [
-  { ...agent("claude-acp", "Claude", "Claude Code", "0.118.1"), package: "Claude Agent ACP" },
-  { ...agent("codex-acp", "ChatGPT", "Codex", "2.16.1"), free: true, package: "Codex ACP" },
+  { ...agent("claude-acp", "Claude", "Claude Code", "0.118.1"), cliVersion: "2.1.347" },
+  { ...agent("codex-acp", "ChatGPT", "Codex", "2.16.1"), free: true, cliVersion: "0.178.0" },
   { ...agent("antigravity-acp", "Gemini", "Antigravity"), free: true },
-  { ...agent("grok-build", "Grok", "Grok Build", "1.2.0"), free: true },
+  { ...agent("grok-build", "Grok", "Grok Build", "1.2.0"), free: true, cliVersion: "1.2.0" },
 ];
 // Each agent offers one sign-in (Agent Bridge picks it).
 const methods = [{ id: "claude-ai-login", name: "Claude Subscription", description: "Use Claude subscription", kind: "terminal" }];
@@ -144,7 +144,7 @@ function simulate(state, msg, emit) {
     later(3200, () => (state.agents.installing = { id: a.id, name: a.name, phase: "extracting" }));
     later(4000, () => {
       state.agents.installing = null;
-      a.installedVersion = "1.0.0";
+      a.installedVersion = a.cliVersion = "1.0.0";
       state.auths[a.id] = { agent: a.name, state: "unknown", accounts: [], methods: a.id === "antigravity-acp" ? googleMethods : methods, checking: true };
     });
     later(5000, () => Object.assign(state.auths[a.id], { state: "unauthenticated", checking: false }));

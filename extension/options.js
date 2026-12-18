@@ -273,8 +273,9 @@ function agentRow(a, auth, agents, checkingAfterInstall) {
     else if (updateFailed && !updating) actions += `<button type="button" class="btn" data-do="install">Try again</button>`;
   }
   const items = [];
-  // What's installed and its version, not to be mistaken for Eyepatch's.
-  if (a.installedVersion) items.push(`<p class="menu-label">${esc(a.package ?? a.via ?? a.name)} v${esc(a.installedVersion)}</p>`);
+  // The CLI behind it and its version ("Grok Build v1.0.117"), named so it isn't
+  // mistaken for Eyepatch's. Agent Bridge reads it from the install (null until then).
+  if (a.cliVersion) items.push(`<p class="menu-label">${esc(a.via ?? a.name)} v${esc(a.cliVersion)}</p>`);
   if (auth?.methods.length && !unauthenticated) items.push(`<button type="button" class="menu-item" role="menuitem" data-do="auth">Reauthenticate</button>`);
   if (!a.custom) items.push(`<button type="button" class="menu-item danger" role="menuitem" data-do="ask-uninstall" ${agents.installing?.id === a.id ? "disabled" : ""}>Uninstall</button>`);
   // Nothing to do here: say it's installed, beside its menu.

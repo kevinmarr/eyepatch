@@ -73,10 +73,19 @@ struct Supported {
     /// subscription ("Works with free tier" in the list). Free tiers change:
     /// reviewed Dec 2026.
     free: bool,
-    /// What its installed version is the version of ("Claude Agent ACP
-    /// 0.118.1" in its menu), when that isn't `via`: Claude Code and Codex
-    /// come as ACP adapters, versioned on their own.
-    package: Option<&'static str>,
+    /// Where the version of its CLI comes from ("Grok Build v1.0.117" in its
+    /// menu). Claude Code and Codex come inside ACP adapters versioned on
+    /// their own, so the install's version isn't theirs.
+    cli_version: CliVersion,
+}
+
+enum CliVersion {
+    /// The install is the CLI itself.
+    Install,
+    /// An npm package the install includes.
+    Npm(&'static str),
+    /// `<file> --version` in the install's folder, whose first word is the version.
+    Command(&'static str),
 }
 
 const SUPPORTED: &[Supported] = &[
@@ -87,16 +96,31 @@ const SUPPORTED: &[Supported] = &[
         via: Some("Claude Code"),
         sign_in: &["claude-ai-login", "claude-login"],
         free: false,
-        package: Some("Claude Agent ACP"),
+        // The release ships the claude CLI beside the adapter ("2.1.347 (Claude Code)").
+        cli_version: CliVersion::Command("claude"),
     },
     // Free and Go plans include the Codex CLI, with smaller usage limits.
-    Supported { id: "codex-acp", name: "ChatGPT", via: Some("Codex"), sign_in: &["chat-gpt"], free: true, package: Some("Codex ACP") },
+    Supported {
+        id: "codex-acp",
+        name: "ChatGPT",
+        via: Some("Codex"),
+        sign_in: &["chat-gpt"],
+        free: true,
+        cli_version: CliVersion::Npm("@openai/codex"),
+    },
     // A usage limit that resets, not credits.
-    Supported { id: "antigravity-acp", name: "Gemini", via: Some("Antigravity"), sign_in: &["oauth-personal"], free: true, package: None },
+    Supported {
+        id: "antigravity-acp",
+        name: "Gemini",
+        via: Some("Antigravity"),
+        sign_in: &["oauth-personal"],
+        free: true,
+        cli_version: CliVersion::Install,
+    },
     // xAI's own CLI, signing in with an xAI account. The registry also lists
     // Cursor's agent ("cursor"), which SpaceX renamed Grok Build (Nov 2026), but
     // that one signs in with, and bills, a Cursor account (Dec 2026).
-    Supported { id: "grok-build", name: "Grok", via: Some("Grok Build"), sign_in: &["grok_cli_login"], free: true, package: None },
+    Supported { id: "grok-build", name: "Grok", via: Some("Grok Build"), sign_in: &["grok_cli_login"], free: true, cli_version: CliVersion::Install },
 ];
 
 /// Our name for a supported agent, rather than the one it reports.
@@ -208,6 +232,9 @@ struct InstallInfo {
     id: String,
     version: String,
     launch: LaunchSpec,
+    /// Its CLI's version, where that isn't `version` (see `CliVersion`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cli_version: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -301,6 +328,38 @@ async fn run_streaming(
         return Err(format!("{} exited with {}: {}", proc::name(cmd), proc::code(&status), proc::last_lines(&tail, 3)));
     }
     Ok(())
+}
+
+/// The version of the CLI behind an install, where it isn't the install's own
+/// (Claude Code's, not its ACP adapter's). None if it can't be found.
+async fn read_cli_version(id: &str, dir: &Path) -> Option<String> {
+    match SUPPORTED.iter().find(|s| s.id == id)?.cli_version {
+        CliVersion::Install => None,
+        CliVersion::Npm(name) => {
+            // At the top of node_modules, or nested under the package that needs it.
+            let top = dir.join("node_modules");
+            let mut dirs = vec![top.clone()];
+            for e in std::fs::read_dir(&top).into_iter().flatten().flatten() {
+                let p = e.path();
+                if e.file_name().to_string_lossy().starts_with('@') {
+                    dirs.extend(std::fs::read_dir(&p).into_iter().flatten().flatten().map(|e| e.path().join("node_modules")));
+                } else {
+                    dirs.push(p.join("node_modules"));
+                }
+            }
+            dirs.iter().find_map(|d| read_json(&d.join(name).join("package.json"))?["version"].as_str().map(str::to_string))
+        }
+        CliVersion::Command(file) => {
+            let exe = [file.to_string(), format!("{file}.exe")].into_iter().map(|f| dir.join(f)).find(|p| p.is_file())?;
+            let mut command = Command::new(&exe);
+            command.arg("--version").current_dir(dir).stdin(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true);
+            #[cfg(windows)]
+            command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+            let out = tokio::time::timeout(Duration::from_secs(15), command.output()).await.ok()?.ok()?;
+            let first = String::from_utf8_lossy(&out.stdout).split_whitespace().next()?.to_string();
+            first.starts_with(|c: char| c.is_ascii_digit()).then_some(first)
+        }
+    }
 }
 
 fn version_dir(id: &str, version: &str) -> PathBuf {
@@ -604,6 +663,8 @@ impl AgentManager {
         // Fetch a fresh catalog in the background; it may bring updates.
         let me = self.clone();
         tokio::task::spawn_local(async move { me.refresh().await });
+        let me = self.clone();
+        tokio::task::spawn_local(async move { me.find_cli_versions().await });
     }
 
     /// Remove this process's in-use markers (it's exiting).
@@ -901,6 +962,27 @@ impl AgentManager {
         *self.installed.borrow_mut() = found;
     }
 
+    /// Fill in the CLI version of installs from before Agent Bridge recorded it.
+    async fn find_cli_versions(&self) {
+        let missing: Vec<InstallInfo> = self
+            .installed
+            .borrow()
+            .values()
+            .filter(|i| i.cli_version.is_none() && SUPPORTED.iter().any(|s| s.id == i.id && !matches!(s.cli_version, CliVersion::Install)))
+            .cloned()
+            .collect();
+        for mut info in missing {
+            let dir = version_dir(&info.id, &info.version);
+            let Some(v) = read_cli_version(&info.id, &dir).await else { continue };
+            info.cli_version = Some(v);
+            let _ = std::fs::write(dir.join(INSTALL_INFO), serde_json::to_string_pretty(&info).unwrap());
+            if let Some(i) = self.installed.borrow_mut().get_mut(&info.id).filter(|i| i.version == info.version) {
+                i.cli_version = info.cli_version.clone();
+            }
+            self.send_view();
+        }
+    }
+
     fn start_progress(&self, agent: &RegistryAgent, update: bool, phase: &'static str) {
         *self.installing.borrow_mut() = Some(InstallProgress {
             id: agent.id.clone(),
@@ -946,7 +1028,8 @@ impl AgentManager {
                 How::Npx(n) => self.install_npm(&n, &tmp).await?,
                 How::Unavailable(_) => unreachable!(),
             };
-            let info = InstallInfo { id: agent.id.clone(), version: agent.version.clone(), launch };
+            let cli_version = read_cli_version(&agent.id, &tmp).await;
+            let info = InstallInfo { id: agent.id.clone(), version: agent.version.clone(), launch, cli_version };
             if !update {
                 // Some registry entries speak ACP but can't hold a conversation (e.g.
                 // marketplaces or tool servers). Find out before calling it installed.
@@ -1131,7 +1214,11 @@ impl AgentManager {
                     "kind": match how { Some(How::Binary(_)) => json!("download"), Some(How::Npx(_)) => json!("npm"), _ => Value::Null },
                     "unavailable": match how { Some(How::Unavailable(r)) => json!(r), _ => Value::Null },
                     "free": s.free,
-                    "package": s.package.or(s.via).unwrap_or(s.name),
+                    // The CLI's own version, for "Grok Build v1.0.117"; null until it's known.
+                    "cliVersion": installed.and_then(|i| match s.cli_version {
+                        CliVersion::Install => Some(i.version.clone()),
+                        _ => i.cli_version.clone(),
+                    }),
                 }))
             })
             .collect();
@@ -1169,6 +1256,30 @@ mod tests {
         assert!(auth_methods_override("claude-acp", &cli).is_none());
     }
 
+    #[tokio::test]
+    async fn the_cli_version_is_read_from_inside_an_adapters_install() {
+        let dir = std::env::temp_dir().join(format!("eyepatch-cli-version-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // Codex: @openai/codex, nested under the adapter that needs it.
+        let codex = dir.join("codex/node_modules/@agentclientprotocol/codex-acp/node_modules/@openai/codex");
+        std::fs::create_dir_all(&codex).unwrap();
+        std::fs::write(codex.join("package.json"), r#"{ "name": "@openai/codex", "version": "0.178.0" }"#).unwrap();
+        assert_eq!(read_cli_version("codex-acp", &dir.join("codex")).await.as_deref(), Some("0.178.0"));
+        // Claude: the claude CLI shipped beside the adapter.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let claude = dir.join("claude/claude");
+            std::fs::create_dir_all(claude.parent().unwrap()).unwrap();
+            std::fs::write(&claude, "#!/bin/sh\necho '2.1.347 (Claude Code)'\n").unwrap();
+            std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+            assert_eq!(read_cli_version("claude-acp", &dir.join("claude")).await.as_deref(), Some("2.1.347"));
+        }
+        // Grok Build is the CLI itself; nothing to read.
+        assert_eq!(read_cli_version("grok-build", &dir).await, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn an_agents_cli_command_leaves_out_its_acp_arguments() {
         let m = AgentManager::new(|_| {});
@@ -1176,6 +1287,7 @@ mod tests {
             id: id.into(),
             version: "1.0.0".into(),
             launch: LaunchSpec { cmd: cmd.into(), args: args.iter().map(|a| a.to_string()).collect(), env: BTreeMap::new() },
+            cli_version: None,
         };
         m.installed.borrow_mut().insert("antigravity-acp".into(), info("antigravity-acp", "$DIR/antigravity", &["acp", "--process-per-session"]));
         m.installed.borrow_mut().insert("grok-build".into(), info("grok-build", NODE, &["$DIR/bin/grok", "agent", "stdio"]));
@@ -1212,8 +1324,6 @@ mod tests {
             assert_eq!(list[2]["name"], "Grok");
             assert_eq!(list[2]["unavailable"], "Not available for this OS/CPU");
             assert_eq!(list[1]["free"], true);
-            assert_eq!(list[0]["package"], "Claude Agent ACP");
-            assert_eq!(list[1]["package"], "Antigravity");
             assert_eq!(list[0]["free"], false);
         });
     }

@@ -216,9 +216,10 @@ at `--fs-meta` too.
     reports it, or for an agent that doesn't say (Gemini, Grok)
     "Authenticated · via Grok Build"; a "✓ Installed" `.pill` when there's
     nothing to do (no Authenticate or Try again); and a ⋮ menu
-    (`ellipsis-vertical`) labeled with what's installed and its version
-    ("Grok Build v1.0.116", "Claude Agent ACP v0.118.1": named, so it isn't
-    mistaken for Eyepatch's version), then "Reauthenticate" and "Uninstall" (red). Never a trash icon for agents. Not authenticated: a
+    (`ellipsis-vertical`) labeled with the CLI and its own version ("Claude
+    Code v2.1.347", "Grok Build v1.0.117": named, so it isn't mistaken for
+    Eyepatch's version; Agent Bridge reads it from inside the install, since
+    Claude Code and Codex come in ACP adapters versioned on their own), then "Reauthenticate" and "Uninstall" (red). Never a trash icon for agents. Not authenticated: a
     red "Not authenticated" line and a `.btn.primary` "Authenticate".
   - Not installed: an outlined tile (`.tile.outline`, an empty slot), "via
     Antigravity · Works with free tier" (for an agent whose sign-in works
