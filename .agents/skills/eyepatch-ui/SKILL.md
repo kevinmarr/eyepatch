@@ -20,7 +20,9 @@ design review; this skill is how to keep new UI consistent with it.
   and below, e.g. the toolbar).
 - `extension/design.html`: a gallery of every component in light and dark.
   Serve `extension/` over HTTP (modules don't load from `file://`) and check
-  your change there and in the real page.
+  your change there and in the real pages: `npm run screenshots -- --against
+  main` captures Settings, the welcome page and the side panel in light and
+  dark next to `main` (see the eyepatch-browser-testing skill).
 
 ## Rules
 

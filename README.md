@@ -401,7 +401,9 @@ and preprocessors (`@preprocessor stylus`/`less`) aren't supported.
   `CHROMIUM_PATH` runs another Chromium than Playwright's. CI runs it on Linux
   (`.github/workflows/e2e.yml`). `HEADED=1` runs it in a window (under
   `xvfb-run` where there's no display) and `RECORD=out.mp4` records the
-  screen. See [eyepatch-browser-testing](.agents/skills/eyepatch-browser-testing/SKILL.md).
+  screen. `npm run screenshots -- --against main` loads the extension the
+  same way and captures the welcome page, Settings and the side panel in
+  light and dark, next to `main`'s. See [eyepatch-browser-testing](.agents/skills/eyepatch-browser-testing/SKILL.md).
   `npm run test:gm` runs `scripts/gm/suite.user.js` and
   compares every result with `scripts/gm/reference.json`, recorded from
   Violentmonkey (`npm run test:gm -- --reference <unpacked Violentmonkey MV3>`
