@@ -26,9 +26,10 @@
 
   /* Color. Black and white; red only for errors and destructive actions.
 
-     One warm neutral scale per mode (hue 95 in OKLCH, the paper of the store
-     art), the same low chroma at every step. A step plays the same part in both modes, so
-     the roles below are written once and dark mode only swaps the scale.
+     One neutral scale per mode: pure grays (no warm or cool tint), so they sit
+     with the pure white page and Chrome's own UI around the side panel.
+     A step plays the same part in both modes, so the roles below are written
+     once and dark mode only swaps the scale.
      Odd steps are the raised ones (menus, dialogs): in dark mode they're a
      step lighter than the step below, so things on a raised background stay
      visible; light mode has no elevation, so they repeat the step below.
@@ -40,13 +41,13 @@
        4  hairlines, and hover on a surface */
   --gray-0: #FFFFFF;
   --gray-1: #FFFFFF;
-  --gray-2: #F5F4F1;
-  --gray-3: #F5F4F1;
-  --gray-4: #E6E5E2;
-  --gray-5: #E6E5E2;
-  --gray-6: #747471;
-  --gray-7: #676764;
-  --gray-8: #1A1917;
+  --gray-2: #F4F4F4;
+  --gray-3: #F4F4F4;
+  --gray-4: #E5E5E5;
+  --gray-5: #E5E5E5;
+  --gray-6: #737373;
+  --gray-7: #666666;
+  --gray-8: #191919;
   --red: #C42B1C;
   --knob: var(--gray-0); /* a switch's knob when off */
 
@@ -114,15 +115,15 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --gray-0: #171614;
-    --gray-1: #201F1D;
-    --gray-2: #252422;
-    --gray-3: #2E2D2B;
-    --gray-4: #343331;
-    --gray-5: #3C3B39;
-    --gray-6: #8F8F8C;
-    --gray-7: #A3A2A0;
-    --gray-8: #EEEDEA;
+    --gray-0: #161616;
+    --gray-1: #1F1F1F;
+    --gray-2: #242424;
+    --gray-3: #2D2D2D;
+    --gray-4: #333333;
+    --gray-5: #3B3B3B;
+    --gray-6: #8E8E8E;
+    --gray-7: #A2A2A2;
+    --gray-8: #EDEDED;
     --red: #FF7B72;
     --knob: var(--gray-8); /* not white: nothing in dark mode is brighter than text */
     --shadow-box: 0 1px 2px rgba(0,0,0,.3), 0 6px 20px rgba(0,0,0,.25);

@@ -714,9 +714,9 @@ function pickElement() {
     const box = document.createElement("div");
     const tag = document.createElement("div");
     const base = "position:fixed;z-index:2147483647;pointer-events:none;box-sizing:border-box;";
-    box.style.cssText = base + "border:2px solid #1a1917;background:rgba(26,25,23,.08);border-radius:3px;outline:1px solid #fff;display:none";
+    box.style.cssText = base + "border:2px solid #191919;background:rgba(25,25,25,.08);border-radius:3px;outline:1px solid #fff;display:none";
     tag.style.cssText =
-      base + "padding:3px 7px;border-radius:5px;background:#1a1917;color:#fff;font:500 12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:none";
+      base + "padding:3px 7px;border-radius:5px;background:#191919;color:#fff;font:500 12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:none";
     // Covers the page while picking, so the pointer's events come to us even
     // over iframes, which would otherwise swallow them.
     const shield = document.createElement("div");
