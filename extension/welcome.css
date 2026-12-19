@@ -65,4 +65,4 @@
 .ideas p { margin: 0; font-size: var(--fs-ui); color: var(--text-muted); }
 .step-body .existing-copy, .step-body .found-fix { display: flex; justify-content: center; }
 .step-body .existing-actions { margin-top: var(--sp-16); }
-#step-sub .started { justify-content: center; }
+.step-body .found-status { display: flex; justify-content: center; }

@@ -6,7 +6,7 @@ import { fillIcons, icon, mark } from "./icons.js";
 import { esc } from "./markdown.js";
 import {
   AgentFlow, addCustomAgentButton, DEMO, EXAMPLES, accountLine, bridgeStep, copyFrom, ExistingFlow, installName, installProgress, installedAgents,
-  openExtensionSettings, openWithPanel, tile,
+  isUsable, openExtensionSettings, openWithPanel, tile,
 } from "./setup-ui.js";
 const demo = DEMO ? await import("./demo-settings.js") : null;
 
@@ -125,7 +125,7 @@ function setupAlerts(s) {
 
 function renderSetup(s) {
   if (!onboardedKnown) return; // #setup and #alerts start hidden
-  const hasAgent = Boolean(s.agents?.custom || s.agents?.list.some((a) => a.installedVersion));
+  const hasAgent = Boolean(s.agents?.custom || s.agents?.list.some(isUsable));
   if (!onboarded && s.connected && s.userScripts && hasAgent && !DEMO) {
     onboarded = true;
     chrome.storage.local.set({ onboarded: true });
@@ -388,12 +388,11 @@ function renderExisting(s) {
     screen.step === "found"
       ? `<div class="flow-actions"><button type="button" class="btn quiet" data-do="back">Back</button><button type="button" class="btn primary" data-do="finish"${screen.ready ? "" : " disabled"}>Finish</button></div>`
       : "";
-  const sub = screen.sub ? `<p class="dialog-sub">${screen.sub}</p>` : "";
-  const key = screen.title + sub + screen.html + finish;
+  const key = screen.title + screen.html + finish;
   if (existingKey === key) return;
   existingKey = key;
   $("existing-h").innerHTML = `<span>${screen.title}</span>`;
-  $("existing-body").innerHTML = sub + screen.html + finish;
+  $("existing-body").innerHTML = screen.html + finish;
 }
 $("existing-close").addEventListener("click", () => $("existing-dialog").close());
 $("existing-dialog").addEventListener("click", (e) => e.target === $("existing-dialog") && $("existing-dialog").close());

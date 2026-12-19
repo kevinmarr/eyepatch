@@ -135,7 +135,7 @@
    label and value across the column, hairlines between. */
 .started { display: inline-flex; align-items: center; gap: var(--sp-6); }
 .started .danger { color: var(--danger); }
-.dialog-sub { margin: calc(-1 * var(--sp-12)) 0 0; font-size: var(--fs-ui); line-height: var(--lh-text); color: var(--text-muted); }
+.found-status { margin: var(--sp-12) 0 0; font-size: var(--fs-ui); line-height: var(--lh-text); color: var(--text-muted); }
 dl.found { margin: 0; display: flex; flex-direction: column; }
 dl.found > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-24); padding: var(--sp-10) 0; }
 dl.found > div + div { border-top: 1px solid var(--line); }

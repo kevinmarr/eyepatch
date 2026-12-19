@@ -109,15 +109,18 @@ export const openExtensionSettings = () => openTabBeside(`chrome://extensions/?i
 export function installedAgents(s) {
   const agents = s.agents;
   if (!agents) return [];
-  return agents.custom ? [{ id: "custom", name: s.auths.custom?.agent ?? "Custom agent", icon: null, custom: true }] : agents.list.filter((a) => a.installedVersion);
+  return agents.custom ? [{ id: "custom", name: s.auths.custom?.agent ?? "Custom agent", icon: null, custom: true }] : agents.list.filter(isUsable);
 }
+
+/** An agent a chat can start with: a supported one that's installed, or a custom one that started. */
+export const isUsable = (a) => Boolean(a.installedVersion || a.check === "started");
 
 // ---------- custom agents (agents.json) ----------
 // Agent Bridge lists the agents in ~/.eyepatch/agents.json after the supported
 // ones, each with `custom: true` and what it read from the file: `command`,
-// `args` and `envNames` (the names of its `env`, never their values). One that
-// started and answered as an ACP agent has an `installedVersion` (the version
-// it reports, or "custom"); until then `check` is "checking", or "failed" with
+// `args` and `envNames` (the names of its `env`, never their values), and how
+// starting it went: `check` is "checking", "started" (it answered ACP's
+// `initialize`, with the `version` it reports, if any), or "failed" with
 // `checkError`. `agents.customFile` is { path, error }: where the file is, and
 // why it couldn't be read. Agent Bridge watches the file, so all of this
 // follows it within a moment. `agents.bridgePath` is Agent Bridge's own
@@ -178,7 +181,7 @@ export class ExistingFlow {
     return customAgents(s).filter((a) => !this.known.has(a.id));
   }
 
-  /** { step: "prompt" | "found", title, sub, html, ready }: `sub` is the lead line under the title; ready when Finish can be pressed. */
+  /** { step: "prompt" | "found", title, html, ready }: ready when Finish can be pressed. */
   screen(s) {
     const added = this.added(s);
     const fileError = s.agents?.customFile?.error;
@@ -197,19 +200,18 @@ export class ExistingFlow {
       };
     }
     const error = fileError ? `<p class="error-text">agents.json: ${esc(fileError)}</p>` : "";
-    // One agent (the usual case): its name in the title, whether it started as the
-    // lead line, then what was read. Several: a line each, with how each went.
+    // One agent (the usual case): its name in the title, what was read, then
+    // whether it started. Several: a line each, with how each went.
     const one = added.length === 1 && added[0];
     return {
       step: "found",
-      title: one ? `Use ${esc(one.name)}` : `Use ${added.length} agents`,
-      sub: one ? `<span class="started">${startedLine(one)}</span>` : "",
+      title: one ? `New custom agent: ${esc(one.name)}` : `${added.length} new custom agents`,
       html: one
-        ? `<div class="existing-step">${foundDetails(one)}${one.check === "failed" ? fixButton(one, s) : ""}${error}</div>`
+        ? `<div class="existing-step">${foundDetails(one)}<p class="started found-status">${startedLine(one)}</p>${one.check === "failed" ? fixButton(one, s) : ""}${error}</div>`
         : `<div class="existing-step"><div class="add-list" role="list">${added
             .map((a) => `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span><span class="end"><span class="status started">${startedLine(a)}</span></span></div>`)
             .join("")}</div>${added.filter((a) => a.check === "failed").map((a) => fixButton(a, s)).join("")}${error}</div>`,
-      ready: added.some((a) => a.installedVersion) && !added.some((a) => a.check === "checking"),
+      ready: added.some(isUsable) && !added.some((a) => a.check === "checking"),
     };
   }
 }
@@ -219,10 +221,10 @@ const fixPrompt = (a, s) =>
   `Eyepatch couldn't start the "${a.name}" agent you added to ${customFilePath(s)}: ${a.checkError}. ` +
   `Work out an entry that starts you as an ACP agent. ${checkStep(s)} Then replace the entry in the file.`;
 
-/** Whether an agent started: the screen's lead line for one agent, or the end of its line for several. */
+/** Whether an agent started: under what was read for one agent, or the end of its line for several. */
 function startedLine(a) {
   if (a.check === "failed") return `<span class="danger">Couldn’t start: ${esc(a.checkError)}</span>`;
-  if (a.installedVersion) return `${icon("check", { size: 15, stroke: 2.25 })}Started as an ACP agent${a.installedVersion !== "custom" ? ` · v${esc(a.installedVersion)}` : ""}`;
+  if (a.check === "started") return `${icon("check", { size: 15, stroke: 2.25 })}Ready to use${a.version ? ` · v${esc(a.version)}` : ""}`;
   return `${icon("loader-circle", { size: 15, stroke: 2.25, cls: "spin" })}Checking…`;
 }
 

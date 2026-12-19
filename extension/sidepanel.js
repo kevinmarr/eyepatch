@@ -3,6 +3,7 @@ import { fillIcons, icon, logoSrc, mark } from "./icons.js";
 import { codeBlock, esc, inline, markdown } from "./markdown.js";
 import { browserTool, isQuestionRequest, toolTitle } from "./tool-names.js";
 import { varGrid, wireVars } from "./mod-vars.js";
+import { isUsable } from "./setup-ui.js";
 
 const params = new URLSearchParams(location.search);
 // ?demo opens a canned chat (every Markdown element, tools, permissions)
@@ -443,7 +444,7 @@ function renderAgentMenu() {
   el.hidden = !open;
   $("agent").setAttribute("aria-expanded", String(open));
   if (!open) return;
-  const installed = agents.list.filter((a) => a.installedVersion || a.id === agents.selected);
+  const installed = agents.list.filter((a) => isUsable(a) || a.id === agents.selected);
   const tile = (a, src = logoSrc(a)) => (src ? `<span class="tile sm"><img class="agent-logo" src="${esc(src)}" alt="" /></span>` : `<span class="tile sm">${esc(a.name[0] ?? "?")}</span>`);
   el.innerHTML =
     `<div class="menu-group">` +

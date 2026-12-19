@@ -42,7 +42,7 @@ const full = {
   userScripts: true,
   agents: { customFile, bridgePath, list: [
     ...list,
-    custom("pi", "Pi", "pi-acp", { installedVersion: "0.4.2" }),
+    custom("pi", "Pi", "pi-acp", { check: "started", version: "0.4.2" }),
     custom("opencode", "OpenCode", "opencode", { args: ["acp"], check: "failed", checkError: "command not found: opencode" }),
   ], installing: { id: "grok-build", name: "Grok Build", phase: "downloading", received: 84e6, total: 199e6, update: true }, installError: { id: "antigravity-acp", message: "the download's checksum didn't match" } },
   auths: {
@@ -205,7 +205,7 @@ export function connect() {
       const goose = state.agents.list.find((a) => a.id === "custom:goose");
       if (msg.type === "demo_existing" && goose?.check === "failed") {
         Object.assign(goose, { check: "checking", checkError: null, envNames: ["GOOSE_PROVIDER", "GOOSE_MODEL"] });
-        setTimeout(() => (Object.assign(goose, { check: null, installedVersion: "1.9.0" }), emit()), 2000);
+        setTimeout(() => (Object.assign(goose, { check: "started", version: "1.9.0" }), emit()), 2000);
       }
       if (msg.type === "demo_existing" && !goose) {
         const fails = state.agents.list.some((a) => a.id === "custom:pi");
@@ -213,7 +213,7 @@ export function connect() {
           ? custom("goose", "Goose", "/Users/person/.local/bin/goose", { args: ["acp"], envNames: ["GOOSE_PROVIDER"], check: "checking" })
           : custom("pi", "Pi", "/opt/homebrew/bin/pi-acp", { envNames: ["ANTHROPIC_API_KEY"], check: "checking" });
         setTimeout(() => (state.agents.list.push(added), emit()), 2000);
-        const done = fails ? { check: "failed", checkError: "it quit before answering initialize (exit 1): unknown provider" } : { check: null, installedVersion: "0.4.2" };
+        const done = fails ? { check: "failed", checkError: "it quit before answering initialize (exit 1): unknown provider" } : { check: "started", version: "0.4.2" };
         setTimeout(() => (Object.assign(added, done), emit()), 4000);
       }
       if (msg.type === "agent_remove" && msg.id.startsWith("custom:")) {

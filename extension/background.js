@@ -390,9 +390,11 @@ async function onBridgeMessage(msg) {
     case "agents": {
       // An uninstalled agent's sign-in state goes with it. Kept, a reinstall
       // would act on it (start a sign-in) before the new agent has started.
-      const was = (agents?.list ?? []).filter((a) => a.installedVersion).map((a) => a.id);
+      // (Usable: installed, or a custom agent that started; isUsable in setup-ui.js.)
+      const usable = (a) => a.installedVersion || a.check === "started";
+      const was = (agents?.list ?? []).filter(usable).map((a) => a.id);
       agents = msg.agents;
-      for (const id of was) if (!agents.list?.some((a) => a.id === id && a.installedVersion)) auths.delete(id);
+      for (const id of was) if (!agents.list?.some((a) => a.id === id && usable(a))) auths.delete(id);
       return broadcastState();
     }
     case "mod_updates":

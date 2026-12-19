@@ -448,7 +448,8 @@ fn custom_agents_from_agents_json() {
     let (fake, broken) = (custom[0], custom[1]);
     assert_eq!(fake["id"], "custom:fake");
     assert_eq!(fake["name"], "Fake");
-    assert_eq!(fake["installedVersion"], "custom"); // it reports no version
+    assert_eq!(fake["check"], "started");
+    assert_eq!(fake["version"], Value::Null); // it reports none
     assert_eq!(fake["envNames"], json!(["SECRET_KEY"]));
     assert!(!view.to_string().contains("hunter2"), "env values never reach the extension");
     assert_eq!(broken["check"], "failed");

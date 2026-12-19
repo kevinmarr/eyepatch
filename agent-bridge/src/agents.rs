@@ -1384,8 +1384,9 @@ impl AgentManager {
                 Check::Checking => {
                     entry.insert("check".into(), json!("checking"));
                 }
-                Check::Started(v) => {
-                    entry.insert("installedVersion".into(), json!(v.clone().unwrap_or_else(|| "custom".into())));
+                Check::Started(version) => {
+                    entry.insert("check".into(), json!("started"));
+                    entry.insert("version".into(), json!(version));
                 }
                 Check::Failed(e) => {
                     entry.insert("check".into(), json!("failed"));

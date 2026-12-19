@@ -105,7 +105,6 @@ function existingScreen(s) {
   const finish = screen.step === "found" ? `<button type="button" class="btn primary" data-do="existing-finish"${screen.ready ? "" : " disabled"}>Finish</button>` : "";
   return {
     title: screen.title,
-    sub: screen.sub,
     body: screen.html + `<div class="center existing-actions"><div class="flow-actions"><button type="button" class="btn quiet" data-do="${screen.step === "found" ? "existing-prompt" : "existing-back"}">Back</button>${finish}</div></div>`,
   };
 }
