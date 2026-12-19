@@ -35,11 +35,12 @@ const googleMethods = [{ id: "oauth-personal", name: "Continue with Google", des
 // Agents from ~/.eyepatch/agents.json, after the supported ones.
 const custom = (id, name, command, more = {}) => ({ id: `custom:${id}`, name, custom: true, command, ...more });
 const customFile = { path: "~/.eyepatch/agents.json", error: null };
+const bridgePath = "/Users/person/Library/Application Support/Eyepatch/eyepatch-agent-bridge";
 
 const full = {
   connected: true,
   userScripts: true,
-  agents: { customFile, list: [
+  agents: { customFile, bridgePath, list: [
     ...list,
     custom("pi", "Pi", "pi-acp", { installedVersion: "0.4.2" }),
     custom("opencode", "OpenCode", "opencode", { args: ["acp"], check: "failed", checkError: "command not found: opencode" }),
@@ -85,7 +86,7 @@ const folder_error = structuredClone(full);
 fresh.agents.installing = fresh.agents.installError = null;
 fresh.agents.list = list.map((a) => ({ ...a, installedVersion: a.id === "claude-acp" ? a.installedVersion : null }));
 fresh.auths = { "claude-acp": full.auths["claude-acp"] };
-const partial = { connected: true, userScripts: true, agents: { list: list.map((a) => ({ ...a, installedVersion: null })) }, auths: {}, mods: [] };
+const partial = { connected: true, userScripts: true, agents: { bridgePath, list: list.map((a) => ({ ...a, installedVersion: null })) }, auths: {}, mods: [] };
 const scripts = { ...partial, userScripts: false };
 const agents_file_error = structuredClone(fresh);
 agents_file_error.agents.customFile = { ...customFile, error: "Line 4: expected ',' or '}' after a value" };

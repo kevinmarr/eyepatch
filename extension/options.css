@@ -109,23 +109,21 @@
 /* Agents from agents.json: the command they run, in mono. */
 .row .sub.mono, .menu-label.mono { font-family: var(--mono); font-size: var(--fs-meta); font-weight: 400; }
 .menu-label.mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
-/* Under the agent list: a row to add a custom agent, lined up with the agents. */
-.add-agent { width: 100%; border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+/* Under the agent list: a row to add a custom agent, lined up with the agents,
+   and an ⓘ beside it that says what that is. */
+.add-custom { display: inline-flex; align-items: center; gap: var(--sp-6); }
+#agents-status .add-custom { display: flex; }
+.add-agent { flex: none; border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .add-agent .name, .add-agent .tile { color: var(--text-muted); }
 .add-agent:hover .name, .add-agent:hover .tile { color: var(--text); }
-/* A tip under a button, on hover (after a moment) or keyboard focus. */
-.tip-host { position: relative; display: inline-flex; }
-#agents-status .tip-host { display: flex; }
-.tip-host .tip {
-  position: absolute; z-index: 10; top: calc(100% + var(--sp-6)); left: 50%; transform: translateX(-50%); width: max-content; max-width: 300px;
+.info-tip { position: relative; display: inline-flex; color: var(--text-faint); cursor: default; border-radius: 50%; }
+.info-tip:hover, .info-tip:focus-visible { color: var(--text); }
+.info-tip .tip {
+  display: none; position: absolute; z-index: 10; top: calc(100% + var(--sp-6)); left: 50%; transform: translateX(-50%); width: max-content; max-width: 300px;
   padding: var(--sp-8) var(--sp-12); background: var(--popover); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-pop);
   font-size: var(--fs-meta); font-weight: 400; line-height: var(--lh-text); color: var(--text); text-align: left; white-space: normal;
-  visibility: hidden; opacity: 0; pointer-events: none;
 }
-#agents-status .tip-host .tip { left: var(--row-indent); transform: none; top: calc(100% - var(--sp-10)); }
-.tip-host:hover .tip { visibility: visible; opacity: 1; transition: opacity .12s .5s, visibility 0s .5s; }
-.tip-host:has(:focus-visible) .tip { visibility: visible; opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .tip-host:hover .tip { transition: visibility 0s .5s; } }
+.info-tip:hover .tip, .info-tip:focus-visible .tip { display: block; }
 /* Its two steps (Settings' dialog and the welcome page). */
 .existing-step { display: flex; flex-direction: column; gap: var(--sp-16); font-size: var(--fs-ui); line-height: var(--lh-text); }
 .existing-step p { margin: 0; }
@@ -145,3 +143,5 @@ dl.found dt { flex: none; color: var(--text-muted); }
 dl.found dd { margin: 0; min-width: 0; text-align: right; font-family: var(--mono); font-size: var(--fs-meta); overflow-wrap: anywhere; }
 .found-fix .btn { gap: var(--sp-6); }
 .agent-choice .status.started .danger { white-space: normal; }
+/* A quiet button has its own padding: pull the ⓘ in to sit by its label. */
+.add-custom .btn.quiet + .info-tip { margin-left: calc(-1 * var(--sp-10)); }

@@ -120,7 +120,8 @@ export function installedAgents(s) {
 // it reports, or "custom"); until then `check` is "checking", or "failed" with
 // `checkError`. `agents.customFile` is { path, error }: where the file is, and
 // why it couldn't be read. Agent Bridge watches the file, so all of this
-// follows it within a moment.
+// follows it within a moment. `agents.bridgePath` is Agent Bridge's own
+// executable, whose `check-agent` command the prompts give your agent.
 
 export const customAgents = (s) => (s.agents?.list ?? []).filter((a) => a.custom);
 export const customFilePath = (s) => s.agents?.customFile?.path ?? "~/.eyepatch/agents.json";
@@ -128,17 +129,25 @@ export const customFilePath = (s) => s.agents?.customFile?.path ?? "~/.eyepatch/
 const ACP_AGENTS = "https://agentclientprotocol.com/get-started/registry";
 export const CUSTOM_AGENT_TIP = "Connect Eyepatch to a coding agent you’ve already installed on your computer, using Agent Client Protocol";
 
-/** "Add a custom agent", with its tip on hover or focus. `cls`: the button's classes; `inner`: its content. */
+/** "Add a custom agent", then an ⓘ that says what it is on hover or focus. `cls`: the button's classes; `inner`: its content. */
 export const addCustomAgentButton = (cls, inner) =>
-  `<span class="tip-host"><button type="button" class="${cls}" data-do="existing" aria-describedby="custom-agent-tip">${inner}</button>` +
-  `<span class="tip" id="custom-agent-tip" role="tooltip">${CUSTOM_AGENT_TIP}</span></span>`;
+  `<span class="add-custom"><button type="button" class="${cls}" data-do="existing">${inner}</button>` +
+  `<span class="info-tip" tabindex="0" role="img" aria-label="${CUSTOM_AGENT_TIP}">${icon("info", { size: 15 })}<span class="tip" aria-hidden="true">${CUSTOM_AGENT_TIP}</span></span></span>`;
 const ZED_FORMAT = "https://zed.dev/docs/ai/external-agents";
 
+// How your agent tests an entry before it goes in the file: Agent Bridge starts
+// it the way Eyepatch will (with the environment it uses) and says whether that
+// worked, changing nothing. So agents.json only ever gets an entry that works.
+const checkStep = (s) =>
+  `Test it first, without changing anything: run "${s.agents?.bridgePath ?? "eyepatch-agent-bridge"}" check-agent '{"command": "...", "args": [], "env": {}}' ` +
+  `with your entry. It starts you the way Eyepatch will and says whether that worked. Fix the entry until it passes.`;
+
 // Given to the agent you want to use, which knows how it starts as an ACP agent.
-const prompt = (path) =>
-  `Eyepatch, a Chrome extension, can run you as an ACP agent. Add yourself to ${path}, creating it if needed. ` +
-  `It uses the same format as Zed’s agent_servers setting: {"agent_servers": {"<Name>": {"type": "custom", "command": "...", "args": [], "env": {}}}}. ` +
-  `Use the command that starts you as an ACP agent, with its full path if it's not on the standard PATH. Keep any agents already in the file.`;
+const prompt = (s) =>
+  `Eyepatch, a Chrome extension, can run you as an ACP agent. Work out the command that starts you as one ` +
+  `(with its full path if it's not on the standard PATH), its arguments, and any environment variables it needs. ` +
+  `${checkStep(s)} Then add yourself to ${customFilePath(s)}, creating it if needed, in the same format as Zed’s agent_servers setting: ` +
+  `{"agent_servers": {"<Name>": {"type": "custom", "command": "...", "args": [], "env": {}}}}. Keep any agents already in the file.`;
 
 /**
  * Adding a custom agent, in two steps: copy a prompt for your agent,
@@ -180,14 +189,13 @@ export class ExistingFlow {
         html:
           `<div class="existing-step">` +
           `<p>Give this prompt to the coding agent you want to use. It will add itself to <code>${esc(customFilePath(s))}</code>.</p>` +
-          `<div class="existing-copy"><button type="button" class="btn primary" data-copy="${esc(prompt(customFilePath(s)))}">${icon("copy", { size: 15 })}Copy prompt</button></div>` +
+          `<div class="existing-copy"><button type="button" class="btn primary" data-copy="${esc(prompt(s))}">${icon("copy", { size: 15 })}Copy prompt</button></div>` +
           (fileError ? `<p class="error-text">agents.json: ${esc(fileError)}</p>` : "") +
           `<p class="existing-foot">Works with any <a href="${ACP_AGENTS}" target="_blank" rel="noopener">ACP agent</a>, in the same format as <a href="${ZED_FORMAT}" target="_blank" rel="noopener">Zed’s agent_servers</a>.</p>` +
           `</div>`,
         ready: false,
       };
     }
-    const path = customFilePath(s);
     const error = fileError ? `<p class="error-text">agents.json: ${esc(fileError)}</p>` : "";
     // One agent (the usual case): its name in the title, whether it started as the
     // lead line, then what was read. Several: a line each, with how each went.
@@ -197,19 +205,19 @@ export class ExistingFlow {
       title: one ? `Use ${esc(one.name)}` : `Use ${added.length} agents`,
       sub: one ? `<span class="started">${startedLine(one)}</span>` : "",
       html: one
-        ? `<div class="existing-step">${foundDetails(one)}${one.check === "failed" ? fixButton(one, path) : ""}${error}</div>`
+        ? `<div class="existing-step">${foundDetails(one)}${one.check === "failed" ? fixButton(one, s) : ""}${error}</div>`
         : `<div class="existing-step"><div class="add-list" role="list">${added
             .map((a) => `<div class="option agent-choice" role="listitem">${tile(a)}<span class="name">${esc(a.name)}</span><span class="end"><span class="status started">${startedLine(a)}</span></span></div>`)
-            .join("")}</div>${added.filter((a) => a.check === "failed").map((a) => fixButton(a, path)).join("")}${error}</div>`,
+            .join("")}</div>${added.filter((a) => a.check === "failed").map((a) => fixButton(a, s)).join("")}${error}</div>`,
       ready: added.some((a) => a.installedVersion) && !added.some((a) => a.check === "checking"),
     };
   }
 }
 
 // Given to the same agent when its entry didn't start.
-const fixPrompt = (a, path) =>
-  `Eyepatch couldn't start the "${a.name}" agent you added to ${path}: ${a.checkError}. ` +
-  `Fix its entry so that its command starts you as an ACP agent, with its full path if it's not on the standard PATH.`;
+const fixPrompt = (a, s) =>
+  `Eyepatch couldn't start the "${a.name}" agent you added to ${customFilePath(s)}: ${a.checkError}. ` +
+  `Work out an entry that starts you as an ACP agent. ${checkStep(s)} Then replace the entry in the file.`;
 
 /** Whether an agent started: the screen's lead line for one agent, or the end of its line for several. */
 function startedLine(a) {
@@ -228,8 +236,8 @@ function foundDetails(a) {
   return `<dl class="found">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`;
 }
 
-const fixButton = (a, path) =>
-  `<div class="found-fix"><button type="button" class="btn" data-copy="${esc(fixPrompt(a, path))}">${icon("copy", { size: 15 })}Copy a prompt to fix it</button></div>`;
+const fixButton = (a, s) =>
+  `<div class="found-fix"><button type="button" class="btn" data-copy="${esc(fixPrompt(a, s))}">${icon("copy", { size: 15 })}Copy a prompt to fix it</button></div>`;
 
 /** An installed agent that's ready to chat: authenticated, or with no way to authenticate here. */
 export const readyAgent = (s) =>
