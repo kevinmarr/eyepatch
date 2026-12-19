@@ -456,8 +456,8 @@ version alone stop after that check. Pushing a matching tag by hand
 The same workflow releases the extension: a push to `main` whose
 `manifest.json` version has no `extension-v<version>` tag yet is zipped for
 the Chrome Web Store and published as its own GitHub release, tagged
-`extension-v<version>`. It's never marked latest, so the install scripts keep
-installing Agent Bridge. It needs no approval, but it's only published once
+`extension-v<version>`. It's never marked latest, so the latest release is always
+Agent Bridge's. It needs no approval, but it's only published once
 the Agent Bridge release that `BRIDGE_VERSION` names exists, so when one merge
 bumps both, it goes out after Agent Bridge's.
 

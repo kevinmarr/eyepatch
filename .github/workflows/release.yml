@@ -13,8 +13,8 @@
 # names a version with no extension-v<version> tag yet: the extension-package
 # and extension-release jobs zip it for the Chrome Web Store and publish the
 # zip as its own GitHub release, tagged extension-v<version>, never marked
-# latest (install.sh and install.ps1 install the latest release, which must
-# be Agent Bridge's). It's published only once the Agent Bridge release that
+# latest, so the repo's latest release is always an Agent Bridge one. It's
+# published only once the Agent Bridge release that
 # its BRIDGE_VERSION asks for exists, so when one merge bumps both, it waits
 # for that release. Uploading the zip to the store is done by hand.
 #
