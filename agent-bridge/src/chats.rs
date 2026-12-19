@@ -1358,6 +1358,19 @@ fn flat_options(opt: &Value) -> Vec<Value> {
         .unwrap_or_default()
 }
 
+/// The session's modes from before config options (session/set_mode), unless
+/// a config option already offers the same choices: pi-acp reports its
+/// thinking levels both ways, and they'd show twice, as a mode and as effort.
+fn legacy_modes(chat: &Chat) -> Option<&Value> {
+    let modes = chat.modes.as_ref()?;
+    let ids: Vec<&Value> = modes["availableModes"].as_array().filter(|a| !a.is_empty())?.iter().map(|m| &m["id"]).collect();
+    let same = |opt: &Value| {
+        let values = flat_options(opt);
+        values.len() == ids.len() && values.iter().all(|o| ids.contains(&&o["value"]))
+    };
+    (!chat.config_options.iter().any(|o| o["type"] == "select" && same(o))).then_some(modes)
+}
+
 fn option_view(chat: &Chat, kind: SelectKind) -> Option<Value> {
     let describe =
         |v: &Value, name: &Value, d: &Value| json!({ "value": v, "name": name, "description": if d.is_null() { Value::Null } else { d.clone() } });
@@ -1367,8 +1380,8 @@ fn option_view(chat: &Chat, kind: SelectKind) -> Option<Value> {
             "options": flat_options(&opt).iter().map(|o| describe(&o["value"], &o["name"], &o["description"])).collect::<Vec<_>>(),
         })),
         None if kind == SelectKind::Mode => {
-            let modes = chat.modes.as_ref()?;
-            let available = modes["availableModes"].as_array().filter(|a| !a.is_empty())?;
+            let modes = legacy_modes(chat)?;
+            let available = modes["availableModes"].as_array()?;
             Some(json!({
                 "current": modes["currentModeId"],
                 "options": available.iter().map(|m| describe(&m["id"], &m["name"], &m["description"])).collect::<Vec<_>>(),
@@ -1384,7 +1397,7 @@ async fn apply_option(chat: &ChatRef, conn: &RpcConn, session_id: &str, kind: Se
     if let Some(opt) = opt {
         let res = conn.request("session/set_config_option", json!({ "sessionId": session_id, "configId": opt["id"], "value": value })).await?;
         chat.borrow_mut().config_options = res["configOptions"].as_array().cloned().unwrap_or_default();
-    } else if kind == SelectKind::Mode && chat.borrow().modes.is_some() {
+    } else if kind == SelectKind::Mode && legacy_modes(&chat.borrow()).is_some() {
         conn.request("session/set_mode", json!({ "sessionId": session_id, "modeId": value })).await?;
         if let Some(m) = chat.borrow_mut().modes.as_mut() {
             m["currentModeId"] = json!(value);

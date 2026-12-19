@@ -17,7 +17,7 @@ body { overflow: hidden; }
 .mode-menu .menu-item .grow { display: flex; flex-direction: column; gap: 1px; white-space: normal; }
 .mode-menu .menu-item .desc { font-size: var(--fs-meta); color: var(--text-faint); line-height: var(--lh-ui); }
 .mode-menu .menu-item .check { margin-top: var(--sp-2); }
-.composer-bar .mode-btn { flex: none; }
+.composer-bar .mode-btn, .composer-bar .menu-anchor:has(> .mode-btn) { flex: none; }
 .mode-btn .icon { color: var(--text-faint); }
 .request .plan-text { max-height: 320px; overflow-y: auto; }
 /* After the page pill (eyepatch.css), the effort label gives way, then the mode's name. */

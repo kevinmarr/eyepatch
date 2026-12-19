@@ -26,6 +26,9 @@
 //   mod     edits a mod and checks it in the workspace
 //   ask     asks the user which color, then edits a mod to match
 //   guard   asks permission for run_js, then runs it
+//
+// With FAKE_THINKING_MODES=1 its modes are thinking levels, also reported as a
+// thought_level config option, as pi-acp does.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -53,11 +56,23 @@ const SCENARIOS = {
   guard: ['permission mcp__eyepatch__run_js', 'call run_js {"code":"1 + 1"}', "say Ran it."].join("; "),
 };
 
-const MODES = [
-  { id: "default", name: "Default" },
-  { id: "acceptEdits", name: "Accept edits" },
-  { id: "plan", name: "Plan" },
-];
+const THINKING = Boolean(process.env.FAKE_THINKING_MODES);
+const MODES = THINKING
+  ? ["off", "low", "medium", "high"].map((id) => ({ id, name: `Thinking: ${id}` }))
+  : [
+      { id: "default", name: "Default" },
+      { id: "acceptEdits", name: "Accept edits" },
+      { id: "plan", name: "Plan" },
+    ];
+const thinkingOption = (current) => ({
+  id: "thought_level",
+  name: "Thinking",
+  category: "thought_level",
+  type: "select",
+  currentValue: current,
+  options: MODES.map((m) => ({ value: m.id, name: m.name })),
+});
+const configOptions = (s) => [modelOption(s.model), ...(THINKING ? [thinkingOption(s.mode)] : [])];
 const modelOption = (current) => ({
   id: "model",
   name: "Model",
@@ -235,7 +250,7 @@ async function step(sessionId, s, line, vars) {
 function newSession(params) {
   const sessionId = `s${sessions.size + 1}`;
   const tools = params.mcpServers?.[0];
-  const s = { mcp: tools ? startMcp(tools) : null, cwd: params.cwd ?? process.cwd(), model: "fast", mode: "default", prompts: [] };
+  const s = { mcp: tools ? startMcp(tools) : null, cwd: params.cwd ?? process.cwd(), model: "fast", mode: THINKING ? "medium" : "default", prompts: [] };
   s.resetCancel = () => (s.cancelled = new Promise((r) => (s.cancel = r)));
   s.resetCancel();
   sessions.set(sessionId, s);
@@ -274,13 +289,14 @@ async function handle(msg) {
   if (method === "session/new") {
     const sessionId = newSession(params);
     const s = sessions.get(sessionId);
-    return out({ id, result: { sessionId, configOptions: [modelOption(s.model)], modes: { currentModeId: s.mode, availableModes: MODES } } });
+    return out({ id, result: { sessionId, configOptions: configOptions(s), modes: { currentModeId: s.mode, availableModes: MODES } } });
   }
   if (method === "session/set_config_option") {
     const s = sessions.get(params.sessionId);
-    if (!s || params.configId !== "model") return out({ id, error: { code: -32602, message: "no such option" } });
-    s.model = params.value;
-    return out({ id, result: { configOptions: [modelOption(s.model)] } });
+    if (!s || !configOptions(s).some((o) => o.id === params.configId)) return out({ id, error: { code: -32602, message: "no such option" } });
+    if (params.configId === "model") s.model = params.value;
+    else s.mode = params.value;
+    return out({ id, result: { configOptions: configOptions(s) } });
   }
   if (method === "session/set_mode") {
     const s = sessions.get(params.sessionId);
