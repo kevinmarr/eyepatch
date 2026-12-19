@@ -636,7 +636,8 @@ function renderMods(s) {
   }
   // Sites alphabetically, then other mods; in each, broken mods first.
   const sites = [...bySite.keys()].sort((a, b) => (a === OTHER_MODS) - (b === OTHER_MODS) || a.localeCompare(b));
-  if (!sites.length) $("mods").innerHTML = `<p class="mods-none">No mods match</p>`;
+  // No mods at all has its own empty state (above); this is for a filter that matches none.
+  if (!sites.length) $("mods").innerHTML = mods.length ? `<p class="mods-none">No mods match</p>` : "";
   else $("mods").innerHTML = sites
     .map((site) => {
       const title = `<h3 class="site-label" title="${esc(site)}">${site === OTHER_MODS ? icon("globe", { size: 16 }) : favicon(site, bySite.get(site))}<span>${esc(site)}</span></h3>`;
