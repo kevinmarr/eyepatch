@@ -9,6 +9,15 @@
 # (Actions → Release → Run workflow) only builds, to check that signing and
 # notarization work.
 #
+# Pushes to main also release the extension when extension/manifest.json
+# names a version with no extension-v<version> tag yet: the extension-package
+# and extension-release jobs zip it for the Chrome Web Store and publish the
+# zip as its own GitHub release, tagged extension-v<version>, never marked
+# latest (install.sh and install.ps1 install the latest release, which must
+# be Agent Bridge's). It's published only once the Agent Bridge release that
+# its BRIDGE_VERSION asks for exists, so when one merge bumps both, it waits
+# for that release. Uploading the zip to the store is done by hand.
+#
 # Windows builds are signed with Azure Artifact Signing, with the "release"
 # environment's variables listed at the windows-sign job.
 #
@@ -28,14 +37,15 @@
 #   APPLE_API_ISSUER_ID         its issuer ID
 #
 # Security:
-# - Only tags and manual runs trigger this; pull requests never do.
+# - Only pushes to main, tags and manual runs trigger this; pull requests
+#   never do.
 # - The secrets are only in the macos-sign job, which runs no third-party
 #   code: it gets the built executables as artifacts and runs Apple's tools.
 #   Likewise only windows-sign can sign in to Azure, and it runs only
 #   Microsoft's signing actions on the built executable.
 #   Its environment should require approval and allow only v* tags and main,
 #   so every release still waits for someone to approve its signing.
-# - A release from main is tagged by the release job's own token. Tags made
+# - Releases from main are tagged by the release jobs' own token. Tags made
 #   that way start no workflows, so this run builds and publishes everything
 #   itself rather than leaving it to a tag push.
 # - Every action is pinned to a commit, so a moved tag can't change what
@@ -66,43 +76,60 @@ env:
 jobs:
   # Decides what this run does: a manual run builds and signs only; a tag
   # push builds and publishes that tag; a push to main builds and publishes
-  # only if Cargo.toml's version has no tag yet, and otherwise does nothing.
+  # Agent Bridge only if Cargo.toml's version has no tag yet, and the
+  # extension only if manifest.json's version has no extension tag yet.
   version:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.check.outputs.version }}
       build: ${{ steps.check.outputs.build }}
       publish: ${{ steps.check.outputs.publish }}
+      extension: ${{ steps.check.outputs.extension }}
+      extension-publish: ${{ steps.check.outputs.extension-publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: agent-bridge/Cargo.toml
+          sparse-checkout: |
+            agent-bridge/Cargo.toml
+            extension/manifest.json
           sparse-checkout-cone-mode: false
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          tagged() { # is refs/tags/$1 there?
+            gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$1" --jq ".[].ref" | grep -qx "refs/tags/$1"
+          }
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' agent-bridge/Cargo.toml | head -1)"
           [ -n "$version" ] || { echo "::error::No version in agent-bridge/Cargo.toml"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          extension="$(jq -r .version extension/manifest.json)"
+          echo "extension=$extension" >> "$GITHUB_OUTPUT"
+          extension_publish=false
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             build=true publish=false
           elif [ "$GITHUB_REF_TYPE" = tag ]; then
             [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::Tag $GITHUB_REF_NAME doesn't match agent-bridge/Cargo.toml ($version)"; exit 1; }
             build=true publish=true
           else
-            tags="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" --jq ".[].ref")"
-            if printf '%s\n' "$tags" | grep -qx "refs/tags/v$version"; then
-              echo "v$version is already tagged; nothing to release."
+            if tagged "v$version"; then
+              echo "Agent Bridge: v$version is already released."
               build=false publish=false
             else
-              echo "v$version isn't tagged yet: building and releasing it."
+              echo "Agent Bridge: v$version isn't tagged yet, so it's built and released."
               build=true publish=true
+            fi
+            if tagged "extension-v$extension"; then
+              echo "Extension: extension-v$extension is already released."
+            else
+              echo "Extension: extension-v$extension isn't tagged yet, so it's packaged and released."
+              extension_publish=true
             fi
           fi
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "extension-publish=$extension_publish" >> "$GITHUB_OUTPUT"
 
   # Both macOS jobs run on Intel: GitHub's arm64 runners were often too busy
   # to start a job (Dec 2026). Rust builds both processors' executables from
@@ -486,4 +513,66 @@ jobs:
           cd out
           sha256sum * > SHA256SUMS
           cat SHA256SUMS
-          gh release create "$TAG" * --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+          gh release create "$TAG" * --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes --latest
+
+  # The Chrome Web Store zip. Like the build jobs, it runs this repo's code
+  # with a read-only token; extension-release publishes it. The check that
+  # BRIDGE_VERSION is released waits for extension-release, since this
+  # run may be the one releasing it.
+  extension-package:
+    needs: version
+    if: needs.version.outputs.extension-publish == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Package
+        env:
+          EXTENSION_VERSION: ${{ needs.version.outputs.extension }}
+        run: |
+          node scripts/package-extension.mjs --skip-release-check
+          test -f "dist/eyepatch-$EXTENSION_VERSION.zip"
+          grep -o 'const BRIDGE_VERSION = "[^"]*"' extension/background.js | cut -d'"' -f2 > dist/bridge-version
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: extension
+          path: |
+            dist/eyepatch-*.zip
+            dist/bridge-version
+
+  # Runs after release whether it published (one merge bumped both) or was
+  # skipped (only the extension changed); not if it failed. A skipped release
+  # can also mean an Agent Bridge build failed, so this checks that
+  # BRIDGE_VERSION's release is really there before publishing.
+  extension-release:
+    needs: [version, release, extension-package]
+    if: >-
+      always() &&
+      needs.extension-package.result == 'success' &&
+      (needs.release.result == 'success' || needs.release.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extension
+          path: out
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.extension }}
+        run: |
+          bridge="$(cat out/bridge-version)"
+          [ -n "$bridge" ] || { echo "::error::No BRIDGE_VERSION in extension/background.js"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$bridge" --jq '.assets[].name' | grep -qx SHA256SUMS ||
+            { echo "::error::Agent Bridge $bridge (BRIDGE_VERSION) has no release, so its users' updates would fail. Release it first."; exit 1; }
+          # Notes since the last extension release, not the last Agent Bridge one.
+          previous="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/extension-v" --jq '.[].ref' | sed 's#^refs/tags/##' | sort -V | tail -1)"
+          cd out
+          sha256sum "eyepatch-$VERSION.zip" > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "extension-v$VERSION" "eyepatch-$VERSION.zip" SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Eyepatch $VERSION (extension)" --latest=false --generate-notes \
+            ${previous:+--notes-start-tag "$previous"}
