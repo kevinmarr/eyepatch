@@ -17,8 +17,8 @@ const PKG_ID: &str = "eyepatch.agent-bridge";
 /// Installed apps' entry, which the setup program adds on Windows.
 const UNINSTALL_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\EyepatchAgentBridge";
 
-/// Where the installers put Agent Bridge (install.sh, install.ps1, the macOS
-/// package and the Windows setup program).
+/// Where the installers put Agent Bridge (install.sh, the macOS package and
+/// the Windows setup program; install.ps1 did too, before it was removed).
 fn install_dir() -> PathBuf {
     if cfg!(windows) {
         std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| user_home().join("AppData").join("Local")).join("Eyepatch")

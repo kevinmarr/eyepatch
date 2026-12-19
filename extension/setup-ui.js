@@ -26,9 +26,9 @@ export const tile = (a, cls = "tile") => {
 // ---------- Agent Bridge ----------
 
 // macOS: a signed .pkg from the release, opened from Chrome's downloads.
-// Windows: the signed executable itself, which installs itself when opened
-// (releases before 0.2.1 don't have it, so those get install.ps1).
-// Linux: install.sh downloads a release and registers it.
+// Windows: the signed setup program from the release, opened the same way.
+// Linux: a command to copy, which runs install.sh to download that release
+// and register it.
 // Either way it's the exact version this extension talks to; after that,
 // Eyepatch updates Agent Bridge itself.
 export const PLATFORM = DEMO
@@ -36,23 +36,13 @@ export const PLATFORM = DEMO
   : (await chrome.runtime.getPlatformInfo()).os;
 const SCRIPTS = "https://raw.githubusercontent.com/kevinmarr/eyepatch/main";
 const RELEASES = "https://github.com/kevinmarr/eyepatch/releases/download";
-/** Whether version `v` is `min` or later. */
-const atLeast = (v, min) => {
-  const [a, b] = [v, min].map((x) => x.split(".").map(Number));
-  const i = a.findIndex((n, j) => n !== b[j]);
-  return i < 0 || a[i] > b[i];
-};
 const installerUrl = (v) =>
   PLATFORM === "mac"
     ? `${RELEASES}/v${v}/eyepatch-agent-bridge-darwin.pkg` // one universal package for every Mac
-    : PLATFORM === "win" && atLeast(v, "0.2.1")
+    : PLATFORM === "win"
       ? `${RELEASES}/v${v}/eyepatch-agent-bridge-windows-x64-setup.exe` // x64 runs on Windows on Arm too
       : null;
-const installCommand = (v) =>
-  ({
-    linux: `curl -fsSL ${SCRIPTS}/install.sh | EYEPATCH_VERSION=${v} sh`,
-    win: `$env:EYEPATCH_VERSION="${v}"; irm ${SCRIPTS}/install.ps1 | iex`,
-  })[PLATFORM];
+const installCommand = (v) => (PLATFORM === "linux" ? `curl -fsSL ${SCRIPTS}/install.sh | EYEPATCH_VERSION=${v} sh` : null);
 // Chrome reached the dev shim, but `cargo run -- dev` isn't running (see the README's Dev loop).
 const START_COMMAND = "cd agent-bridge && cargo run -- dev";
 

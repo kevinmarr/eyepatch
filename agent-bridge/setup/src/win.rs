@@ -39,7 +39,8 @@ pub fn main() -> i32 {
     }
 }
 
-/// %LOCALAPPDATA%\Eyepatch, where install.ps1 puts Agent Bridge too.
+/// %LOCALAPPDATA%\Eyepatch, where Agent Bridge puts itself when opened
+/// directly too.
 fn install_dir() -> PathBuf {
     std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| user_home().join("AppData").join("Local")).join("Eyepatch")
 }

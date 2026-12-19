@@ -1,13 +1,14 @@
 #!/bin/sh
-# Install (or update) Eyepatch's Agent Bridge on macOS or Linux:
+# Install a version of Eyepatch's Agent Bridge on Linux (or macOS). Eyepatch's
+# welcome page and Settings show the command on Linux, with the version the
+# extension talks to:
 #
-#   curl -fsSL https://raw.githubusercontent.com/kevinmarr/eyepatch/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/kevinmarr/eyepatch/main/install.sh | EYEPATCH_VERSION=0.2.4 sh
 #
-# Downloads the latest release for this computer, checks it against the
-# release's SHA256SUMS, puts it in a stable place and registers it with every
-# Chromium-based browser. Running it again updates Agent Bridge.
-#
-# EYEPATCH_VERSION=0.2.0 installs that version instead of the latest.
+# Downloads that release for this computer, checks it against the release's
+# SHA256SUMS, puts it in a stable place and registers it with every
+# Chromium-based browser. There's no "latest": an Agent Bridge newer than the
+# extension asks for doesn't work with it.
 # Uninstall: Eyepatch's Settings, or `eyepatch-agent-bridge uninstall` from the
 # folder this prints (your mods and chats in ~/.eyepatch are kept).
 set -eu
@@ -22,7 +23,7 @@ fail() {
 case "$(uname -s)" in
   Darwin) os=darwin ;;
   Linux) os=linux ;;
-  *) fail "this script is for macOS and Linux. On Windows, see https://github.com/$REPO#install" ;;
+  *) fail "this script is for Linux and macOS. On Windows, install Agent Bridge from Eyepatch's Settings" ;;
 esac
 
 case "$(uname -m)" in
@@ -44,11 +45,8 @@ else
   dir="${XDG_DATA_HOME:-$HOME/.local/share}/eyepatch"
 fi
 
-if [ -n "${EYEPATCH_VERSION:-}" ]; then
-  base="https://github.com/$REPO/releases/download/v${EYEPATCH_VERSION#v}"
-else
-  base="https://github.com/$REPO/releases/latest/download"
-fi
+[ -n "${EYEPATCH_VERSION:-}" ] || fail "set EYEPATCH_VERSION to the version Eyepatch asks for (copy the command from its Settings)"
+base="https://github.com/$REPO/releases/download/v${EYEPATCH_VERSION#v}"
 asset="eyepatch-agent-bridge-$target.tar.gz"
 
 tmp="$(mktemp -d)"
