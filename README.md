@@ -237,7 +237,8 @@ Entries Zed installs itself (with no `command`) are skipped, so Zed's own
 each agent is started once to check it answers ACP's `initialize`, at startup
 and whenever its entry changes, and shows in Settings with its command or why
 it couldn't start. A broken file keeps the agents it last read and shows the
-line of the error. **Remove** in an agent's ⋮ menu takes it out of the file.
+line of the error. An agent's ⋮ menu has **Edit in agents.json**, which opens
+the file, and **Remove**, which takes it out.
 
 The prompt has the agent test its entry before writing it:
 

@@ -467,6 +467,17 @@ fn custom_agents_from_agents_json() {
     let (events, _) = host.turn(1);
     assert!(said(&events).contains("Hello from a custom agent."));
 
+    // One added while Settings is open runs, to report its sign-in state, and
+    // a tab can switch to it.
+    host.send(json!({ "type": "options_open" }));
+    let second = format!(r#", "Second": {{ "type": "custom", "command": {}, "args": [{}] }}"#, json!(node), json!(fake_agent()));
+    std::fs::write(&file, entries(&second)).unwrap();
+    host.next(|m| m["type"] == "auth" && m["agentId"] == "custom:second");
+    host.send(json!({ "type": "agent_select", "tabId": 1, "id": "custom:second" }));
+    let chat = host.next(|m| m["type"] == "chat" && m["chat"]["agent"] == "Second" && m["chat"]["sessionId"].is_string());
+    assert_eq!(chat["tabId"], 1);
+    host.send(json!({ "type": "options_close" }));
+
     // Broken JSON is reported and keeps the agents; fixing the file follows it.
     std::fs::write(&file, "{ \"agent_servers\": ").unwrap();
     let view = host.next(|m| m["type"] == "agents" && m["agents"]["customFile"]["error"].is_string())["agents"].clone();

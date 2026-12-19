@@ -345,6 +345,14 @@ impl Chats {
                 c.restart_when_idle(id);
             }
         });
+        // A custom agent just added: while Settings is open, run it so it reports
+        // its sign-in state, as after an install.
+        let weak = Rc::downgrade(&chats);
+        catalog.on_started(move |id| {
+            if let Some(c) = weak.upgrade().filter(|c| c.options_open.get()) {
+                c.process(id);
+            }
+        });
         chats
     }
 

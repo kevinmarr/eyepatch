@@ -288,6 +288,7 @@ function agentRow(a, auth, agents, checkingAfterInstall) {
   // From agents.json: the command it runs, and the file to change it in.
   if (a.command) items.push(`<p class="menu-label mono">${esc(a.command)}</p>`);
   if (auth?.methods.length && !unauthenticated) items.push(`<button type="button" class="menu-item" role="menuitem" data-do="auth">Reauthenticate</button>`);
+  if (a.command) items.push(`<button type="button" class="menu-item" role="menuitem" data-do="edit-file">Edit in agents.json</button>`);
   if (a.command) items.push(`<button type="button" class="menu-item danger" role="menuitem" data-do="ask-uninstall">Remove</button>`);
   if (!a.custom) items.push(`<button type="button" class="menu-item danger" role="menuitem" data-do="ask-uninstall" ${agents.installing?.id === a.id ? "disabled" : ""}>Uninstall</button>`);
   // Nothing to do here: say it's installed, beside its menu.
@@ -314,6 +315,10 @@ $("agents").addEventListener("click", (e) => {
     menuFor = null;
     return openAuth(a.id);
   } else if (what === "recheck") post({ type: "auth_recheck", agentId: a.id });
+  else if (what === "edit-file") {
+    menuFor = null;
+    post({ type: "agents_file_open" });
+  }
   else if (what === "remove") {
     confirming = null;
     post({ type: "agent_remove", id: a.id });

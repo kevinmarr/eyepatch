@@ -653,6 +653,7 @@ pub struct AgentManager {
     customs: RefCell<Vec<Custom>>,
     customs_error: RefCell<Option<String>>,
     on_updated: RefCell<Option<Listener>>,
+    on_started: RefCell<Option<Listener>>,
     /// version dirs this process marked in use
     running: RefCell<HashSet<PathBuf>>,
     send: Box<dyn Fn(Value)>,
@@ -680,6 +681,7 @@ impl AgentManager {
             customs: RefCell::default(),
             customs_error: RefCell::default(),
             on_updated: RefCell::default(),
+            on_started: RefCell::default(),
             running: RefCell::default(),
             send: Box::new(send),
             last_progress: Cell::new(None),
@@ -760,12 +762,17 @@ impl AgentManager {
                         Err(e) => Check::Failed(e),
                     };
                 }
+                let started = me.is_installed(&agent.id);
                 // The first agent you have: new tabs start with it.
-                if me.default_id().is_none() && me.is_installed(&agent.id) {
+                if started && me.default_id().is_none() {
                     me.settings.borrow_mut().insert("agent".into(), json!(agent.id));
                     me.save_settings();
                 }
                 me.send_view();
+                let listener = me.on_started.borrow().clone();
+                if let (true, Some(listener)) = (started, listener) {
+                    listener(&agent.id);
+                }
             });
         }
         if let Some(listener) = self.on_updated.borrow().clone() {
@@ -796,6 +803,11 @@ impl AgentManager {
     /// A newer copy of an installed agent is ready; it's used the next time that agent starts.
     pub fn on_updated(&self, listener: impl Fn(&str) + 'static) {
         *self.on_updated.borrow_mut() = Some(Rc::new(listener));
+    }
+
+    /// A custom agent passed its check, so chats can use it (like an agent just installed).
+    pub fn on_started(&self, listener: impl Fn(&str) + 'static) {
+        *self.on_started.borrow_mut() = Some(Rc::new(listener));
     }
 
     /// The agent new tabs start with: the one picked most recently.
@@ -1053,7 +1065,13 @@ impl AgentManager {
         }
         *self.install_error.borrow_mut() = None;
         let agent = self.registry.borrow().iter().find(|a| a.id == id).cloned();
-        if !self.installed.borrow().contains_key(id) {
+        if custom_agents::is_custom(id) {
+            // Nothing to install: it can be chosen once it has started.
+            if !self.is_installed(id) {
+                self.send_view();
+                return false;
+            }
+        } else if !self.installed.borrow().contains_key(id) {
             if supported(id).is_none() {
                 let name = agent.as_ref().map(|a| a.name.clone()).unwrap_or_else(|| id.to_string());
                 self.fail_install(id, &format!("Eyepatch doesn't support {name}"));

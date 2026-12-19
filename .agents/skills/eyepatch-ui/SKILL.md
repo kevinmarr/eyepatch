@@ -287,7 +287,8 @@ at `--fs-meta` too.
     sub line, e.g. not built for this computer), with no Install.
   - Custom agents (from `agents.json`) follow the supported ones: the
     command in mono as the sub line, "Checking…", or a red "Couldn’t start:
-    …"; ⋮ has Remove (with a confirm). Then a quiet "Add a custom agent"
+    …"; ⋮ has Reauthenticate (if it reports a way), "Edit in agents.json"
+    and Remove (with a confirm). Then a quiet "Add a custom agent"
     row (plus tile, an ⓘ with the tip) that opens a two-step dialog: copy
     the prompt, then the agent it found with Back and Finish.
 - **Welcome page agent list** ("Choose your agent"), a one-time choice, so
