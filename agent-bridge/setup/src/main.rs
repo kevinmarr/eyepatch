@@ -7,7 +7,7 @@
 //!   /uninstall            what Installed apps runs to remove it
 //!   /quiet                with either: no dialogs (the exit code says how it went)
 //!
-//! It installs for the current user only, like install.ps1, so it never asks
+//! It installs for the current user only, so it never asks
 //! for administrator rights.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]

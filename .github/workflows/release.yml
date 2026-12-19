@@ -4,7 +4,7 @@
 # tag like v0.2.0 by hand, matching Cargo.toml, works too). Pushes to main
 # that don't change the version stop after the version check. The release is
 # what install.sh,
-# install.ps1, Agent Bridge's self-update and Settings' Install button (the
+# Agent Bridge's self-update and Settings' Install button (the
 # macOS .pkg, the Windows setup .exe) download. Running it by hand
 # (Actions → Release → Run workflow) only builds, to check that signing and
 # notarization work.
@@ -366,7 +366,7 @@ jobs:
           $sig = Get-AuthenticodeSignature build/eyepatch-agent-bridge.exe
           $sig | Format-List Status, StatusMessage, SignerCertificate
           if ($sig.Status -ne "Valid") { throw "eyepatch-agent-bridge.exe isn't validly signed" }
-      # The zip is for install.ps1 and Agent Bridge's self-update. The signed
+      # The zip is for Agent Bridge's self-update. The signed
       # executable also goes to windows-setup, which builds the setup program
       # (what Settings' Install button downloads) around it.
       - name: Package

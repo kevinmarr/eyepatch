@@ -162,7 +162,7 @@ pub fn install(opts: InstallOptions) -> std::io::Result<Vec<String>> {
 
 /// Windows, when someone double-clicks the executable rather than a browser
 /// starting it: copy it to %LOCALAPPDATA%\Eyepatch and register it from there,
-/// as install.ps1 does, then wait for Enter so the console window doesn't
+/// as the setup program does, then wait for Enter so the console window doesn't
 /// vanish unread. Settings' Install button downloads the setup program
 /// (setup/) instead, which shows no console; this is for a copy taken from the
 /// release's zip.

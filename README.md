@@ -56,26 +56,6 @@ Manager while Chrome runs it. Each Chrome profile (or browser) with Eyepatch
 runs its own Eyepatch Agent Bridge, and they all share one set of mods, chats,
 installed agents and agent authentication, in `~/.eyepatch`.
 
-### Installing Eyepatch Agent Bridge by hand
-
-You normally don't need this: the welcome page and Settings install it for
-you. If you want to install or repair it from a terminal anyway, these
-scripts download a release, check it against the release's checksums and
-register it. On macOS or Linux:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/kevinmarr/eyepatch/main/install.sh | sh
-```
-
-On Windows, in PowerShell (not Command Prompt):
-
-```powershell
-irm https://raw.githubusercontent.com/kevinmarr/eyepatch/main/install.ps1 | iex
-```
-
-They install the latest release; set `EYEPATCH_VERSION` (for example
-`EYEPATCH_VERSION=0.2.0`) to pick a version.
-
 ### Uninstall
 
 Removing the extension leaves Eyepatch Agent Bridge behind, since other
@@ -92,8 +72,8 @@ apps. Otherwise run `eyepatch-agent-bridge uninstall` in its folder:
 ~/.local/share/eyepatch/eyepatch-agent-bridge uninstall                    # Linux
 ```
 
-(On Windows without an Installed apps entry, which means it came from
-`install.ps1`, run `%LOCALAPPDATA%\Eyepatch\eyepatch-agent-bridge.exe uninstall`.)
+(On Windows without an Installed apps entry, from an install before the setup
+program, run `%LOCALAPPDATA%\Eyepatch\eyepatch-agent-bridge.exe uninstall`.)
 It removes itself, its registrations with the browsers, and what it can
 download or make again in `~/.eyepatch` (agents, Node, logs, caches, deleted
 mods). Your mods, their settings and your chats stay in `~/.eyepatch` (and
