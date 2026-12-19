@@ -492,7 +492,7 @@ jobs:
           name: windows-setup
           path: out/
 
-  release:
+  agent-bridge-release:
     if: needs.version.outputs.publish == 'true'
     needs: [version, macos-sign, linux, windows-sign, windows-setup-sign]
     runs-on: ubuntu-latest
@@ -513,7 +513,7 @@ jobs:
           cd out
           sha256sum * > SHA256SUMS
           cat SHA256SUMS
-          gh release create "$TAG" * --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes --latest
+          gh release create "$TAG" * --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Agent Bridge $TAG" --generate-notes --latest
 
   # The Chrome Web Store zip. Like the build jobs, it runs this repo's code
   # with a read-only token; extension-release publishes it. The check that
@@ -541,16 +541,16 @@ jobs:
             dist/eyepatch-*.zip
             dist/bridge-version
 
-  # Runs after release whether it published (one merge bumped both) or was
-  # skipped (only the extension changed); not if it failed. A skipped release
-  # can also mean an Agent Bridge build failed, so this checks that
+  # Runs after agent-bridge-release whether it published (one merge bumped
+  # both) or was skipped (only the extension changed); not if it failed. A
+  # skipped agent-bridge-release can also mean an Agent Bridge build failed, so this checks that
   # BRIDGE_VERSION's release is really there before publishing.
   extension-release:
-    needs: [version, release, extension-package]
+    needs: [version, agent-bridge-release, extension-package]
     if: >-
       always() &&
       needs.extension-package.result == 'success' &&
-      (needs.release.result == 'success' || needs.release.result == 'skipped')
+      (needs.agent-bridge-release.result == 'success' || needs.agent-bridge-release.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -574,5 +574,5 @@ jobs:
           sha256sum "eyepatch-$VERSION.zip" > SHA256SUMS
           cat SHA256SUMS
           gh release create "extension-v$VERSION" "eyepatch-$VERSION.zip" SHA256SUMS --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "Eyepatch $VERSION (extension)" --latest=false --generate-notes \
+            --target "$GITHUB_SHA" --title "Extension v$VERSION" --latest=false --generate-notes \
             ${previous:+--notes-start-tag "$previous"}
