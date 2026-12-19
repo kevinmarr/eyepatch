@@ -433,6 +433,14 @@ commit `v<version>` once everything is built and signed. Pushes that leave the
 version alone stop after that check. Pushing a matching tag by hand
 (`git tag v0.2.4 && git push origin v0.2.4`) releases too.
 
+The same workflow releases the extension: a push to `main` whose
+`manifest.json` version has no `extension-v<version>` tag yet is zipped for
+the Chrome Web Store and published as its own GitHub release, tagged
+`extension-v<version>`. It's never marked latest, so the latest release is always
+Agent Bridge's. It needs no approval, but it's only published once
+the Agent Bridge release that `BRIDGE_VERSION` names exists, so when one merge
+bumps both, it goes out after Agent Bridge's.
+
 It builds every platform, signs and notarizes the macOS builds, signs the
 Windows build with Azure Artifact Signing, and publishes a GitHub release with
 `SHA256SUMS`. On Windows, Settings' Install button downloads a setup program
@@ -463,10 +471,13 @@ The listing is
 ID `ilbbppjdddgjalodmdcmgdigaakgblpe`. `PRIVACY.md` is the privacy policy it
 links to.
 
-- `npm run package:extension` zips `extension/` into `dist/` without the demo
-  files and the manifest's `key` (the store rejects it). It refuses if
-  `BRIDGE_VERSION` has no GitHub release yet. Upload the zip as a new version
-  of the listing.
+- Merging a new `manifest.json` version to `main` publishes the zip as a
+  GitHub release, `extension-v<version>` (see [Releasing](#releasing)).
+  Upload it as a new version of the listing, and update the listing's
+  description in the Developer Dashboard (the store's API can't change it).
+- `npm run package:extension` builds the same zip locally, into `dist/`:
+  `extension/` without the demo files and the manifest's `key` (the store
+  rejects it). It refuses if `BRIDGE_VERSION` has no GitHub release yet.
 - The first upload was done, so `-- --key /path/to/key.pem` (which put the
   private key in the zip so the store kept the extension ID) isn't needed
   again.
