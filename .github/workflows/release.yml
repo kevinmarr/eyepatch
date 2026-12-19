@@ -1,5 +1,9 @@
-# Builds Agent Bridge for every platform. Pushing a tag like v0.2.0 (matching
-# agent-bridge/Cargo.toml) publishes a GitHub release, which install.sh,
+# Builds Agent Bridge for every platform and publishes a GitHub release when
+# agent-bridge/Cargo.toml names a version that has no tag yet: merging a
+# version bump to main tags that commit v<version> and releases it (pushing a
+# tag like v0.2.0 by hand, matching Cargo.toml, works too). Pushes to main
+# that don't change the version stop after the version check. The release is
+# what install.sh,
 # install.ps1, Agent Bridge's self-update and Settings' Install button (the
 # macOS .pkg, the Windows setup .exe) download. Running it by hand
 # (Actions → Release → Run workflow) only builds, to check that signing and
@@ -29,18 +33,28 @@
 #   code: it gets the built executables as artifacts and runs Apple's tools.
 #   Likewise only windows-sign can sign in to Azure, and it runs only
 #   Microsoft's signing actions on the built executable.
-#   Its environment should require approval and allow only v* tags and main.
+#   Its environment should require approval and allow only v* tags and main,
+#   so every release still waits for someone to approve its signing.
+# - A release from main is tagged by the release job's own token. Tags made
+#   that way start no workflows, so this run builds and publishes everything
+#   itself rather than leaving it to a tag push.
 # - Every action is pinned to a commit, so a moved tag can't change what
 #   runs. Update the pins by hand when a run warns about them (e.g. an old
 #   Node version being retired).
 name: Release
 # Otherwise a run is named after its commit's message (e.g. a merge commit's).
-run-name: ${{ github.event_name == 'push' && format('Release {0}', github.ref_name) || format('Test build ({0})', github.ref_name) }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Test build ({0})', github.ref_name) || (github.ref_type == 'tag' && format('Release {0}', github.ref_name) || 'Release if the version is new (main)') }}
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+
+# Two pushes to main in a row shouldn't race to release the same version.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -50,10 +64,52 @@ env:
   RUST_VERSION: "1.97.0"
 
 jobs:
+  # Decides what this run does: a manual run builds and signs only; a tag
+  # push builds and publishes that tag; a push to main builds and publishes
+  # only if Cargo.toml's version has no tag yet, and otherwise does nothing.
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      build: ${{ steps.check.outputs.build }}
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: agent-bridge/Cargo.toml
+          sparse-checkout-cone-mode: false
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' agent-bridge/Cargo.toml | head -1)"
+          [ -n "$version" ] || { echo "::error::No version in agent-bridge/Cargo.toml"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            build=true publish=false
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::Tag $GITHUB_REF_NAME doesn't match agent-bridge/Cargo.toml ($version)"; exit 1; }
+            build=true publish=true
+          else
+            tags="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" --jq ".[].ref")"
+            if printf '%s\n' "$tags" | grep -qx "refs/tags/v$version"; then
+              echo "v$version is already tagged; nothing to release."
+              build=false publish=false
+            else
+              echo "v$version isn't tagged yet: building and releasing it."
+              build=true publish=true
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
   # Both macOS jobs run on Intel: GitHub's arm64 runners were often too busy
   # to start a job (Dec 2026). Rust builds both processors' executables from
   # either, and Apple's signing tools don't care.
   macos-build:
+    needs: version
+    if: needs.version.outputs.build == 'true'
     runs-on: macos-15-intel
     defaults:
       run:
@@ -195,6 +251,8 @@ jobs:
   # Static (musl) executables, so they run on any Linux, glibc or not. Each
   # on its own processor's runner, so no cross-compiler is needed.
   linux:
+    needs: version
+    if: needs.version.outputs.build == 'true'
     strategy:
       matrix:
         include:
@@ -224,6 +282,8 @@ jobs:
           path: out/
 
   windows-build:
+    needs: version
+    if: needs.version.outputs.build == 'true'
     runs-on: windows-latest
     defaults:
       run:
@@ -406,29 +466,24 @@ jobs:
           path: out/
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [macos-sign, linux, windows-sign, windows-setup-sign]
+    if: needs.version.outputs.publish == 'true'
+    needs: [version, macos-sign, linux, windows-sign, windows-setup-sign]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Check the tag matches Agent Bridge's version
-        run: |
-          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' agent-bridge/Cargo.toml | head -1)"
-          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "Tag $GITHUB_REF_NAME doesn't match agent-bridge/Cargo.toml ($version)"; exit 1; }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: out
           pattern: "{macos,linux-*,windows,windows-setup}"
           merge-multiple: true
+      # From main, this also creates the tag, on the commit that was built.
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.version.outputs.version }}
         run: |
           cd out
           sha256sum * > SHA256SUMS
           cat SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+          gh release create "$TAG" * --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes

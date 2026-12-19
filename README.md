@@ -446,12 +446,12 @@ update itself once no side panel is open and no agent is working.
 
 Agent Bridge releases are built by `.github/workflows/release.yml`. To release
 one, bump `version` in `agent-bridge/Cargo.toml` (and run `cargo build` so
-`Cargo.lock` follows), commit, then push a
-matching tag:
-
-```bash
-git tag v0.2.3 && git push origin v0.2.3
-```
+`Cargo.lock` follows), along with `BRIDGE_VERSION` in `extension/background.js`
+and the extension's `manifest.json`, and merge that to `main`. A push to
+`main` whose version has no tag yet is released: the workflow tags that
+commit `v<version>` once everything is built and signed. Pushes that leave the
+version alone stop after that check. Pushing a matching tag by hand
+(`git tag v0.2.4 && git push origin v0.2.4`) releases too.
 
 It builds every platform, signs and notarizes the macOS builds, signs the
 Windows build with Azure Artifact Signing, and publishes a GitHub release with
