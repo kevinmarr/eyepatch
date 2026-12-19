@@ -61,11 +61,12 @@ design review; this skill is how to keep new UI consistent with it.
 
 ## Color tokens
 
-One warm neutral scale per mode, `--gray-0` to `--gray-8`, defined in
-`eyepatch.css`: every gray has the same hue (OKLCH 95°, the warm paper of the
-store art) and low chroma, light and dark, so nothing reads as blue-gray next
-to something warm. Pure white is only the light page. Each step plays the same part in light and dark, so the role
-tokens are written once and dark mode only swaps the scale:
+One neutral scale per mode, `--gray-0` to `--gray-8`, defined in
+`eyepatch.css`. Every gray is pure (equal red, green and blue: no warm or
+cool tint), light and dark, so they sit with the pure white page and Chrome's
+default theme around the side panel. Each step plays the same part
+in light and dark, so the role tokens are written once and dark mode only
+swaps the scale:
 
 | Step | Role tokens | For |
 |---|---|---|
