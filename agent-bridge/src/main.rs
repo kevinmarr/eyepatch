@@ -10,6 +10,8 @@
 //!   mcp                      the browser tools' MCP server (agents start it)
 //!   shim                     dev mode's host: a pipe to `dev`
 //!   host                     the native messaging host, started by hand
+//!   check-agent [<entry>]    check a custom agent's entry (or agents.json) starts
+//!   print-env                this process's environment as JSON (custom_agents)
 
 mod agent_process;
 mod agents;
@@ -18,6 +20,7 @@ mod bridge;
 mod browser_tools;
 mod chats;
 mod config;
+mod custom_agents;
 mod dev;
 mod extension;
 mod files;
@@ -97,7 +100,13 @@ demand. To set it up, run:
   eyepatch-agent-bridge install     register with your Chromium-based browsers
   eyepatch-agent-bridge uninstall   uninstall Eyepatch Agent Bridge (your mods are kept)
 
+To check a custom agent (in {}) starts the way Eyepatch runs it:
+
+  eyepatch-agent-bridge check-agent '{{\"command\": \"...\", \"args\": [], \"env\": {{}}}}'
+  eyepatch-agent-bridge check-agent                    every agent in that file
+
 Data lives in {}.",
+        custom_agents::file().display(),
         home().display()
     )
 }
@@ -145,6 +154,11 @@ fn main() {
         }
         // Double-clicked on Windows (browsers always pass the extension's origin).
         "" if cfg!(windows) => register::setup(),
+        "check-agent" => {
+            log::quiet();
+            block_on(custom_agents::run_check_command(rest.first().map(String::as_str)))
+        }
+        "print-env" => custom_agents::print_env(),
         "version" | "--version" => {
             println!("{VERSION}");
             0

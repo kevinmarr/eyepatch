@@ -25,11 +25,20 @@ struct Host {
 
 impl Host {
     fn start(home: &Path) -> Host {
-        let agent = format!("node {}", Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake-agent.mjs").display());
-        let mut child = Command::new(env!("CARGO_BIN_EXE_eyepatch-agent-bridge"))
+        Host::start_with(home, Some(format!("node {}", fake_agent().display())))
+    }
+
+    /// Without EYEPATCH_AGENT: the agents are the installed ones and those in agents.json.
+    fn start_with(home: &Path, agent: Option<String>) -> Host {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_eyepatch-agent-bridge"));
+        if let Some(agent) = agent {
+            command.env("EYEPATCH_AGENT", agent);
+        }
+        let mut child = command
             .arg(ORIGIN)
             .env("EYEPATCH_HOME", home)
-            .env("EYEPATCH_AGENT", agent)
+            .env("EYEPATCH_REGISTRY_URL", "http://127.0.0.1:9/registry.json") // nothing listens there
+            .env("EYEPATCH_SHELL_ENV", "0") // this process's environment, not the shell's
             .env("EYEPATCH_TEST_PICK_FOLDER", home.join("elsewhere"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -111,6 +120,10 @@ impl Host {
             }
         }
     }
+}
+
+fn fake_agent() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake-agent.mjs")
 }
 
 impl Drop for Host {
@@ -397,4 +410,85 @@ fn host_agent_scenarios() {
         std::thread::sleep(Duration::from_millis(50));
     }
     let _ = std::fs::remove_dir_all(&home);
+}
+
+/// Agents from ~/.eyepatch/agents.json: checked, listed after the supported
+/// ones (with what was read, but never env values), chatted with, followed
+/// when the file changes, and removed from it.
+#[test]
+fn custom_agents_from_agents_json() {
+    let home = std::env::temp_dir().join(format!("eyepatch-custom-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(home.join("mods")).unwrap();
+    let node = which_node();
+    let file = home.join("agents.json");
+    let entries = |extra: &str| {
+        format!(
+            r#"{{ "agent_servers": {{
+                "Fake": {{ "type": "custom", "command": {}, "args": [{}], "env": {{ "SECRET_KEY": "hunter2" }} }}{extra}
+            }} }}"#,
+            json!(node),
+            json!(fake_agent())
+        )
+    };
+    std::fs::write(&file, entries(r#", "Broken": { "type": "custom", "command": "no-such-agent-here" }"#)).unwrap();
+    let mut host = Host::start_with(&home, None);
+    host.answer_mods = true;
+    host.send(json!({ "type": "hello", "tabs": [1] }));
+
+    let checked = |m: &Value| {
+        let list = m["agents"]["list"].as_array().cloned().unwrap_or_default();
+        m["type"] == "agents"
+            && list.iter().filter(|a| a["custom"] == true).all(|a| a["check"] != "checking")
+            && list.iter().any(|a| a["custom"] == true)
+    };
+    let view = host.next(checked)["agents"].clone();
+    let custom: Vec<&Value> = view["list"].as_array().unwrap().iter().filter(|a| a["custom"] == true).collect();
+    assert_eq!(custom.len(), 2);
+    let (fake, broken) = (custom[0], custom[1]);
+    assert_eq!(fake["id"], "custom:fake");
+    assert_eq!(fake["name"], "Fake");
+    assert_eq!(fake["installedVersion"], "custom"); // it reports no version
+    assert_eq!(fake["envNames"], json!(["SECRET_KEY"]));
+    assert!(!view.to_string().contains("hunter2"), "env values never reach the extension");
+    assert_eq!(broken["check"], "failed");
+    assert_eq!(broken["checkError"], "command not found: no-such-agent-here");
+    assert!(view["customFile"]["path"].as_str().unwrap().ends_with("agents.json"));
+    assert!(view["customFile"]["error"].is_null());
+    // The first one that starts is what new tabs use.
+    assert_eq!(view["defaultAgent"], "custom:fake");
+
+    // A chat with it, named as agents.json names it.
+    host.send(json!({ "type": "open_chat", "tabId": 1 }));
+    let chat = host.next(|m| m["type"] == "chat" && m["chat"]["sessionId"].is_string());
+    assert_eq!(chat["chat"]["agent"], "Fake");
+    host.prompt(1, "say Hello from a custom agent.");
+    let (events, _) = host.turn(1);
+    assert!(said(&events).contains("Hello from a custom agent."));
+
+    // Broken JSON is reported and keeps the agents; fixing the file follows it.
+    std::fs::write(&file, "{ \"agent_servers\": ").unwrap();
+    let view = host.next(|m| m["type"] == "agents" && m["agents"]["customFile"]["error"].is_string())["agents"].clone();
+    assert!(view["customFile"]["error"].as_str().unwrap().starts_with("Line 1:"));
+    assert!(view["list"].as_array().unwrap().iter().any(|a| a["id"] == "custom:fake"));
+    std::fs::write(&file, entries("")).unwrap();
+    host.next(|m| {
+        m["type"] == "agents"
+            && m["agents"]["customFile"]["error"].is_null()
+            && !m["agents"]["list"].as_array().unwrap().iter().any(|a| a["id"] == "custom:broken")
+    });
+
+    // Remove takes it out of agents.json.
+    host.send(json!({ "type": "agent_remove", "id": "custom:fake" }));
+    host.next(|m| m["type"] == "agents" && !m["agents"]["list"].as_array().unwrap().iter().any(|a| a["custom"] == true));
+    let left: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(left, json!({ "agent_servers": {} }));
+    drop(host);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// Node, by its full path: agents.json's command is run as it is.
+fn which_node() -> String {
+    let out = Command::new(if cfg!(windows) { "where" } else { "which" }).arg("node").output().expect("find node");
+    String::from_utf8_lossy(&out.stdout).lines().next().expect("node on PATH").trim().to_string()
 }

@@ -269,8 +269,9 @@ function agentRow(a, auth, agents, checkingAfterInstall) {
   else if (updateFailed) sub = `<span class="sub danger">Couldn’t update: ${esc(updateFailed.message)}</span>`;
   else if (account) sub = `<span class="sub">${esc(account)}</span>`;
   // Some agents (Gemini, Grok) don't say which account they're signed in to.
-  else if (auth?.state === "authenticated") sub = `<span class="sub">Authenticated</span>`;
+  // From agents.json: the command it runs says more than "Authenticated".
   else if (a.command) sub = `<span class="sub mono">${esc(a.command)}</span>`;
+  else if (auth?.state === "authenticated") sub = `<span class="sub">Authenticated</span>`;
 
   let actions = "";
   if (!checkingAfterInstall) {
@@ -315,7 +316,7 @@ $("agents").addEventListener("click", (e) => {
   } else if (what === "recheck") post({ type: "auth_recheck", agentId: a.id });
   else if (what === "remove") {
     confirming = null;
-    post({ type: "custom_agent_remove", id: a.id });
+    post({ type: "agent_remove", id: a.id });
   }
   else if (what === "ask-uninstall") {
     menuFor = null;

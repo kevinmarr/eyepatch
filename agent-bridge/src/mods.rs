@@ -578,6 +578,33 @@ pub fn watch_mods(dir: &Path, on_change: impl Fn(Vec<String>) + 'static) -> Opti
     Some(ModsWatcher(watcher))
 }
 
+/// Calls back (debounced) when the file `name` in `dir` changes (agents.json),
+/// for as long as the process runs. Editors and agents often write a
+/// temporary file and rename it over the old one; that's a change too.
+pub fn watch_file(dir: &Path, name: &'static str, on_change: impl Fn() + 'static) {
+    let Some((watcher, rx)) = watch(dir, false) else { return };
+    Box::leak(Box::new(watcher));
+    let (tx, filtered) = mpsc::unbounded_channel();
+    tokio::task::spawn_local(async move {
+        let mut rx = rx;
+        while let Some(n) = rx.recv().await {
+            if n == name && tx.send(n).is_err() {
+                return;
+            }
+        }
+    });
+    debounce(filtered, Duration::from_millis(200), |_| true, move |_| on_change());
+}
+
+/// Open a file to change it, as `open_mod` does.
+pub fn open_file(file: PathBuf) -> Result<(), String> {
+    if !file.exists() {
+        return Err(format!("{} doesn't exist", file.display()));
+    }
+    std::thread::spawn(move || launch(open_command(&file), &file));
+    Ok(())
+}
+
 /// Calls back (debounced) when any file in `dir` changes.
 pub fn watch_dir(dir: PathBuf, on_change: impl Fn() + 'static) {
     if !dir.exists() {

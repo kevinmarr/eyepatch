@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use tokio::process::Command;
 use tokio::sync::mpsc;
 
-use crate::agents::{auth_methods_override, sign_in_method, sign_out_args, supported_name, AgentManager};
+use crate::agents::{auth_methods_override, sign_in_method, sign_out_args, AgentManager};
 use crate::auth::{agent_title, Auth, AuthDeps};
 use crate::chats::Chats;
 use crate::config::{mods_dir, VERSION};
@@ -180,6 +180,10 @@ impl AgentProcess {
             let (tx, _rx) = mpsc::unbounded_channel();
             crate::node::find_or_install(tx).await.map_err(|e| format!("Node.js isn't available: {e}"))?;
         }
+        // A custom agent runs with your shell's environment, read the first time one starts.
+        if crate::custom_agents::is_custom(&self.id) {
+            crate::custom_agents::login_env().await;
+        }
         if self.stopped.get() {
             return Ok(());
         }
@@ -256,9 +260,9 @@ impl AgentProcess {
         if !self.conn().is_some_and(|c| Rc::ptr_eq(&c, &conn)) {
             return Ok(()); // restarted meanwhile
         }
-        // Ours (the subscription, "Gemini") rather than its own ("Antigravity"),
-        // wherever it's named, sign-in included.
-        if let Some(name) = supported_name(&self.id) {
+        // Ours (the subscription, "Gemini", or its name in agents.json) rather
+        // than its own ("Antigravity"), wherever it's named, sign-in included.
+        if let Some(name) = self.agents.own_name(&self.id) {
             init["agentInfo"]["title"] = json!(name);
         }
         if let Some(name) = agent_title(&init) {

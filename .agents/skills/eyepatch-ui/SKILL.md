@@ -285,7 +285,11 @@ at `--fs-meta` too.
     the Authenticate dialog if the agent isn't authenticated. A failed install: a red "Couldn’t install: …" and "Try again".
   - Greyed out only when it can't run here (Agent Bridge's reason as the
     sub line, e.g. not built for this computer), with no Install.
-  - A custom agent replaces the list.
+  - Custom agents (from `agents.json`) follow the supported ones: the
+    command in mono as the sub line, "Checking…", or a red "Couldn’t start:
+    …"; ⋮ has Remove (with a confirm). Then a quiet "Add a custom agent"
+    row (plus tile, an ⓘ with the tip) that opens a two-step dialog: copy
+    the prompt, then the agent it found with Back and Finish.
 - **Welcome page agent list** ("Choose your agent"), a one-time choice, so
   in Agent Bridge's fixed order: one line per agent (`.agent-choice`): logo,
   name, a small `.pill.free` ("Works with free tier") until it's installed,

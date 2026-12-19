@@ -439,6 +439,7 @@ impl Chats {
                 let id = s("id");
                 self.spawn(async move { me.remove(&id).await });
             }
+            "agents_file_open" => self.catalog.open_customs_file(),
             "options_open" => {
                 self.options_open.set(true);
                 for id in self.catalog.installed_ids() {

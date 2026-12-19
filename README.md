@@ -152,8 +152,7 @@ Antigravity and xAI's Grok Build, listed in `SUPPORTED` in
 they sign in with (Claude, ChatGPT, Gemini, Grok), which stays put
 while the agents behind them change; the agent list adds "via Antigravity". The [ACP registry](https://agentclientprotocol.com/get-started/registry)
 has many more, but each agent needs its own adjustments to work well. Any
-other ACP agent can be run with `EYEPATCH_AGENT="command args"`, which
-replaces the list (you sign in to it yourself).
+other ACP agent you've installed can be added as a custom agent (below).
 
 Their versions and downloads come from the ACP registry, the same one Zed
 uses. Like Zed, Eyepatch installs its own copy of the agent you pick in
@@ -218,6 +217,44 @@ matches it, to hold it at your size until the turn ends (with the bar up).
 The agent only chooses the widths; it can't send debugger commands of its
 own.
 
+### Custom agents
+
+**Add a custom agent** (in Settings and on the welcome page) connects
+Eyepatch to an ACP agent already installed on your computer. It gives you a
+prompt to paste into that agent, which adds itself to `~/.eyepatch/agents.json`
+in Zed's [`agent_servers`](https://zed.dev/docs/ai/external-agents) format:
+
+```json
+{
+  "agent_servers": {
+    "Pi": { "type": "custom", "command": "pi-acp", "args": [], "env": {} }
+  }
+}
+```
+
+Entries Zed installs itself (with no `command`) are skipped, so Zed's own
+`settings.json` section can be copied as is. Agent Bridge watches the file:
+each agent is started once to check it answers ACP's `initialize`, at startup
+and whenever its entry changes, and shows in Settings with its command or why
+it couldn't start. A broken file keeps the agents it last read and shows the
+line of the error. **Remove** in an agent's ⋮ menu takes it out of the file.
+
+The prompt has the agent test its entry before writing it:
+
+```bash
+eyepatch-agent-bridge check-agent '{"command": "pi-acp", "args": []}'
+```
+
+`check-agent` takes an entry, `{"Name": {...}}` or a whole file, or with no
+argument checks every agent in `agents.json`; it exits 1 if one fails.
+
+Custom agents start with your login shell's environment (`$SHELL -l -i -c`,
+captured once, so `PATH` and keys set in `~/.zshrc` reach them, as from a
+terminal), with the entry's `env` on top. The values in `env` stay in Agent
+Bridge; Settings only shows their names. Eyepatch doesn't adjust custom agents
+the way it does the agents it offers: they get every sign-in method they
+report.
+
 ## Signing in
 
 Eyepatch uses your agent's existing sign-in; it doesn't manage credentials.
@@ -227,7 +264,8 @@ The Options page lists each installed agent with whatever account it reports
 (Claude Agent reports one; Codex doesn't) and **Reauthenticate** in its ⋮ menu.
 Each agent has one way to sign in: with your own account, in the browser (a
 subscription, a ChatGPT, Google or GitHub account). API keys and cloud
-accounts aren't offered; use `EYEPATCH_AGENT` for those. Agent Bridge picks
+accounts aren't offered; add the agent you've installed yourself as a
+custom agent for those. Agent Bridge picks
 that method from the ones the agent reports over ACP (`SUPPORTED` again).
 Some the agent runs itself. Others are commands Agent Bridge runs, relaying a
 box to paste a code back if the command asks for one. While the
@@ -497,6 +535,7 @@ links to.
 | --- | --- | --- |
 | `EYEPATCH_HOME` | `~/.eyepatch` | The mods live in `$EYEPATCH_HOME/mods`, unless you chose another folder |
 | `EYEPATCH_AGENT` | the agent picked in the side panel | Run this ACP agent command instead, e.g. `gemini --acp` |
+| `EYEPATCH_SHELL_ENV` | `1` | `0` starts custom agents with Agent Bridge's own environment instead of your login shell's |
 
 ## Security notes
 

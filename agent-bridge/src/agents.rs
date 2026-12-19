@@ -15,6 +15,10 @@
 //!
 //! Only the agents in `SUPPORTED` are offered.
 //!
+//! Custom agents, from ~/.eyepatch/agents.json (see custom_agents.rs), are
+//! listed after these and run as they are; Agent Bridge watches the file and
+//! checks each agent in it starts.
+//!
 //! EYEPATCH_AGENT="cmd args..." overrides all of this with a custom command.
 
 use std::cell::{Cell, RefCell};
@@ -31,6 +35,7 @@ use tokio::process::Command;
 use tokio::sync::mpsc;
 
 use crate::config::{home, mods_dir, tilde};
+use crate::custom_agents::{self, CustomAgent};
 use crate::{http, node, proc};
 
 fn registry_url() -> String {
@@ -139,9 +144,13 @@ fn supported(id: &str) -> Option<&'static Supported> {
 }
 
 /// The one sign-in method Eyepatch offers for an agent, from those it reports
-/// in `initialize`: ours, or its first if it has renamed it. None for a
-/// custom agent, which you sign in to yourself.
+/// in `initialize`: ours, or its first if it has renamed it. Every one it
+/// reports for an agent from agents.json, which you chose to run as it is.
+/// None for EYEPATCH_AGENT's, which you sign in to yourself.
 pub fn sign_in_method(id: &str, methods: Value) -> Value {
+    if custom_agents::is_custom(id) {
+        return if methods.is_array() { methods } else { json!([]) };
+    }
     let Some(agent) = supported(id) else { return json!([]) };
     let list = methods.as_array().cloned().unwrap_or_default();
     let chosen = agent.sign_in.iter().find_map(|w| list.iter().find(|m| m["id"] == *w)).or_else(|| {
@@ -616,6 +625,21 @@ impl SelectKind {
 
 type Listener = Rc<dyn Fn(&str)>;
 
+/// Whether an agent from agents.json started when Agent Bridge last checked it.
+#[derive(Clone)]
+enum Check {
+    Checking,
+    /// With the version it reported, if any.
+    Started(Option<String>),
+    Failed(String),
+}
+
+#[derive(Clone)]
+struct Custom {
+    agent: CustomAgent,
+    check: Check,
+}
+
 pub struct AgentManager {
     registry: RefCell<Vec<RegistryAgent>>,
     registry_error: RefCell<Option<String>>,
@@ -625,6 +649,9 @@ pub struct AgentManager {
     installing: RefCell<Option<InstallProgress>>,
     install_error: RefCell<Option<(String, String)>>,
     custom: Option<String>,
+    /// The agents in agents.json, in its order, and why it couldn't be read.
+    customs: RefCell<Vec<Custom>>,
+    customs_error: RefCell<Option<String>>,
     on_updated: RefCell<Option<Listener>>,
     /// version dirs this process marked in use
     running: RefCell<HashSet<PathBuf>>,
@@ -650,6 +677,8 @@ impl AgentManager {
             installing: RefCell::default(),
             install_error: RefCell::default(),
             custom: std::env::var("EYEPATCH_AGENT").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+            customs: RefCell::default(),
+            customs_error: RefCell::default(),
             on_updated: RefCell::default(),
             running: RefCell::default(),
             send: Box::new(send),
@@ -671,6 +700,90 @@ impl AgentManager {
         tokio::task::spawn_local(async move { me.refresh().await });
         let me = self.clone();
         tokio::task::spawn_local(async move { me.find_cli_versions().await });
+        if self.custom.is_none() {
+            self.load_customs();
+            let me = Rc::downgrade(self);
+            crate::mods::watch_file(home(), "agents.json", move || {
+                if let Some(me) = me.upgrade() {
+                    me.load_customs();
+                }
+            });
+        }
+    }
+
+    // ---------- custom agents (agents.json) ----------
+
+    /// Read agents.json again: check the agents that are new or changed, and
+    /// restart any of those running (a changed one runs its new entry, a removed one stops).
+    fn load_customs(self: &Rc<Self>) {
+        let (agents, error) = custom_agents::read();
+        if let Some(e) = &error {
+            crate::warn!("[agents] {}: {e}", custom_agents::file().display());
+        }
+        *self.customs_error.borrow_mut() = error.clone();
+        // A file that can't be read (mid-edit, say) keeps the agents it had.
+        if error.is_some() {
+            return self.send_view();
+        }
+        let old = self.customs.take();
+        let mut restart: Vec<String> = old.iter().filter(|o| !agents.iter().any(|a| a.id == o.agent.id)).map(|o| o.agent.id.clone()).collect();
+        let mut check = Vec::new();
+        let customs: Vec<Custom> = agents
+            .into_iter()
+            .map(|agent| match old.iter().find(|o| o.agent.id == agent.id) {
+                Some(o) if o.agent == agent => o.clone(),
+                found => {
+                    if found.is_some() {
+                        restart.push(agent.id.clone());
+                    }
+                    check.push(agent.clone());
+                    Custom { agent, check: Check::Checking }
+                }
+            })
+            .collect();
+        *self.customs.borrow_mut() = customs;
+        self.send_view();
+        for agent in check {
+            let me = self.clone();
+            tokio::task::spawn_local(async move {
+                let result = custom_agents::check(&agent).await;
+                match &result {
+                    Ok(v) => crate::info!("[{}] started as an ACP agent{}", agent.id, v.as_ref().map(|v| format!(" (v{v})")).unwrap_or_default()),
+                    Err(e) => crate::warn!("[{}] couldn't start: {e}", agent.id),
+                }
+                {
+                    let mut customs = me.customs.borrow_mut();
+                    // Changed again meanwhile: that check is the one that counts.
+                    let Some(c) = customs.iter_mut().find(|c| c.agent == agent) else { return };
+                    c.check = match result {
+                        Ok(v) => Check::Started(v),
+                        Err(e) => Check::Failed(e),
+                    };
+                }
+                // The first agent you have: new tabs start with it.
+                if me.default_id().is_none() && me.is_installed(&agent.id) {
+                    me.settings.borrow_mut().insert("agent".into(), json!(agent.id));
+                    me.save_settings();
+                }
+                me.send_view();
+            });
+        }
+        if let Some(listener) = self.on_updated.borrow().clone() {
+            for id in restart {
+                listener(&id);
+            }
+        }
+    }
+
+    fn custom_agent(&self, id: &str) -> Option<CustomAgent> {
+        self.customs.borrow().iter().find(|c| c.agent.id == id).map(|c| c.agent.clone())
+    }
+
+    /// Open agents.json (Settings, when it can't be read).
+    pub fn open_customs_file(&self) {
+        if let Err(e) = crate::mods::open_file(custom_agents::file()) {
+            crate::error!("[agents] {e}");
+        }
     }
 
     /// Remove this process's in-use markers (it's exiting).
@@ -692,18 +805,35 @@ impl AgentManager {
         }
         // A chosen agent whose copy is gone (e.g. its folder was deleted) has to be picked again.
         let id = self.settings.borrow().get("agent").and_then(Value::as_str).map(str::to_string)?;
-        self.installed.borrow().contains_key(&id).then_some(id)
+        self.is_installed(&id).then_some(id)
     }
 
+    /// Installed agents, and agents from agents.json that started.
     pub fn installed_ids(&self) -> Vec<String> {
         if self.custom.is_some() {
             return vec![CUSTOM.into()];
         }
-        self.installed.borrow().keys().cloned().collect()
+        let mut ids: Vec<String> = self.installed.borrow().keys().cloned().collect();
+        ids.extend(self.customs.borrow().iter().filter(|c| matches!(c.check, Check::Started(_))).map(|c| c.agent.id.clone()));
+        ids
     }
 
-    /// Delete an agent's copy. New tabs fall back to another installed agent.
+    /// Delete an agent's copy, or take an agent out of agents.json. New tabs fall back to another installed agent.
     pub async fn remove(&self, id: &str) {
+        if let Some(agent) = self.custom_agent(id) {
+            if let Err(e) = custom_agents::remove(&agent.name) {
+                crate::error!("[agents] removing {} from agents.json: {e}", agent.name);
+            }
+            self.customs.borrow_mut().retain(|c| c.agent.id != id);
+            if self.settings.borrow().get("agent").and_then(Value::as_str) == Some(id) {
+                self.settings.borrow_mut().remove("agent");
+                if let Some(next) = self.installed_ids().into_iter().next() {
+                    self.settings.borrow_mut().insert("agent".into(), json!(next));
+                }
+                self.save_settings();
+            }
+            return self.send_view();
+        }
         let installing = self.installing.borrow().as_ref().is_some_and(|i| i.id == id);
         if self.custom.is_some() || installing || !self.installed.borrow().contains_key(id) {
             return;
@@ -713,7 +843,7 @@ impl AgentManager {
             *self.install_error.borrow_mut() = None;
         }
         if self.settings.borrow().get("agent").and_then(Value::as_str) == Some(id) {
-            let next = self.installed.borrow().keys().next().cloned();
+            let next = self.installed_ids().into_iter().next();
             match next {
                 Some(n) => self.settings.borrow_mut().insert("agent".into(), json!(n)),
                 None => self.settings.borrow_mut().remove("agent"),
@@ -729,6 +859,8 @@ impl AgentManager {
     pub fn is_installed(&self, id: &str) -> bool {
         if id == CUSTOM {
             self.custom.is_some()
+        } else if custom_agents::is_custom(id) {
+            self.customs.borrow().iter().any(|c| c.agent.id == id && matches!(c.check, Check::Started(_)))
         } else {
             self.installed.borrow().contains_key(id)
         }
@@ -759,6 +891,9 @@ impl AgentManager {
             let mut parts = custom.split_whitespace().map(str::to_string);
             return Some(LaunchSpec { cmd: parts.next()?, args: parts.collect(), env: BTreeMap::new() });
         }
+        if let Some(agent) = self.custom_agent(id) {
+            return Some(custom_agents::launch_spec(&agent));
+        }
         let installed = self.installed.borrow();
         let info = installed.get(id)?;
         Some(resolve_launch(&info.launch, &version_dir(id, &info.version)))
@@ -784,7 +919,16 @@ impl AgentManager {
 
     /// Display name.
     pub fn name_of(&self, id: &str) -> String {
+        if let Some(agent) = self.custom_agent(id) {
+            return agent.name;
+        }
         supported(id).map(|a| a.name.to_string()).unwrap_or_else(|| id.to_string())
+    }
+
+    /// Our name for an agent, used instead of the one it reports: the
+    /// subscription for supported agents, its name in agents.json for custom ones.
+    pub fn own_name(&self, id: &str) -> Option<String> {
+        supported_name(id).map(str::to_string).or_else(|| self.custom_agent(id).map(|a| a.name))
     }
 
     /// The model, effort level or mode last picked for an agent.
@@ -1229,9 +1373,32 @@ impl AgentManager {
             })
             .collect();
         drop(registry);
+        // Then the agents from agents.json, with what was read (never env values) and how their check went.
+        let mut list = list;
+        for c in self.customs.borrow().iter() {
+            let mut entry = custom_agents::describe(&c.agent);
+            entry.insert("id".into(), json!(c.agent.id));
+            entry.insert("name".into(), json!(c.agent.name));
+            entry.insert("custom".into(), json!(true));
+            match &c.check {
+                Check::Checking => {
+                    entry.insert("check".into(), json!("checking"));
+                }
+                Check::Started(v) => {
+                    entry.insert("installedVersion".into(), json!(v.clone().unwrap_or_else(|| "custom".into())));
+                }
+                Check::Failed(e) => {
+                    entry.insert("check".into(), json!("failed"));
+                    entry.insert("checkError".into(), json!(e));
+                }
+            }
+            list.push(Value::Object(entry));
+        }
         let registry_empty = self.registry.borrow().is_empty();
         json!({
             "defaultAgent": self.default_id(),
+            "customFile": { "path": tilde(&custom_agents::file()), "error": *self.customs_error.borrow() },
+            "bridgePath": std::env::current_exe().ok().map(|p| p.to_string_lossy().into_owned()),
             "custom": self.custom,
             "agentsDir": tilde(&agents_dir()),
             "list": list,

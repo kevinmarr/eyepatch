@@ -216,7 +216,10 @@ export function connect() {
         const done = fails ? { check: "failed", checkError: "it quit before answering initialize (exit 1): unknown provider" } : { check: null, installedVersion: "0.4.2" };
         setTimeout(() => (Object.assign(added, done), emit()), 4000);
       }
-      if (msg.type === "custom_agent_remove") state.agents.list = state.agents.list.filter((a) => a.id !== msg.id);
+      if (msg.type === "agent_remove" && msg.id.startsWith("custom:")) {
+        state.agents.list = state.agents.list.filter((a) => a.id !== msg.id);
+        return emit();
+      }
       if (variant === "walk") return simulate(state, msg, emit);
       if (variant === "fresh") simulate(state, msg, emit); // installs and sign-ins play out here too
       if (msg.type === "agent_remove") state.agents.list.find((a) => a.id === msg.id).installedVersion = null;

@@ -13,6 +13,12 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 const MAX_BYTES: u64 = 5 * 1024 * 1024;
 
 static FILE: Mutex<Option<(PathBuf, u64)>> = Mutex::new(None);
+/// Commands run by people (and their agents) show warnings and errors only.
+static QUIET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn quiet() {
+    QUIET.store(true, std::sync::atomic::Ordering::Relaxed);
+}
 
 pub fn set_up(to_file: bool) {
     if !to_file {
@@ -26,6 +32,9 @@ pub fn set_up(to_file: bool) {
 }
 
 pub fn log(level: &str, text: &str) {
+    if level == "info" && QUIET.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let line = format!("{} {:<5} {}\n", humantime::format_rfc3339_millis(SystemTime::now()), level, text);
     let _ = std::io::stderr().write_all(line.as_bytes());
     let mut guard = FILE.lock().unwrap();
