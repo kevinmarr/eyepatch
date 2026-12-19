@@ -43,7 +43,7 @@
 #   Node version being retired).
 name: Release
 # Otherwise a run is named after its commit's message (e.g. a merge commit's).
-run-name: ${{ github.event_name == 'workflow_dispatch' && format('Test build ({0})', github.ref_name) || (github.ref_type == 'tag' && format('Release {0}', github.ref_name) || 'Release if the version is new (main)') }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Test build ({0})', github.ref_name) || (github.ref_type == 'tag' && format('Release {0}', github.ref_name) || 'Release check (main)') }}
 
 on:
   push:
