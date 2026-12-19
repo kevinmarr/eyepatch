@@ -509,6 +509,33 @@ fn custom_agents_from_agents_json() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+/// A custom agent that's signed out and only offers to sign in in a terminal:
+/// Eyepatch offers no way to sign in (you do it in a terminal), and Check
+/// again picks it up once you have.
+#[test]
+fn custom_agent_signed_out_in_a_terminal() {
+    let home = std::env::temp_dir().join(format!("eyepatch-signed-out-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(home.join("mods")).unwrap();
+    let signed_in = home.join("signed-in");
+    let entry = json!({ "agent_servers": { "Pi": {
+        "type": "custom", "command": which_node(), "args": [fake_agent()],
+        "env": { "FAKE_SIGNED_IN_FILE": signed_in.to_string_lossy() },
+    } } });
+    std::fs::write(home.join("agents.json"), entry.to_string()).unwrap();
+    let mut host = Host::start_with(&home, None);
+    host.answer_mods = true;
+    host.send(json!({ "type": "hello", "tabs": [1] }));
+    host.send(json!({ "type": "options_open" }));
+    let auth = host.next(|m| m["type"] == "auth" && m["agentId"] == "custom:pi" && m["auth"]["state"] == "unauthenticated");
+    assert_eq!(auth["auth"]["methods"], json!([]), "its terminal sign-in isn't offered");
+    std::fs::write(&signed_in, "").unwrap();
+    host.send(json!({ "type": "auth_recheck", "agentId": "custom:pi" }));
+    host.next(|m| m["type"] == "auth" && m["agentId"] == "custom:pi" && m["auth"]["state"] == "authenticated");
+    drop(host);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
 /// Node, by its full path: agents.json's command is run as it is.
 fn which_node() -> String {
     let out = Command::new(if cfg!(windows) { "where" } else { "which" }).arg("node").output().expect("find node");

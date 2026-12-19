@@ -254,7 +254,9 @@ captured once, so `PATH` and keys set in `~/.zshrc` reach them, as from a
 terminal), with the entry's `env` on top. The values in `env` stay in Agent
 Bridge; Settings only shows their names. Eyepatch doesn't adjust custom agents
 the way it does the agents it offers: they get every sign-in method they
-report.
+report, except ones that run in a terminal (pi's and OpenCode's open a
+full-screen login, which Eyepatch can't host). For those, Settings and the side
+panel say to sign in from a terminal, with **Check again** for when you have.
 
 ## Signing in
 

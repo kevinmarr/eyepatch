@@ -659,6 +659,7 @@ chrome.runtime.onConnect.addListener((port) => {
       }
       case "mod_set_enabled":
       case "mod_set_vars":
+      case "auth_recheck": // signed in from a terminal: ask the agent again
         send(msg);
         break;
       case "menu_command":

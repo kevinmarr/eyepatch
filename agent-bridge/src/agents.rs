@@ -148,8 +148,12 @@ fn supported(id: &str) -> Option<&'static Supported> {
 /// reports for an agent from agents.json, which you chose to run as it is.
 /// None for EYEPATCH_AGENT's, which you sign in to yourself.
 pub fn sign_in_method(id: &str, methods: Value) -> Value {
+    // A custom agent: every way it offers but a terminal one. Those run a
+    // full-screen program (e.g. pi's or OpenCode's login), which needs a
+    // terminal rather than Eyepatch's relay; you sign in there yourself.
     if custom_agents::is_custom(id) {
-        return if methods.is_array() { methods } else { json!([]) };
+        let list = methods.as_array().cloned().unwrap_or_default();
+        return json!(list.into_iter().filter(|m| !crate::auth::is_terminal(m)).collect::<Vec<_>>());
     }
     let Some(agent) = supported(id) else { return json!([]) };
     let list = methods.as_array().cloned().unwrap_or_default();
@@ -1533,6 +1537,10 @@ mod tests {
         assert_eq!(sign_in_method("codex-acp", Value::Null), json!([]));
         // A custom agent: you sign in to it yourself.
         assert_eq!(sign_in_method(CUSTOM, json!([m("a"), m("b")])), json!([]));
+        // From agents.json: what it offers, but not in a terminal.
+        let terminal = json!({ "id": "login", "name": "Launch pi in the terminal", "type": "terminal", "args": ["--terminal-login"] });
+        assert_eq!(sign_in_method("custom:pi", json!([terminal, m("oauth")])), json!([m("oauth")]));
+        assert_eq!(sign_in_method("custom:pi", Value::Null), json!([]));
     }
 
     #[test]

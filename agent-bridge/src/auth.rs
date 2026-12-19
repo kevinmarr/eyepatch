@@ -74,7 +74,7 @@ fn terminal_meta(m: &Value) -> Option<&Value> {
     m["_meta"].get("terminal-auth").filter(|v| v.is_object())
 }
 
-fn is_terminal(m: &Value) -> bool {
+pub fn is_terminal(m: &Value) -> bool {
     m["type"] == "terminal" || terminal_meta(m).is_some_and(|t| t["command"].is_string())
 }
 

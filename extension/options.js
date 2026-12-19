@@ -264,6 +264,8 @@ function agentRow(a, auth, agents, checkingAfterInstall) {
   else if (auth?.restartPending) sub = busy("Restarting after the current reply…");
   else if (auth?.checking) sub = busy("Checking…");
   else if (failed) sub = `<span class="sub danger">Authentication failed: ${esc(auth.error)}</span>`;
+  // No way to sign in here (a custom agent whose only way is in a terminal): say where.
+  else if (unauthenticated && !auth.methods.length) sub = `<span class="sub danger">Not authenticated. Sign in from a terminal, then check again.</span>`;
   else if (unauthenticated) sub = `<span class="sub danger">Not authenticated</span>`;
   else if (updating) sub = busy("Updating…");
   else if (updateFailed) sub = `<span class="sub danger">Couldn’t update: ${esc(updateFailed.message)}</span>`;

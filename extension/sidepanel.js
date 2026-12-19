@@ -165,7 +165,12 @@ function renderAlerts() {
     else alerts.push(alert(`Can’t reach Eyepatch Agent Bridge.`, help("How to start it")));
   }
   if (c.connected && !c.needsAgent && needsAuth(s)) {
-    alerts.push(alert(`${esc(s.auth.agent)} needs to authenticate.`, `<button type="button" class="btn primary" data-action="authenticate">Authenticate</button>`));
+    // With no way to sign in here (a custom agent's is in a terminal), ask again once you have.
+    alerts.push(
+      s.auth.methods?.length
+        ? alert(`${esc(s.auth.agent)} needs to authenticate.`, `<button type="button" class="btn primary" data-action="authenticate">Authenticate</button>`)
+        : alert(`${esc(s.auth.agent)} needs you to sign in from a terminal.`, `<button type="button" class="btn outline" data-action="recheck"${s.auth.checking ? " disabled" : ""}>Check again</button>`),
+    );
   }
   if (!s.userScripts) {
     alerts.push(
@@ -187,6 +192,7 @@ $("alerts").addEventListener("click", (e) => {
   const action = e.target.closest("[data-action]")?.dataset.action;
   if (action === "user-scripts") openTabBeside(`chrome://extensions/?id=${DEMO ? "" : chrome.runtime.id}`);
   if (action === "authenticate") openSettings(`#signin=${encodeURIComponent(state.bridge.agentId)}`);
+  if (action === "recheck") port.postMessage({ type: "auth_recheck", agentId: state.bridge.agentId });
   if (action === "bridge-help") openSettings();
 });
 

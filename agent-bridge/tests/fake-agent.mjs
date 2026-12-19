@@ -57,6 +57,10 @@ const SCENARIOS = {
 };
 
 const THINKING = Boolean(process.env.FAKE_THINKING_MODES);
+// Signed out, like pi before you log in, until this file exists: it offers a
+// terminal sign-in, and refuses a conversation with ACP's auth-required error.
+const SIGNED_IN_FILE = process.env.FAKE_SIGNED_IN_FILE;
+const signedOut = () => SIGNED_IN_FILE && !fs.existsSync(SIGNED_IN_FILE);
 const MODES = THINKING
   ? ["off", "low", "medium", "high"].map((id) => ({ id, name: `Thinking: ${id}` }))
   : [
@@ -284,9 +288,11 @@ async function handle(msg) {
   const { id, method, params } = msg;
   if (!method) return waiting.get(id)?.(msg); // a response to one of our requests
   if (method === "initialize") {
-    return out({ id, result: { protocolVersion: 1, agentCapabilities: {}, authMethods: [], agentInfo: { name: "fake", title: "Fake Agent" } } });
+    const authMethods = SIGNED_IN_FILE ? [{ id: "terminal-login", name: "Launch in the terminal", type: "terminal", args: ["--login"] }] : [];
+    return out({ id, result: { protocolVersion: 1, agentCapabilities: {}, authMethods, agentInfo: { name: "fake", title: "Fake Agent" } } });
   }
   if (method === "session/new") {
+    if (signedOut()) return out({ id, error: { code: -32000, message: "Authentication required" } });
     const sessionId = newSession(params);
     const s = sessions.get(sessionId);
     return out({ id, result: { sessionId, configOptions: configOptions(s), modes: { currentModeId: s.mode, availableModes: MODES } } });
