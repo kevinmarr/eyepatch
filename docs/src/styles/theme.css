@@ -377,3 +377,13 @@ footer.sl-flex { gap: 1.5rem; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* Code in a heading reads as part of it, not as a chip. */
+.sl-markdown-content :is(h2, h3, h4) code {
+  font-size: .82em;
+  font-weight: 500;
+  padding: 0;
+  border: 0;
+  background: none;
+  letter-spacing: -.02em;
+}

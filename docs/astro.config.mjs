@@ -18,6 +18,9 @@ export default defineConfig({
   base: "/docs",
   outDir: "./dist/docs",
   markdown: { remarkPlugins: [stripComments] },
+  // There's no landing page: /docs goes to the first article. _redirects does
+  // the same on Cloudflare with a real redirect.
+  redirects: { "/": "/docs/ai/choosing/" },
   integrations: [
     starlight({
       title: "Eyepatch Docs",
@@ -45,10 +48,9 @@ export default defineConfig({
       },
       tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },
       sidebar: [
-        { label: "Start here", items: ["index", "how-it-works"] },
         {
           label: "Your AI",
-          items: ["ai/choosing", "ai/plans-and-limits", "ai/switch-accounts", "ai/standing-instructions", "ai/other-agents"],
+          items: ["ai/choosing", "ai/switch-accounts", "ai/standing-instructions"],
         },
         {
           label: "Mods",
@@ -57,14 +59,11 @@ export default defineConfig({
             "mods/back-up-and-sync",
             "mods/install-from-the-web",
             "mods/other-managers",
-            "mods/share",
-            "mods/edit-by-hand",
-            "mods/adjustable-mods",
-            "mods/updates",
+            "mods/reference",
             "mods/userscript-support",
           ],
         },
-        { label: "Better results", items: ["tips/asking-for-changes", "tips/fixing-a-broken-mod", "tips/what-mods-cant-do"] },
+        { label: "Prompting tips", items: ["tips/asking-for-changes", "tips/fixing-a-broken-mod", "tips/what-mods-cant-do"] },
         {
           label: "Privacy & security",
           items: [
@@ -79,14 +78,13 @@ export default defineConfig({
           label: "Troubleshooting",
           items: [
             "troubleshooting/agent-bridge",
-            "troubleshooting/signed-out",
             "troubleshooting/mod-not-applying",
             "troubleshooting/notifications",
             "troubleshooting/debugging-banner",
             "troubleshooting/report-a-problem",
           ],
         },
-        { label: "Manage Eyepatch", items: ["manage/updates", "manage/browsers-and-profiles", "manage/uninstall"] },
+        { label: "Manage Eyepatch", items: ["manage/browsers-and-profiles", "manage/uninstall"] },
       ],
     }),
   ],

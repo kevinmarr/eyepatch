@@ -3,8 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node scripts/mods-reference.mjs",
     "dev": "astro dev",
-    "build": "astro build && cp _headers dist/_headers",
+    "prebuild": "node scripts/mods-reference.mjs",
+    "build": "astro build && cp _headers _redirects dist/",
     "preview": "npm run build && wrangler dev",
     "test": "npm run build && node test.mjs"
   },
