@@ -1,4 +1,4 @@
-// Checks the built docs: every page has a title and description, and every
+// Checks the built docs: every page has a title, and every
 // link to another docs page points at a page that exists.
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
@@ -26,7 +26,7 @@ for (const page of pages) {
   const html = await readFile(page, "utf8");
   const where = page.slice(root.length);
   assert.ok(/<h1 id="_top"[^>]*>[^<]+<\/h1>/.test(html), `${where}: no title`);
-  assert.ok(/<meta name="description" content="[^"]+"/.test(html), `${where}: no description`);
+  assert.ok(!html.includes("<!--"), `${where}: an HTML comment reached the page`);
   for (const [, href] of html.matchAll(/href="(\/docs\/[^"#?]*)/g)) {
     if (!urls.has(href) && !urls.has(href + "/")) broken.push(`${where} → ${href}`);
   }

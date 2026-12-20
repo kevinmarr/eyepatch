@@ -1,16 +1,26 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 
+// HTML comments in pages are notes for writers: keep them out of the built HTML.
+function stripComments() {
+  const strip = (node) => {
+    if (!node.children) return;
+    node.children = node.children.filter((child) => !(child.type === "html" && /^<!--[\s\S]*-->$/.test(child.value.trim())));
+    node.children.forEach(strip);
+  };
+  return strip;
+}
+
 // Served at eyepatch.dev/docs by its own Worker (wrangler.jsonc). The build
 // goes in dist/docs so the asset paths match the URLs under /docs.
 export default defineConfig({
   site: "https://eyepatch.dev",
   base: "/docs",
   outDir: "./dist/docs",
+  markdown: { remarkPlugins: [stripComments] },
   integrations: [
     starlight({
       title: "Eyepatch Docs",
-      description: "Get more out of Eyepatch: your AI, your mods, privacy and fixes.",
       favicon: "/favicon.svg",
       customCss: ["./src/styles/fonts.css", "./src/styles/theme.css"],
       components: {

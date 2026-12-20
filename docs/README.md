@@ -1,9 +1,7 @@
 # eyepatch.dev/docs
 
 The docs are a [Starlight](https://starlight.astro.build) site, styled like
-eyepatch.dev. They cover what the app doesn't explain itself: picking an AI,
-keeping mods safe, privacy, and fixes. Setup and chatting are left to the
-app.
+eyepatch.dev.
 
 ## Writing a page
 
@@ -11,14 +9,15 @@ Pages are Markdown files in `src/content/docs/`. The sidebar order is set in
 `astro.config.mjs`, so add new pages there too.
 
 - **One question per page**, titled the way someone would ask it.
-- **`description` is required.** It appears under the title, in search
-  results and in link previews. Write it as a one-line answer.
+- **`description`** (optional) appears under the title, in search results
+  and in link previews.
 - **`sidebar.label`** sets a shorter name for the sidebar when the title is
   long.
 - Prefer plain Markdown to components (`.mdx`), so a page reads well as
   plain text too. Asides (`:::note`, `:::caution`) are fine.
-- Each stub has an HTML comment listing what to cover. Delete it once the page
-  is written.
+- HTML comments (`<!-- -->`) are notes for writers. The build strips them,
+  so they never reach the site. Each stub starts with one listing what the
+  page could cover.
 
 ## Run it locally
 
@@ -29,8 +28,8 @@ npm run dev        # http://localhost:4321/docs/, reloads as you edit
 npm run preview    # the built site through Wrangler, as Cloudflare serves it
 ```
 
-`npm test` builds the site and checks that every page has a title and
-description, and that links between pages resolve.
+`npm test` builds the site and checks that every page has a title, that no
+writer notes reach the HTML, and that links between pages resolve.
 
 ## Deploy
 

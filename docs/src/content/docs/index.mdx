@@ -1,6 +1,5 @@
 ---
 title: "Eyepatch docs"
-description: "The things the app doesn't tell you: picking an AI, keeping your mods safe, privacy, and fixes."
 sidebar:
   label: Overview
 tableOfContents: false
@@ -8,16 +7,9 @@ tableOfContents: false
 
 import { LinkCard, CardGrid } from "@astrojs/starlight/components";
 
-{/*
-Stub. Cover:
-- One or two sentences on what these docs are for: the non-obvious things. Setup and chatting are explained in the app itself.
-- Keep the cards below; edit their descriptions to taste.
-*/}
-
 <CardGrid>
-  <LinkCard title="Which AI should I use?" href="/docs/ai/choosing/" description="How Claude, ChatGPT, Gemini and Grok compare for making mods." />
-  <LinkCard title="Back up and sync your mods" href="/docs/mods/back-up-and-sync/" description="Keep your mods in Google Drive, iCloud, Dropbox or git." />
-  <LinkCard title="Install from Greasy Fork" href="/docs/mods/install-from-the-web/" description="Userscripts and styles from the web work in Eyepatch." />
-  <LinkCard title="What your AI can see" href="/docs/privacy/what-your-ai-sees/" description="What's shared with your provider, and what never leaves your computer." />
+  <LinkCard title="Which AI should I use?" href="/docs/ai/choosing/" />
+  <LinkCard title="Back up and sync your mods" href="/docs/mods/back-up-and-sync/" />
+  <LinkCard title="Install userscripts and styles from the web" href="/docs/mods/install-from-the-web/" />
+  <LinkCard title="What your AI can see" href="/docs/privacy/what-your-ai-sees/" />
 </CardGrid>
-
