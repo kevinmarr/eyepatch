@@ -1,0 +1,29 @@
+---
+// Title block: the sidebar group as an eyebrow, the title, and the page's
+// description as a lede.
+const PAGE_TITLE_ID = "_top";
+const { entry, sidebar } = Astro.locals.starlightRoute;
+type Item = (typeof sidebar)[number];
+const contains = (item: Item): boolean =>
+  item.type === "link" ? item.isCurrent : item.entries.some(contains);
+const group = sidebar.find((item) => item.type === "group" && contains(item));
+---
+
+{group && <p class="eyebrow">{group.label}</p>}
+<h1 id={PAGE_TITLE_ID}>{entry.data.title}</h1>
+{entry.data.description && <p class="lede">{entry.data.description}</p>}
+
+<style>
+  .eyebrow {
+    margin: 1rem 0 .6rem;
+    font: 500 12.5px/1 var(--__sl-font-mono); letter-spacing: .02em; color: var(--sl-color-gray-3);
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(30px, 3.4vw, 38px); line-height: 1.08; font-weight: 560; letter-spacing: -.045em;
+    color: var(--sl-color-white); text-wrap: balance;
+  }
+  .eyebrow + h1 { margin-top: 0; }
+  h1:first-child { margin-top: 1rem; }
+  .lede { margin: .75rem 0 0; font-size: 18px; line-height: 1.5; color: var(--sl-color-gray-2); text-wrap: pretty; }
+</style>

@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // eyepatch.dev/docs: static files only, no Worker script. This route is more
+  // specific than the homepage Worker's eyepatch.dev/*, so it takes /docs.
+  "name": "eyepatch-docs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "eyepatch.dev/docs*", "zone_name": "eyepatch.dev" }],
+  "assets": {
+    // Astro builds into dist/docs, so files sit at their /docs URLs.
+    "directory": "dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "observability": { "enabled": true }
+}

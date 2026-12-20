@@ -1,0 +1,16 @@
+{
+  "name": "eyepatch-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build && cp _headers dist/_headers",
+    "preview": "npm run build && wrangler dev",
+    "test": "npm run build && node test.mjs"
+  },
+  "devDependencies": {
+    "@astrojs/starlight": "^0.43.3",
+    "astro": "^7.5.2",
+    "wrangler": "^4.176.0"
+  }
+}

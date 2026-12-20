@@ -1,0 +1,43 @@
+---
+// Replaces Starlight's social icons: GitHub as on eyepatch.dev, and the
+// homepage's "Add to Chrome" button at header size.
+const store = "https://chromewebstore.google.com/detail/ilbbppjdddgjalodmdcmgdigaakgblpe?utm_source=eyepatch.dev&utm_medium=referral&utm_campaign=docs";
+---
+
+<a class="github" href="https://github.com/kevinmarr/eyepatch">
+  <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+    <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38l-.01-1.49c-2.23.49-2.7-.95-2.7-.95-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.22.83 1.22.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.7 7.7 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.74.54 1.49v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/>
+  </svg>GitHub
+</a>
+<a class="install" href={store}>
+  <span>
+    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="currentColor">
+      <circle cx="12" cy="12" r="4"/>
+      <path d="M21.8 7H12a5 5 0 0 0-4.96 4.35L3.1 4.53A11.55 11.55 0 0 1 21.8 7ZM2.43 5.49l4.98 8.65a5 5 0 0 0 6.44 2.5L9.94 23.4A11.6 11.6 0 0 1 2.43 5.49ZM11.1 23.56l5.23-9.06A5 5 0 0 0 15 8h7.89A11.6 11.6 0 0 1 11.1 23.56Z"/>
+    </svg>
+    Add to Chrome
+  </span>
+</a>
+
+<style>
+  a { text-decoration: none; white-space: nowrap; }
+  .github {
+    display: flex; align-items: center; gap: 7px;
+    font: 400 13px/1 var(--__sl-font-mono); letter-spacing: -.02em;
+    color: var(--sl-color-gray-2);
+  }
+  .github:hover { color: var(--sl-color-white); text-decoration: underline; text-underline-offset: .2em; }
+  .install { position: relative; border-radius: 8px; margin-inline-end: 3px; font-size: 13px; font-weight: 520; line-height: 1.4; }
+  .install::before {
+    content: ""; position: absolute; inset: 0; transform: translate(2px, 2.5px);
+    border: 1.25px solid var(--ep-ink); border-radius: inherit;
+    background: repeating-linear-gradient(130deg, var(--ep-paper) 0 2px, var(--ep-hatch) 2px 2.8px);
+  }
+  .install > span {
+    position: relative; display: flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: inherit;
+    background: var(--ep-ink); color: var(--ep-paper); transition: transform .12s;
+  }
+  @media (hover: hover) { .install:hover > span { transform: translate(-.5px, -1px); } }
+  .install:active > span { transform: translate(2px, 2.5px); }
+</style>

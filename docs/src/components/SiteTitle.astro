@@ -1,0 +1,28 @@
+---
+// The eyepatch.dev wordmark, with a "Docs" label. The wordmark goes to the
+// homepage, the label to the docs' first page, as on most product docs.
+const { siteTitleHref } = Astro.locals.starlightRoute;
+---
+
+<div class="site-title">
+  <a class="brand" href="https://eyepatch.dev/" aria-label="Eyepatch home">
+    <img src="/docs/favicon.svg" width="22" height="22" alt="" />
+    <span translate="no">eyepatch</span>
+  </a>
+  <span class="divider" aria-hidden="true">/</span>
+  <a class="section" href={siteTitleHref}>Docs</a>
+</div>
+
+<style>
+  .site-title { display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }
+  a { color: var(--sl-color-white); text-decoration: none; }
+  .brand {
+    display: flex; align-items: center; gap: .28em;
+    font: 700 21px/1 Oxanium, sans-serif; letter-spacing: -.02em;
+  }
+  .brand img { width: 1.05em; height: 1.05em; }
+  :global([data-theme="dark"]) .brand img { filter: invert(1); }
+  .divider { color: var(--sl-color-gray-5); font-size: 18px; font-weight: 300; }
+  .section { font: 500 14px/1 var(--__sl-font-mono); letter-spacing: -.02em; color: var(--sl-color-gray-3); }
+  .section:hover { color: var(--sl-color-white); }
+</style>
