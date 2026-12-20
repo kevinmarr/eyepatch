@@ -1,0 +1,39 @@
+---
+import FeedbackForm from "../components/FeedbackForm.astro";
+---
+<FeedbackForm title="Thanks for trying Eyepatch" heading="Thanks for trying Eyepatch">
+  <Fragment slot="head">
+    <link rel="stylesheet" href="/uninstalled/style.css" />
+    <script is:inline src="/uninstalled/copy.js" defer></script>
+  </Fragment>
+  <fieldset class="reasons">
+    <legend>I really appreciate you taking Eyepatch for a spin. Do you mind sharing why you uninstalled it?</legend>
+    <label class="choice"><input type="radio" name="reason" value="no-mods"><span>I don’t need to mod anything</span></label>
+    <label class="choice"><input type="radio" name="reason" value="no-subscription"><span>I don’t have an AI subscription to use</span></label>
+    <label class="choice"><input type="radio" name="reason" value="no-bridge"><span>I didn’t want to install Eyepatch Agent Bridge</span></label>
+    <label class="choice"><input type="radio" name="reason" value="trying"><span>I was just checking it out</span></label>
+    <label class="choice"><input type="radio" name="reason" value="other"><span>Other</span></label>
+    <input class="other" type="text" name="message" maxlength="5000" aria-label="Other reason" hidden>
+  </fieldset>
+  <input type="hidden" name="from" value="uninstalled">
+
+  <section slot="after" class="bridge" aria-labelledby="bridge-h">
+    <h2 id="bridge-h">Uninstall Eyepatch Agent Bridge</h2>
+    <p>Eyepatch’s companion app stays installed when you remove Eyepatch. If you don’t use Eyepatch in another browser or Chrome profile, uninstall it too.</p>
+    <!--os:mac--><div class="os">
+      <h3>macOS</h3>
+      <p>In Terminal, run:</p>
+      <div class="command"><code>~/Library/Application\ Support/Eyepatch/eyepatch-agent-bridge uninstall</code><button class="icon-btn" type="button" aria-label="Copy" title="Copy"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button></div>
+    </div><!--/os:mac-->
+    <!--os:win--><div class="os">
+      <h3>Windows</h3>
+      <p>In Settings › Apps › Installed apps, uninstall <strong>Eyepatch Agent Bridge</strong>.</p>
+    </div><!--/os:win-->
+    <!--os:linux--><div class="os">
+      <h3>Linux</h3>
+      <p>In a terminal, run:</p>
+      <div class="command"><code>~/.local/share/eyepatch/eyepatch-agent-bridge uninstall</code><button class="icon-btn" type="button" aria-label="Copy" title="Copy"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button></div>
+    </div><!--/os:linux-->
+    <p class="alt">Your mods and chats stay in <span class="path">~/.eyepatch</span>. Delete that folder to remove them too.</p>
+  </section>
+</FeedbackForm>

@@ -1,7 +1,7 @@
 // The feedback form's server side, with Turnstile, email and the rate limiter faked.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { submit, subjectLine, uninstalledPage } from "./src/index.js";
+import worker, { submit, subjectLine, uninstalledPage } from "./src/index.js";
 
 const url = new URL("https://eyepatch.dev/feedback");
 let sent, humans, allowed;
@@ -66,7 +66,7 @@ console.log("feedback: ok");
 
 // The uninstalled page: the form, with Turnstile's key, then the steps for
 // the system in the link, or for every system without one.
-const assets = { fetch: async (req) => new Response(await readFile(new URL(`./public${new URL(req.url).pathname}`, import.meta.url))) };
+const assets = { fetch: async (req) => new Response(await readFile(new URL(`./dist${new URL(req.url).pathname}`, import.meta.url))) };
 const page = async (query) => {
   const u = new URL(`https://eyepatch.dev/uninstalled${query}`);
   const res = await uninstalledPage(new Request(u), { ASSETS: assets, TURNSTILE_SITE_KEY: "site-key" }, u);
@@ -89,3 +89,57 @@ for (const os of ["mac", "win", "linux", "cros", ""]) {
 }
 
 console.log("uninstalled page: ok");
+
+// Exercise the public URLs against exactly the HTML and assets Wrangler deploys.
+const get = (path, method = "GET") => worker.fetch(new Request(new URL(path, url), { method }), {
+  ASSETS: assets, TURNSTILE_SITE_KEY: "site-key",
+});
+const home = await get("/");
+assert.match(home.headers.get("Content-Security-Policy"), /media-src 'self'/);
+const markup = await home.text();
+assert.match(markup, /<h1>[^<]+<\/h1>/);
+assert.match(markup, /chromewebstore\.google\.com\/detail\/ilbbppjdddgjalodmdcmgdigaakgblpe\?utm_source=eyepatch\.dev&amp;utm_medium=referral&amp;utm_campaign=homepage/);
+assert.match(markup, /<video [^>]*playsinline[^>]*controls/);
+assert.match(markup, /class="watch" href="[^"]+" aria-haspopup="dialog"/);
+assert.doesNotMatch(markup, /role="switch"|<video[^>]*\b(?:autoplay|muted)\b/);
+assert.equal(markup.match(/class="demo"/g).length, 3);
+assert.doesNotMatch(markup, /<style[ >]|<script(?![^>]* src=)|googletagmanager|google-analytics|turnstile/i);
+for (const [, path] of markup.matchAll(/(?:src|href|poster)="(\/[^"]*)"/g)) {
+  const response = await get(path);
+  assert.equal(response.status, 200, path);
+}
+assert.match(await (await get("/privacy/")).text(), /Eyepatch privacy policy/);
+assert.match(await (await get("/feedback?v=1.0")).text(), /data-sitekey="site-key"/);
+assert.equal((await get("/feedback.html")).status, 404);
+assert.equal((await get("/uninstalled", "HEAD")).body, null);
+console.log("Astro pages and linked assets: ok");
+
+// Simulate ASSETS returning 200 even when the browser requests a byte range.
+const film = (range, headers = {}) => worker.fetch(new Request(new URL("/film.mp4", url), {
+  headers: { Range: range, ...headers },
+}), {
+  ASSETS: { fetch: async () => new Response("0123456789", {
+    headers: { "Content-Type": "video/mp4", "Content-Length": "10", ETag: '"current"' },
+  }) },
+});
+for (const [range, bytes, contentRange] of [
+  ["0-", "0123456789", "0-9"],
+  ["0-1", "01", "0-1"],
+  ["4-6", "456", "4-6"],
+  ["7-", "789", "7-9"],
+  ["7-99", "789", "7-9"],
+  ["-2", "89", "8-9"],
+]) {
+  const response = await film(`bytes=${range}`);
+  assert.equal(response.status, 206);
+  assert.equal(response.headers.get("Accept-Ranges"), "bytes");
+  assert.equal(response.headers.get("Content-Range"), `bytes ${contentRange}/10`);
+  assert.equal(response.headers.get("Content-Length"), String(bytes.length));
+  assert.equal(response.headers.get("Content-Type"), "video/mp4");
+  assert.equal(await response.text(), bytes);
+}
+const beyond = await film("bytes=10-");
+assert.equal(beyond.status, 416);
+assert.equal(beyond.headers.get("Content-Range"), "bytes */10");
+assert.equal((await film("bytes=2-", { "If-Range": '"old"' })).status, 200);
+console.log("Film seeking: ok");

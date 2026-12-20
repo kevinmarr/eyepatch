@@ -1,0 +1,92 @@
+---
+const days = [
+  { name: "Monday", event: "Team sync", time: "10–11 AM" },
+  { name: "Tuesday", event: "Lunch", time: "1–2 PM" },
+  { name: "Wednesday", event: "Research", time: "11 AM–noon" },
+];
+---
+<div class="calendar">
+  <div class="toolbar">
+    <img src="/art/calendar.png" width="30" height="30" loading="lazy" alt="Google Calendar" />
+    <strong>April 2027</strong>
+    <button type="button" class="copy">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <rect x="8" y="8" width="13" height="13" rx="2" /><path d="M16 5V3H3v13h2"/>
+      </svg>
+      <span aria-live="polite">Copy availability</span>
+    </button>
+  </div>
+  <div class="week">
+    <div class="times"><span aria-hidden="true"></span>{["9 AM", "10 AM", "11 AM", "12 PM", "1 PM"].map(t => <span>{t}</span>)}</div>
+    {days.map(({ name, event, time }, i) => (
+      <div class="day">
+        <div class="date">{name.slice(0, 3)} <b>{12+i}</b></div>
+        <div class="event">{event}</div>
+        <button type="button" class="slot" aria-pressed="true" aria-label={`${name}, ${time}`}>{time}</button>
+      </div>
+    ))}
+  </div>
+  <textarea hidden readonly aria-label="Selected times"></textarea>
+</div>
+<script>
+  const slots = [...document.querySelectorAll<HTMLButtonElement>(".slot")];
+  const copy = document.querySelector<HTMLButtonElement>(".copy")!;
+  const output = document.querySelector<HTMLTextAreaElement>(".calendar textarea")!;
+  const label = copy.querySelector("span")!;
+  const selected = () => slots.filter(slot => slot.ariaPressed === "true");
+  let timer: number;
+  function reset() {
+    output.hidden = true;
+    label.textContent = "Copy availability";
+    copy.disabled = !selected().length;
+  }
+  for (const slot of slots) slot.addEventListener("click", () => {
+    slot.ariaPressed = String(slot.ariaPressed !== "true");
+    reset();
+  });
+  copy.addEventListener("click", async () => {
+    const times = ["I’m free at these times (PT)", ...selected().map(slot => slot.ariaLabel)].join("\n");
+    clearTimeout(timer);
+    try {
+      await navigator.clipboard.writeText(times);
+      label.textContent = "Copied!";
+      timer = window.setTimeout(reset, 2200);
+    } catch {
+      output.value = times;
+      output.hidden = false;
+      output.select();
+      output.addEventListener("blur", reset, { once: true });
+    }
+  });
+</script>
+<style>
+  .calendar { background: #f7f9fd; padding: 0 2cqw; height: 100%; position: relative; }
+  .toolbar { height: 12cqw; display: flex; align-items: center; padding: 0 2cqw; gap: 2cqw; }
+  .toolbar img { width: 5cqw; height: 5cqw; }
+  .toolbar strong { font-weight: 400; font-size: 3.7cqw; letter-spacing: -.04em; }
+  .copy { background: var(--ink); color: white; margin-left: auto; border-radius: 5cqw; font-weight: 500; display: flex; align-items: center; justify-content: center; font-size: 2.85cqw; gap: 1.25cqw; width: 33cqw; height: 7.5cqw; }
+  .copy svg { width: 3cqw; height: 3cqw; }
+  .copy:disabled { opacity: .5; cursor: default; }
+  .copy:focus-visible { outline-color: var(--ink); outline-offset: 2px; }
+  .week { border-radius: 3cqw; display: grid; grid-template-columns: 12cqw repeat(3, 1fr); background: white; height: 100%; }
+  .times, .day { display: grid; grid-template-rows: 11cqw repeat(5, 7.6cqw); }
+  .times { color: #575b60; font-size: 2.15cqw; text-align: right; padding: 0 1.6cqw 0 0; }
+  .times span { position: relative; top: -1.5cqw; }
+  .day { position: relative; isolation: isolate; }
+  .day::before { position: absolute; content: ""; inset: 11cqw 0 0; z-index: -1; border-left: 1px solid #dadce0; background: repeating-linear-gradient(#dadce0 0 1px, transparent 1px 7.6cqw); }
+  .date { text-align: center; font-size: 2.55cqw; }
+  .date b { display: block; font-size: 4.5cqw; font-weight: 400; }
+  .event, .slot { text-align: left; margin: .25cqw .8cqw; border-radius: 1.2cqw; padding: 0 1.3cqw; display: flex; align-items: center; font-size: 2.65cqw; }
+  .event { background: #4174db; color: white; grid-row: 2; }
+  .day:nth-child(3) .event { grid-row: 5; background: #ffd464; color: #332914; }
+  .day:nth-child(4) .event { grid-row: 3; background: #148570; }
+  .slot { grid-row: 3; border: 1.5px dashed var(--ink); background: #f4f4f4; gap: 1cqw; }
+  .slot::before { content: "✓"; background: var(--ink); color: white; text-align: center; border-radius: 50%; width: 3cqw; line-height: 3cqw; font-size: 2cqw; }
+  .slot[aria-pressed="false"] { background: white; border-color: #999; color: #666; }
+  .slot[aria-pressed="false"]::before { content: "+"; background: #eee; color: #555; }
+  .day:nth-child(3) .slot { grid-row: 6; }
+  .day:nth-child(4) .slot { grid-row: 4; }
+  .slot, .copy { transition: transform .19s ease-out, opacity .12s; }
+  .slot[hidden], .copy[hidden] { display: flex; visibility: hidden; opacity: 0; transform: scale(.65); }
+  textarea { position: absolute; right: 4cqw; top: 12cqw; width: 60cqw; height: 26cqw; border-radius: 2cqw; font: 3cqw/1.5 Geist, sans-serif; padding: 3cqw; }
+</style>

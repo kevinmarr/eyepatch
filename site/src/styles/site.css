@@ -1,0 +1,68 @@
+@font-face {
+  font-family: Geist;
+  src: url("/feedback/fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/feedback/fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Oxanium;
+  src: url("/art/oxanium.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+:root {
+  --paper: #faf9f6;
+  --ink: #141416;
+  --quiet: #62615f;
+  --rule: #dcdad5;
+  color: var(--ink);
+  background: var(--paper) url("/art/paper.svg");
+  font: 400 16px/1.55 Geist, system-ui, sans-serif;
+  letter-spacing: -.015em;
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+body, h1, h2, h3, p, figure { margin: 0; }
+body { overflow-wrap: break-word; }
+a, button { color: inherit; }
+a { text-underline-offset: .2em; }
+button { background: none; border: 0; padding: 0; font: inherit; letter-spacing: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 5px; }
+img, svg { display: block; }
+h1, h2, h3 { font-weight: 560; letter-spacing: -.052em; line-height: 1.06; text-wrap: balance; }
+h2, .policy h1 { font-size: clamp(28px, 3.3vw, 36px); }
+p + p { margin-top: 1em; }
+.wrap { width: min(89%, 920px); margin-inline: auto; }
+.masthead, footer, footer nav, .github, .brand { display: flex; align-items: center; }
+.masthead, footer { justify-content: space-between; }
+.masthead { padding-top: clamp(18px, 2vw, 28px); }
+.brand, .github { text-decoration: none; }
+.brand { font: 700 24px/1 Oxanium, sans-serif; letter-spacing: -.02em; gap: .26em; }
+.brand img { width: 1.1em; height: 1.1em; }
+.github, footer > span, footer nav > :is(a, button) {
+  font: 400 13px/1.65 "Geist Mono", monospace;
+  letter-spacing: -.02em;
+}
+.github { gap: 7px; padding: 6px 0; }
+.github:hover { text-decoration: underline; }
+footer { margin-top: clamp(68px, 8vw, 96px); border-top: 1px solid var(--rule); padding: 25px 0 38px; }
+footer > span, footer nav > :is(a, button) { color: var(--quiet); }
+footer nav { gap: clamp(16px, 2.4vw, 36px); }
+footer > span a, footer nav > :is(a, button) { text-decoration: underline; text-underline-offset: .2em; }
+footer > span a:hover, footer nav > :is(a, button):hover { text-decoration-thickness: 2px; }
+.policy { width: min(90%, 720px); margin: 90px auto; overflow-wrap: anywhere; }
+.policy h1 { margin-bottom: 24px; }
+.policy h2 { font-size: 28px; margin: 1.6em 0 .55em; letter-spacing: -.035em; }
+.policy code { font-size: .9em; }
+@media (max-width: 620px) {
+  footer { flex-direction: column-reverse; gap: 28px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

@@ -1,0 +1,13 @@
+---
+import FeedbackForm from "../components/FeedbackForm.astro";
+---
+<FeedbackForm title="Send feedback · Eyepatch" heading="Send feedback">
+  <label class="field">
+    <span class="label">Feedback</span>
+    <textarea name="message" rows="7" maxlength="5000" required placeholder="Bug report, feature request, or general musings about your experience using Eyepatch"></textarea>
+  </label>
+  <label class="field">
+    <span class="label">Your email <span class="hint">(optional, if you'd like a reply)</span></span>
+    <input type="email" name="email" autocomplete="email" maxlength="254">
+  </label>
+</FeedbackForm>

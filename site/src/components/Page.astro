@@ -1,0 +1,40 @@
+---
+import "../styles/site.css";
+const { title, description } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={new URL(Astro.url.pathname.replace(/(index)?\.html$/, ""), Astro.site)} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content="https://eyepatch.dev/art/poster.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/feedback/icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/feedback/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body>
+    <header class="masthead wrap">
+      <a class="brand" href="/" aria-label="Eyepatch home"><img src="/feedback/icon.svg" width="34" height="34" alt="" />eyepatch</a>
+      <a class="github" href="https://github.com/kevinmarr/eyepatch">
+        <svg width="21" height="21" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38l-.01-1.49c-2.23.49-2.7-.95-2.7-.95-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.22.83 1.22.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.7 7.7 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.74.54 1.49v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/>
+        </svg>GitHub
+      </a>
+    </header>
+    <main><slot /></main>
+    <footer class="wrap">
+      <span>Made by <a href="https://github.com/kevinmarr">Kevin Marr</a></span>
+      <nav aria-label="Footer">
+        <a href="https://github.com/kevinmarr/eyepatch">GitHub</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/feedback">Feedback</a>
+        <slot name="links" />
+      </nav>
+    </footer>
+  </body>
+</html>

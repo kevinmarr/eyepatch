@@ -20,10 +20,53 @@ export default {
       if (request.method === "GET" || request.method === "HEAD") return uninstalledPage(request, env, url);
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
     }
-    const res = await env.ASSETS.fetch(request);
+    const path = url.pathname.replace(/\/$/, "") || "/";
+    // Only serve HTML through its public route, including the dynamic forms above.
+    if (path === "/" || path === "/privacy") {
+      url.pathname = path === "/" ? "/index.html" : "/privacy.html";
+    } else if (path.endsWith(".html")) {
+      return new Response("Not found", { status: 404 });
+    }
+    const res = await env.ASSETS.fetch(new Request(url, request));
+    if (url.pathname === "/film.mp4" && res.status === 200) {
+      return withHeaders(await filmResponse(request, res));
+    }
     return withHeaders(res);
   },
 };
+
+// The assets binding can ignore Range and send the entire MP4. Native players
+// need a 206 response, including for Chrome's initial "bytes=0-" request.
+async function filmResponse(request, res) {
+  const headers = new Headers(res.headers);
+  headers.set("Accept-Ranges", "bytes");
+  const range = /^bytes=(\d*)-(\d*)$/i.exec(request.headers.get("Range") ?? "");
+  const validator = request.headers.get("If-Range");
+  if (request.method !== "GET" || !range || (!range[1] && !range[2]) ||
+      (validator && validator !== headers.get("ETag"))) {
+    return new Response(res.body, { headers });
+  }
+
+  const [, first, last] = range;
+  const length = Number(headers.get("Content-Length"));
+  // Keep normal playback streaming. Only slice the bundled file for seeks.
+  if (first === "0" && !last && length) {
+    headers.set("Content-Range", `bytes 0-${length - 1}/${length}`);
+    return new Response(res.body, { status: 206, headers });
+  }
+
+  const film = await res.blob();
+  const start = first ? Number(first) : Math.max(0, film.size - Number(last));
+  const end = first && last ? Math.min(Number(last), film.size - 1) : film.size - 1;
+  if (start > end) {
+    headers.set("Content-Range", `bytes */${film.size}`);
+    headers.set("Content-Length", "0");
+    return new Response(null, { status: 416, headers });
+  }
+  headers.set("Content-Range", `bytes ${start}-${end}/${film.size}`);
+  headers.set("Content-Length", String(end - start + 1));
+  return new Response(film.slice(start, end + 1), { status: 206, headers });
+}
 
 const CSP = [
   "default-src 'none'",
@@ -32,6 +75,7 @@ const CSP = [
   "style-src 'self'",
   "font-src 'self'",
   "img-src 'self'",
+  "media-src 'self' https://*.cloudflarestream.com",
   "connect-src 'self'",
   "form-action 'self'",
   "base-uri 'none'",

@@ -2,19 +2,22 @@
 # change it. Workers Builds runs the same tests before it deploys from main;
 # this shows a failure on the pull request, before merging.
 #
-# Like ci.yml: no secrets, read-only token, actions pinned to commits. The
-# tests need no packages, only the runner's Node.
+# Like ci.yml: no secrets, read-only token, actions pinned to commits.
 name: Site
 
 on:
   pull_request:
     paths:
       - "site/**"
+      - "PRIVACY.md"
+      - "store-assets/video/Eyepatch-Preview-1080p30.mp4"
       - ".github/workflows/site.yml"
   push:
     branches: [main]
     paths:
       - "site/**"
+      - "PRIVACY.md"
+      - "store-assets/video/Eyepatch-Preview-1080p30.mp4"
       - ".github/workflows/site.yml"
 
 permissions:
@@ -34,4 +37,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: node --version && node test.mjs
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm test
