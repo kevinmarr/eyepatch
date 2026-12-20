@@ -1,0 +1,61 @@
+---
+import Calendar from "./Calendar.astro";
+import Trail from "./Trail.astro";
+import "../styles/examples.css";
+
+const mods = [
+  { id: "search", prompt: "Hide sponsored results whenever I search Google." },
+  { id: "calendar", prompt: "Add a ‘Copy availability’ button to Google Calendar." },
+  { id: "wiki", prompt: "Add dark mode to Wikipedia." },
+];
+---
+<section class="examples" aria-label="Example mods">
+  <div class="demos wrap">
+    <Trail />
+    {mods.map(({ id, prompt }) => (
+      <article class="demo">
+        <h2 class="prompt">“{prompt}”</h2>
+        <div class="window" id={id}>
+          {id === "search" && (
+            <div class="search">
+              <div class="query">
+                <img src="/art/google.png" alt="Google" loading="lazy" />
+                <div>listening room ideas <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></div>
+              </div>
+              <div class="results">
+                <div class="sponsored" aria-hidden="true">
+                  <svg class="strike" preserveAspectRatio="none" viewBox="0 0 100 100">
+                    <path pathLength="1" d="M 98 12 Q 52 5 3 18 Q 0 19 3 20 L 95 36 Q 100 38 96 39 L 2 61 Q 0 63 4 64 L 96 81 Q 100 82 97 83 L 4 90" />
+                  </svg>
+                  <strong>Sponsored</strong>
+                  <div class="result"><small>Audio Loft</small><b>Shop home audio systems</b>Find the right speaker for your space.</div>
+                </div>
+                <div class="result">
+                  <img src="/art/room.webp" loading="lazy" alt="Sunlit listening room with a record collection" />
+                  <small>Still Life</small><b>Inside a Tokyo listening room</b>
+                  How a record collector turned a small apartment into a space for sound.
+                </div>
+                <div class="result"><small>Notes on Sound</small><b>Where to put your speakers</b>Five ways to get more from a small room.</div>
+              </div>
+            </div>
+          )}
+          {id === "calendar" && <Calendar />}
+          {id === "wiki" && ["daylight", "night"].map(theme => (
+              <div class:list={["wiki", theme]} aria-hidden={theme === "daylight" ? "true" : undefined}>
+                <div class="wiki-top"><strong>Wikipedia</strong><span>Article &nbsp; Talk &nbsp; History</span></div>
+                <div class="article">
+                  <figure>
+                    <img src="/art/kingfisher.jpg" alt="Azure kingfisher perched on a branch" loading="lazy" />
+                    <figcaption>Azure kingfisher<br/>JJ Harrison · CC BY 3.0</figcaption>
+                  </figure>
+                  <strong>Kingfisher</strong>
+                  <p><b>Kingfishers</b> are birds in the family Alcedinidae. They are known for their large heads, long, pointed bills and brilliant <em>plumage</em>.</p>
+                  <p>Most species live in tropical regions of <em>Africa</em>, <em>Asia</em> and <em>Oceania</em>.</p>
+                </div>
+              </div>
+          ))}
+        </div>
+      </article>
+    ))}
+  </div>
+</section>

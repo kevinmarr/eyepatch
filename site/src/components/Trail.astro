@@ -1,0 +1,209 @@
+<div class="trail" aria-hidden="true">
+  <svg width="100%" height="100%" fill="none">
+    <defs>
+      <mask id="reveal">
+        {Array.from({ length: 4 }, () => <path stroke="white" stroke-width="8" />)}
+      </mask>
+    </defs>
+    <path mask="url(#reveal)" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 9" />
+  </svg>
+  <img src="/art/mutiny.webp" width="369" height="329" alt="" />
+</div>
+
+<script>
+  const trail = document.querySelector<HTMLElement>(".trail")!;
+  const masks = [...trail.querySelectorAll<SVGPathElement>("mask path")];
+  const stitches = trail.querySelector("svg > path")!;
+  const flag = trail.querySelector("img")!;
+  const captain = document.querySelector<HTMLImageElement>(".browser-art .captain")!;
+  const demos = [...document.querySelectorAll<HTMLElement>(".window")];
+  const strike = document.querySelector<SVGPathElement>(".strike path")!;
+  const strokeLength = strike.getTotalLength();
+  const controls = [...document.querySelectorAll<HTMLButtonElement>(".slot"), document.querySelector<HTMLButtonElement>(".copy")!];
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const clamp = (n: number) => Math.min(1, Math.max(0, n));
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  type Point = { x: number; y: number };
+  const xy = ({x, y}: Point) => `${x} ${y}`;
+  const mix = (a: Point, b: Point, t: number) => ({
+    x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t,
+  });
+  let render: (scroll: number) => void;
+  let frame = 0;
+  let position = scrollY;
+  // Keep the full calendar available while someone is using its controls.
+  let usingCalendar = false;
+  demos[1].addEventListener("focusin", () => { usingCalendar = true; });
+
+  function measure() {
+    const root = trail.getBoundingClientRect();
+    const boxes = demos.map(demo => demo.getBoundingClientRect());
+    const [search, calendar, wiki] = boxes;
+    const point = (box: DOMRect, x: number, y: number) => ({
+      x: box.left - root.left + box.width * x, y: box.top - root.top + box.height * y,
+    });
+    const ink = strike.ownerSVGElement!.getBoundingClientRect();
+    const nib = (t: number) => {
+      const p = strike.getPointAtLength(t * strokeLength);
+      return point(ink, p.x / 100, p.y / 100);
+    };
+    const targets = controls.map(button => point(button.getBoundingClientRect(), .45, .55));
+    const edge = innerWidth - root.left - flag.offsetWidth - 4;
+    const radius = Math.hypot(wiki.width, wiki.height / 2);
+    const sweep = (t: number) => {
+      const cursor = point(wiki, 1 - t * radius / wiki.width, .5);
+      cursor.x = Math.min(cursor.x, edge);
+      return cursor;
+    };
+    const stacked = matchMedia("(max-width: 760px)").matches;
+
+    // Transform as the preview moves through the middle half of the viewport.
+    // Leave at least a third of the distance between previews for the flag.
+    const spacing = Math.min(calendar.top - search.top, wiki.top - calendar.top);
+    const half = Math.min(260, innerHeight * .26, spacing / 3);
+    const centers = boxes.map(box => Math.max(half + 40, scrollY + box.top + box.height/2 - innerHeight/2));
+    const [a, b, c] = centers;
+    const right = root.width + 12;
+    const departure = Math.max(0, a - half - 430);
+    const end = point(wiki, .62, 1);
+    const exit = { x: end.x + 38, y: end.y + 50 };
+    const gap1 = (search.bottom + calendar.top) / 2 - root.top;
+    const gap2 = (calendar.bottom + wiki.top) / 2 - root.top;
+    // The static flag is replaced at its tip as soon as it starts moving.
+    const art = captain.parentElement!.getBoundingClientRect();
+    const origin = point(art, 0, 0);
+    const tip = { x: origin.x + captain.offsetLeft, y: origin.y + captain.offsetTop + captain.offsetHeight * .62 };
+    const heroWidth = captain.offsetWidth;
+    const heroScale = reduced.matches ? 1 : heroWidth / flag.offsetWidth;
+    const start = point(search, .56, 0);
+    const loopX = search.width * 1.17;
+    const gap = search.top - art.bottom;
+    const bend = Math.min(root.width * .27, (edge - tip.x) * 1.8);
+    const enter = point(calendar, .31, 0);
+    const last = point(wiki, 1, 0);
+    const afterAd = point(search, .82, .74);
+    const routes = [
+      `M${xy(tip)} C${tip.x + bend} ${start.y - gap * 1.28} ${tip.x + bend * .45} ${start.y - gap} ${loopX + root.width * .14} ${start.y - gap * .8}
+       C${loopX - root.width * .12} ${start.y - gap * .58} ${loopX} ${start.y + gap * .05} ${loopX + root.width * .025} ${start.y - gap * .44}
+       C${loopX + root.width * .05} ${start.y - gap * .74} ${start.x + root.width * .07} ${start.y - gap * .96} ${xy(start)}
+       Q${start.x - 8} ${start.y + 42} ${xy(nib(0))}`,
+      `M${xy(afterAd)} C${afterAd.x + 245} ${gap1} ${enter.x - 205} ${gap1} ${xy(targets[0])}`,
+      `M${xy(targets[3])} C${Math.min(right + 125, edge)} ${gap2} ${last.x + 45} ${gap2} ${last.x + 24} ${last.y - 6}
+       Q${last.x + 17} ${last.y + 58} ${xy(sweep(0))}`,
+      `M${xy(sweep(1))} C-45 ${exit.y} ${exit.x - 235} ${exit.y - 40} ${xy(exit)}`,
+    ];
+    if (stacked) {
+      // Follow the margin past the prompt, turning only at the preview.
+      const side = Math.min(right, edge);
+      const aroundPrompt = (from: Point, top: number, to: Point) =>
+        `M${xy(from)} Q${side} ${from.y + 70} ${side} ${top - 90} Q${side} ${top + 30} ${xy(to)}`;
+      routes[0] = aroundPrompt(tip, start.y, nib(0));
+      routes[1] = aroundPrompt(afterAd, enter.y, targets[0]);
+      routes[2] = aroundPrompt(targets[3], last.y, sweep(0));
+    }
+    const lengths = masks.map((path, i) => {
+      path.setAttribute("d", routes[i]);
+      return path.getTotalLength();
+    });
+    stitches.setAttribute("d", routes.join(" "));
+
+    render = scroll => {
+      const progress = (center: number) => clamp((scroll - center + half) / (2 * half));
+      const google = progress(a);
+      const write = clamp(google / .68);
+      const collapse = ease(clamp((google - .72) / .28));
+      strike.style.visibility = write ? "visible" : "hidden";
+      strike.style.strokeDashoffset = String(1 - write);
+      demos[0].style.setProperty("--ad", String(1 - collapse));
+
+      if (scroll < b - half) usingCalendar = false;
+      const stamp = progress(b) * 4;
+      controls.forEach((button, index) => {
+        button.hidden = !usingCalendar && stamp < index + .12;
+      });
+      const dark = ease(progress(c));
+      demos[2].style.setProperty("--radius", `${dark * radius}px`);
+
+      // Dashes stay behind the previews. The cursor itself sits above them.
+      const intervals = [
+        [departure, a - half],
+        [a + half, b - half],
+        [b + half, c - half],
+        [c + half, c + half + 245],
+      ];
+      const distances = intervals.map(([from, to], i) => {
+        const distance = lengths[i] * ease(clamp((scroll - from) / (to - from)));
+        // The first route is already printed on the page at rest.
+        if (i > 0) masks[i].setAttribute("stroke-dasharray", `${distance} ${lengths[i] + 1}`);
+        return distance;
+      });
+      const travel = (i: number) => masks[i].getPointAtLength(distances[i]);
+      let cursor: Point;
+      let scale = 1;
+      if (scroll < a - half) {
+        cursor = travel(0);
+        scale = 1 + (heroScale - 1) * (1 - ease(clamp(distances[0] / heroWidth)));
+      } else if (google < 1) {
+        cursor = mix(nib(write), afterAd, collapse);
+      } else if (scroll < b - half) {
+        cursor = travel(1);
+      } else if (stamp < 4) {
+        const i = Math.floor(stamp);
+        const beat = stamp - i;
+        cursor = mix(targets[i], targets[Math.min(i + 1, 3)], ease(clamp((beat - .24)/.76)));
+        scale = 1 - .22 * Math.sin(Math.PI * clamp(beat / .28));
+      } else if (scroll < c - half) {
+        cursor = travel(2);
+      } else if (dark < 1) {
+        cursor = sweep(dark);
+      } else {
+        cursor = travel(3);
+      }
+      const moving = !reduced.matches && scroll > departure;
+      captain.style.visibility = moving ? "hidden" : "visible";
+      flag.style.opacity = moving ? "1" : "0";
+      flag.style.transform = `translate(${cursor.x}px, ${cursor.y}px) translate(0, -62%) scale(${scale})`;
+    };
+    schedule();
+  }
+
+  function draw() {
+    frame = 0;
+    if (reduced.matches) {
+      render(Infinity);
+      return;
+    }
+    // Ease abrupt mouse-wheel steps while keeping the choreography reversible.
+    const delta = scrollY - position;
+    position = Math.abs(delta) < .5 || Math.abs(delta) > innerHeight ? scrollY : position + delta * .24;
+    render(position);
+    if (position !== scrollY) schedule();
+  }
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(draw);
+  }
+  const resize = new ResizeObserver(measure);
+  resize.observe(trail);
+  resize.observe(document.querySelector(".intro")!);
+  window.addEventListener("resize", measure);
+  reduced.addEventListener("change", measure);
+  window.addEventListener("scroll", schedule, { passive: true });
+  measure();
+</script>
+
+<style>
+  .trail { position: absolute; inset: 0; pointer-events: none; }
+  .trail svg { overflow: visible; }
+  .trail img {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 2;
+    width: clamp(41px, 5.5vw, 64px);
+    height: auto;
+    transform-origin: 0 62%;
+    filter: drop-shadow(0 0 2px #fffd);
+  }
+  @media (max-width: 480px) { .trail img { width: 9vw; } }
+  @media (prefers-reduced-motion: reduce) { .trail { display: none; } }
+</style>

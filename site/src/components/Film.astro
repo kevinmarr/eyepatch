@@ -1,0 +1,48 @@
+---
+const src = import.meta.env.PUBLIC_FILM_URL || "/film.mp4";
+---
+<a class="watch" href={src} aria-haspopup="dialog">
+  <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+    <circle cx="10" cy="10" r="8.75" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M8 6.4 13.5 10 8 13.6Z" fill="currentColor"/>
+  </svg>
+  Watch the video
+</a>
+<dialog class="film" aria-label="A tiny mutiny, the Eyepatch launch film">
+  <form method="dialog">
+    <button aria-label="Close video" autofocus>
+      <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg>
+    </button>
+  </form>
+  <video width="1920" height="1080" playsinline controls preload="none"
+    src={src} aria-label="A tiny mutiny" aria-describedby="film-description"></video>
+  <p id="film-description" hidden>
+    A cursor raises a pirate flag and breaks away from a crowd. With a prompt, it replaces YouTube recommendations
+    with chapters, turns cooking times into clickable timers, and gives several websites a dark mode.
+    The film has music and sound effects, with no dialogue.
+  </p>
+</dialog>
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>(".film")!;
+  const film = dialog.querySelector("video")!;
+  document.querySelector(".watch")!.addEventListener("click", event => {
+    if (event instanceof MouseEvent && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
+    event.preventDefault();
+    dialog.showModal();
+    film.play().catch(() => { /* Native controls remain available. */ });
+  });
+  dialog.addEventListener("click", event => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener("close", () => film.pause());
+</script>
+<style>
+  .watch { display: inline-flex; align-items: center; gap: 6px; padding-block: 10px; font-size: 14px; color: #535250; text-decoration: none; }
+  .watch:hover { color: var(--ink); text-decoration: underline; }
+  .film { padding: 0; width: min(92vw, 960px, 152dvh); background: transparent; border: 0; overflow: visible; }
+  .film::backdrop { background: #111114df; }
+  form { position: absolute; right: 0; bottom: 100%; }
+  button { color: white; padding: 9px; }
+  video { display: block; width: 100%; height: auto; background: black; border-radius: 10px; }
+  :global(html:has(.film[open])) { overflow: hidden; }
+</style>

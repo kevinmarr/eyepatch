@@ -1,0 +1,90 @@
+---
+import Page from "../components/Page.astro";
+import BrowserArt from "../components/BrowserArt.astro";
+import Film from "../components/Film.astro";
+import Examples from "../components/Examples.astro";
+import Credits from "../components/Credits.astro";
+import "../styles/home.css";
+
+const headline = "Change any website with a prompt.";
+const examples = "Customize styling, remove distractions, add features.";
+const description = `${headline} ${examples}`;
+const store = "https://chromewebstore.google.com/detail/ilbbppjdddgjalodmdcmgdigaakgblpe?utm_source=eyepatch.dev&utm_medium=referral&utm_campaign=homepage";
+const providers = ["claude-acp", "codex-acp", "gemini", "grok-build"];
+---
+<Page title="Eyepatch — Make the web yours." description={description}>
+  <section class="intro wrap">
+    <div class="pitch">
+      <h1>Make the web yours.</h1>
+      <p>{headline} <span>{examples}</span></p>
+      <div class="actions">
+        <a class="install" href={store}>
+          <span>
+            <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="currentColor">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M21.8 7H12a5 5 0 0 0-4.96 4.35L3.1 4.53A11.55 11.55 0 0 1 21.8 7ZM2.43 5.49l4.98 8.65a5 5 0 0 0 6.44 2.5L9.94 23.4A11.6 11.6 0 0 1 2.43 5.49ZM11.1 23.56l5.23-9.06A5 5 0 0 0 15 8h7.89A11.6 11.6 0 0 1 11.1 23.56Z"/>
+            </svg>
+            Add to Chrome
+          </span>
+        </a>
+        <Film />
+      </div>
+      <span class="free">Free and <a href="https://github.com/kevinmarr/eyepatch">open source</a></span>
+    </div>
+    <BrowserArt />
+  </section>
+  <Examples />
+  <section class="providers wrap">
+    <div>
+      <h2>Free. Bring your own AI.</h2>
+      <p>Eyepatch plugs into your existing Claude, ChatGPT, Gemini, or Grok subscription. Leverage the best models available without paying for another service.</p>
+    </div>
+    <div class="logos" aria-hidden="true">
+      {providers.map((file) => <img width="40" height="40" loading="lazy" src={`/art/${file}.svg`} alt="" />)}
+    </div>
+  </section>
+  <section class="faq wrap">
+    <h2>Questions</h2>
+    <div>
+      <details>
+        <summary>Is it really free?</summary>
+        <p>Yep. Eyepatch is free and open source. You bring your own AI account (some providers even offer free tiers). I built Eyepatch for fun.</p>
+      </details>
+      <details>
+        <summary>Do I need to know how to code?</summary>
+        <p>No. You describe to your AI what you’d like to change, and the AI does all the work. You don't need any experience with coding agents.</p>
+      </details>
+      <details>
+        <summary>What's the difference between Eyepatch and existing Chrome sidebars from OpenAI, Anthropic, etc.?</summary>
+        <p>Those sidebars don't modify sites. They are purely AI chatbots. Eyepatch is a programmer who customizes sites for you.</p>
+      </details>
+      <details>
+        <summary>What's the difference between Eyepatch and Tampermonkey?</summary>
+        <p>Tampermonkey is a classic userscript manager, without AI chat. You have to code the userscripts yourself, or install someone else's. Eyepatch lets you build your own directly in Chrome using AI.</p>
+      </details>
+      <details>
+        <summary>Does my AI run every time I visit the modified site?</summary>
+        <p>No. Your AI writes a little program called a mod that applies to a site or group of sites. Eyepatch saves it on your computer and Chrome runs it when you visit those sites. You can turn mods off, too.</p>
+      </details>
+      <details>
+        <summary>Can other people see my changes?</summary>
+        <p>No. Mods are only visible on <i>your</i> computer. Actions you take on the site, like posting a comment or sending an email, are still real.</p>
+      </details>
+      <details>
+        <summary>What can my AI see? And does Eyepatch collect any data about me?</summary>
+        <p>Your AI can read the tabs where you start Eyepatch chats and pages it opens to test a mod. It can also read all Eyepatch mods on your computer. Your AI provider’s privacy terms apply.</p>
+        <p>Eyepatch does not collect anything about you: your identity, browsing activity, page content, agent chats, or mods. It does not collect analytics, usage data, or error logs.</p>
+        <p>For more details, read the <a href="/privacy">privacy policy</a>.</p>
+      </details>
+      <details>
+        <summary>Why do I need a companion app?</summary>
+        <p>Eyepatch Agent Bridge is needed to connect Chrome to your AI provider without paying expensive API rates. It also allows Eyepatch to run completely locally, which is best for your privacy (and for my wallet in avoiding cloud compute costs).</p>
+      </details>
+      <details>
+        <summary>Do I own the code? Where is it stored?</summary>
+        <p>Absolutely. Mods are just .user.js and .user.css files. And unlike typical userscript managers, in Eyepatch they live directly in your computer's file system, making them easy to inspect, edit, and back up.</p>
+      </details>
+    </div>
+  </section>
+  <Credits slot="links" />
+</Page>

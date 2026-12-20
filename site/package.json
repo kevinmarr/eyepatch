@@ -3,11 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "test": "node test.mjs"
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm test && wrangler deploy",
+    "test": "npm run build && node test.mjs",
+    "build": "astro build && node film.mjs",
+    "test:browser": "node test-browser.mjs"
   },
   "devDependencies": {
+    "astro": "^7.5.2",
     "wrangler": "^4.173.1"
   }
 }

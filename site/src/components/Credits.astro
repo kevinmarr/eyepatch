@@ -1,0 +1,23 @@
+<button id="credits" aria-haspopup="dialog">Credits</button>
+<dialog id="attribution" aria-labelledby="credits-title">
+  <form method="dialog"><button aria-label="Close credits" autofocus>
+    <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg>
+  </button></form>
+  <h2 id="credits-title">Credits</h2>
+  <p>The film and demos use reconstructions of familiar websites.</p>
+  <p><a href="https://commons.wikimedia.org/wiki/File:Alcedo_azurea_-_Julatten.jpg">Azure kingfisher</a> by <a href="https://www.jjharrison.com.au/">JJ Harrison</a>, cropped and resized under <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</p>
+  <p><a href="https://commons.wikimedia.org/wiki/File:Wikipedia-logo-v2.svg">Wikipedia puzzle globe</a> by the Wikimedia Foundation, based on work by Nohat and a concept by Paullusmagnus. Resized under <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>. Wikipedia and its globe are trademarks of the Wikimedia Foundation.</p>
+  <p><a href="https://github.com/kevinmarr/eyepatch/blob/main/store-assets/video/Credits.txt">Full film credits</a> and <a href="https://github.com/kevinmarr/eyepatch/blob/main/store-assets/Credits.txt">artwork sources</a>.</p>
+</dialog>
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>("#attribution")!;
+  document.querySelector("#credits")!.addEventListener("click", () => dialog.showModal());
+</script>
+<style>
+  dialog { width: min(90%, 500px); border: none; border-radius: 22px; padding: 32px; color: var(--ink); background: var(--paper); font-size: 16px; }
+  dialog::backdrop { background: #1119; }
+  dialog h2 { font-size: 34px; margin-bottom: 24px; }
+  form { float: right; }
+  form button { padding: 6px; display: block; }
+  dialog p a { text-decoration: underline; }
+</style>
