@@ -60,7 +60,6 @@ export default defineConfig({
             "mods/install-from-the-web",
             "mods/other-managers",
             "mods/reference",
-            "mods/userscript-support",
           ],
         },
         { label: "Prompting tips", items: ["tips/asking-for-changes", "tips/fixing-a-broken-mod", "tips/what-mods-cant-do"] },
