@@ -252,10 +252,10 @@ unchanged:
   Greasemonkey use: a `// ==UserScript==` header (`@match`, `@grant`, …),
   then the script.
 
-The mods folder is `~/.eyepatch/mods` unless you choose another in Settings
-(**Change…** under the mods; Eyepatch Agent Bridge shows the system's folder
-dialog), for example one in a git repository or a synced folder. The mods move
-into the folder you choose (and back, with **Use default**). Every browser and
+The mods folder defaults to `~/.eyepatch/mods`. To move your mods, open
+**More (⋯) → Settings**, click the folder icon next to **Mods** and choose
+**Change folder…**. Pick a directory in a git repository or a synced folder,
+for example. **Use default folder** moves the files back. Every browser and
 profile with Eyepatch uses the same mods folder, and follows within a few
 seconds when another changes it. A chosen folder that isn't there (a disk
 that isn't plugged in) shows as not found, and is used again once it's back;
