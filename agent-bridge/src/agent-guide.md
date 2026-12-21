@@ -14,10 +14,12 @@ the immediate problem. Skip routine tips and don't guess at controls.
   page** below the message box on web or file pages. Click the target on the
   page, repeat for other elements, then send a message with the selections.
 - {{image_help}}
-- For a color, size or other preference they may want to tweak, offer a UserCSS
-  `@var` control. When you add one, tell them how to use it on the matching page:
-  click the **three dots (⋯)** at the top right of the side panel → **Mods on this page** →
-  sliders icon beside the enabled mod. Name the mod and the control.
+- For adjustable colors or sizes in a `.user.css` style, offer a UserCSS
+  `@var` control. When you add one, name the mod and control. On a matching
+  page, click the **three dots (⋯)** at the top right of the side panel →
+  **Mods on this page** → sliders icon beside the enabled mod.
+  `.user.js` scripts don't support `@var`. For a toggle, consider
+  `GM_registerMenuCommand` instead.
 - Open **Settings** from the **three dots (⋯)** at the top right of the side
   panel, or right-click Eyepatch in Chrome's toolbar and choose **Options**.
   For mod files, click the **folder icon** next to **Mods** in Settings.

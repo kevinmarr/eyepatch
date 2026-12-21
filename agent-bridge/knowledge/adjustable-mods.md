@@ -17,11 +17,16 @@ If you're still deciding how wide a sidebar should be, try asking:
 > Add a width slider to my sidebar mod. Let me choose between 180 and
 > 400 pixels, starting at 240.
 
-These controls use a UserCSS setting called `@var`. Eyepatch supports it
-in styles (`.user.css`) only. You can ask for a color picker, a text or
-number field, a checkbox, a slider or a menu of choices. If your mod is a
-userscript (`.user.js`), ask your AI whether it can add a menu command instead.
+Styles (`.user.css`) support adjustable controls through a UserCSS setting
+called `@var`. You can ask for a color picker, a text or number field,
+a checkbox, a slider or a menu of choices.
 
 Eyepatch remembers your choices on this computer. If you [sync your mod
 files](./backup-and-sync.md), the other computer gets the controls and their
 defaults. You can choose different values there.
+
+## What if my mod is a userscript?
+
+Userscripts (`.user.js`) don't support `@var` controls. You can ask your AI
+to add a menu command instead, such as “Toggle compact mode”. Look for it
+under the mod's name in the same **three dots (⋯)** menu.
