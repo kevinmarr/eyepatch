@@ -23,7 +23,7 @@ use crate::extension::{CallResult, Extension};
 use crate::files::write_atomic;
 use crate::matching::mod_applies;
 use crate::modfile::is_mod_file;
-use crate::mods::{load_mods, AGENT_GUIDE};
+use crate::mods::{agent_guide, load_mods};
 use crate::rpc::{RpcConn, RpcError};
 use crate::tools::{BrowserCall, ToolRoute, ToolServer};
 
@@ -150,7 +150,7 @@ fn attr(s: &str) -> String {
 /// Session params plus the agent guide as the system prompt, for agents that take one.
 fn with_guide(agent: &AgentProcess, mut params: Value) -> Value {
     if agent.system_prompt() {
-        params["systemPrompt"] = json!({ "mode": "append", "content": [{ "type": "text", "text": AGENT_GUIDE }] });
+        params["systemPrompt"] = json!({ "mode": "append", "content": [{ "type": "text", "text": agent_guide(agent.images()) }] });
     }
     params
 }
@@ -1051,7 +1051,7 @@ impl Chats {
             let mut prompt = vec![json!({ "type": "text", "text": format!("{context}{}{text}", picked_context(&elements)) })];
             sent_guide = std::mem::take(&mut chat.borrow_mut().guide_pending);
             if sent_guide {
-                prompt.insert(0, json!({ "type": "text", "text": format!("<instructions>\n{AGENT_GUIDE}</instructions>\n") }));
+                prompt.insert(0, json!({ "type": "text", "text": format!("<instructions>\n{}\n</instructions>\n", agent_guide(agent.images())) }));
             }
             prompt.extend(images.iter().map(|i| json!({ "type": "image", "mimeType": i["mimeType"], "data": i["data"] })));
             let conn: Rc<RpcConn> = agent.conn().ok_or(Failure::from("The agent restarted"))?;

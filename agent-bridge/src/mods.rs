@@ -593,7 +593,17 @@ pub fn watch_dir(dir: PathBuf, on_change: impl Fn() + 'static) {
 
 /// Given to the agent as its system prompt (see `Chats::create_session`), so
 /// CLAUDE.md and AGENTS.md in the mods folder are the user's own.
-pub const AGENT_GUIDE: &str = include_str!("agent-guide.md");
+const AGENT_GUIDE: &str = include_str!("agent-guide.md");
+
+/// Match the side panel's attachment controls to the agent's ACP capabilities.
+pub fn agent_guide(images: bool) -> String {
+    let image_help = if images {
+        "If a visual reference would help, suggest pasting a screenshot into the message box, dropping it on the panel or using **Attach images** (paperclip)."
+    } else {
+        "This chat cannot accept images. Don't ask for uploads. If needed, ask for a description instead."
+    };
+    AGENT_GUIDE.replace("{{image_help}}", image_help)
+}
 
 /// SHA-256 of every guide earlier versions wrote to CLAUDE.md and AGENTS.md.
 /// A copy that still matches one wasn't edited, so it's removed. Frozen: the
@@ -650,6 +660,16 @@ mod tests {
         let b64 = base64::engine::general_purpose::STANDARD.encode(Md5::digest(body));
         assert!(check_integrity(&format!("https://x/a.js#md5-{b64}"), body).is_ok());
         assert!(check_integrity("https://x/a.js", body).is_ok());
+    }
+
+    #[test]
+    fn image_help_matches_agent_capabilities() {
+        for images in [true, false] {
+            let guide = super::agent_guide(images);
+            assert!(!guide.contains("{{image_help}}"));
+            assert_eq!(guide.contains("Attach images"), images);
+            assert_eq!(guide.contains("cannot accept images"), !images);
+        }
     }
 
     #[test]
