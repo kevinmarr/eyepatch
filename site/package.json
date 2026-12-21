@@ -2,6 +2,7 @@
   "name": "eyepatch-site",
   "private": true,
   "type": "module",
+  "packageManager": "npm@11.18.0",
   "scripts": {
     "dev": "npm run build && wrangler dev",
     "deploy": "npm test && wrangler deploy",
