@@ -45,6 +45,14 @@ Each step can ship independently once its dependencies are in place.
    private URLs, credentials and transcripts. Reuse the existing feedback
    form, keeping draft text out of URLs. Verify cancellation, editing and
    that submission requires the user's explicit Send action.
+7. **Documentation consolidation.** Audit the root README against the
+   published help articles. Move missing user guidance into the knowledge
+   base before removing duplicates. Keep a short introduction and links to
+   the website, store and help, then focus the README on architecture, local
+   setup, development, testing and releases. Document each fact in one
+   authoritative place wherever practical. Link to it or generate other
+   views from it. Explain where future updates belong in `AGENTS.md` and
+   check links from the repository, website, privacy policy and extension.
 
 ## First articles
 
