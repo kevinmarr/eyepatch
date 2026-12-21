@@ -1,0 +1,17 @@
+---
+title: How mods work
+description: What a mod is, why styles update live while scripts reload, and where Chrome won’t let mods run.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<Aside type="note" title="Article outline">
+  Outline stub for reviewing structure and navigation. Full prose will be written once the site layout is finalized.
+</Aside>
+
+## Planned sections
+
+- **One file per feature** — Mods are plain `.user.css` (UserCSS) or `.user.js` (userscript) files in standard formats compatible with Stylus, Tampermonkey, and Violentmonkey.
+- **Why styles hot-swap while scripts reload** — CSS changes apply live across open matching tabs; JS changes reload the tab whose agent made the change once the turn finishes (other tabs pick it up on next load).
+- **Always on without the side panel** — Mods are registered as Chrome user scripts and keep running even when the side panel is closed or Chrome restarts.
+- **Where Chrome blocks mods** — Why `chrome://` pages, browser settings, and the Chrome Web Store can’t be modified.

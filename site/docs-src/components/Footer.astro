@@ -1,0 +1,66 @@
+---
+import Pagination from "virtual:starlight/components/Pagination";
+---
+
+<footer class="ep-footer">
+  <Pagination />
+  <div class="ep-footer-bar">
+    <p class="ep-footer-credit">
+      Made by <a href="https://github.com/kevinmarr">Kevin Marr</a>
+    </p>
+    <nav class="ep-footer-links" aria-label="Footer">
+      <a href="https://eyepatch.dev">eyepatch.dev</a>
+      <a href="https://github.com/kevinmarr/eyepatch">GitHub</a>
+      <a href="https://eyepatch.dev/privacy">Privacy</a>
+      <a href="/feedback">Feedback</a>
+    </nav>
+  </div>
+</footer>
+
+<style>
+  .ep-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 2.25rem;
+    margin-top: 2.75rem;
+  }
+  .ep-footer-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--ep-line-subtle);
+    font-family: var(--ep-mono);
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    letter-spacing: -0.015em;
+    color: var(--ep-text-muted);
+  }
+  .ep-footer-credit {
+    margin: 0;
+  }
+  .ep-footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+  }
+  .ep-footer-bar a {
+    color: var(--ep-text-muted);
+    text-decoration: underline;
+    text-decoration-color: var(--ep-line);
+    text-underline-offset: 0.22em;
+    transition: color 0.12s ease, text-decoration-color 0.12s ease;
+  }
+  .ep-footer-bar a:hover {
+    color: var(--ep-text);
+    text-decoration-color: var(--ep-text);
+  }
+  @media (max-width: 36rem) {
+    .ep-footer-bar {
+      flex-direction: column-reverse;
+      align-items: flex-start;
+    }
+  }
+</style>

@@ -1,0 +1,18 @@
+---
+title: Userscript & UserCSS compatibility
+description: Reference for users migrating from Tampermonkey, Violentmonkey, or Stylus.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<Aside type="note" title="Article outline">
+  Outline stub for reviewing structure and navigation. Full prose will be written once the site layout is finalized.
+</Aside>
+
+## Planned sections
+
+- **Matching and placement** — `@match`, `@exclude-match`, `@include`, `@exclude`, `@run-at`, `@noframes`, and `@-moz-document` conditions.
+- **Execution worlds and `unsafeWindow`** — Default isolated world vs. page world (`@inject-into page|content`, `@sandbox`), and JSON-bridge tradeoffs for `unsafeWindow`.
+- **Supported `GM_*` / `GM.*` APIs** — Storage, `xmlhttpRequest`, menu commands, tabs, notifications, downloads, cookies, clipboard, resources, and `info` / `log`.
+- **UserCSS `@var` types** — Supported variable controls (`color`, `text`, `checkbox`, `number`, `range`, `select`) mapped to CSS custom properties.
+- **Limitations** — Unsupported `GM_*` functions and no CSS preprocessors (`stylus`, `less`).

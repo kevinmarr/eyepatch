@@ -1,3 +1,4 @@
+// eyepatch.dev/docs: Starlight documentation site (built into dist/docs).
 // eyepatch.dev/feedback: a form whose messages are emailed to us.
 // eyepatch.dev/uninstalled: what Chrome opens after Eyepatch is removed. The
 // same form, asking why, then how to uninstall Eyepatch Agent Bridge too.
@@ -8,6 +9,9 @@ const FALLBACK = "Couldn't send it. Try again, or email support@eyepatch.dev.";
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/docs" || url.pathname.startsWith("/docs/")) {
+      return docsResponse(request, env, url);
+    }
     if (url.pathname === "/feedback" || url.pathname === "/feedback/") {
       if (request.method === "POST") return submit(request, env, url).catch((e) => {
         console.error("feedback:", e);
@@ -38,13 +42,54 @@ const CSP = [
   "frame-ancestors 'none'",
 ].join("; ");
 
-function withHeaders(res, extra = {}) {
+const DOCS_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+const STATIC_EXT_RE = /\.(?:js|mjs|cjs|css|svg|png|jpe?g|webp|gif|ico|woff2?|ttf|json|xml|txt|wasm|pf_meta|pf_index|pf_fragment)$/i;
+
+function withHeaders(res, extra = {}, csp = CSP) {
   const out = new Response(res.body, res);
-  out.headers.set("Content-Security-Policy", CSP);
+  out.headers.set("Content-Security-Policy", csp);
   out.headers.set("X-Content-Type-Options", "nosniff");
   out.headers.set("Referrer-Policy", "no-referrer");
   for (const [k, v] of Object.entries(extra)) out.headers.set(k, v);
   return out;
+}
+
+export async function docsResponse(request, env, url) {
+  if (url.pathname === "/docs") {
+    return new Response(null, {
+      status: 301,
+      headers: {
+        Location: `/docs/${url.search}`,
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+      },
+    });
+  }
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+  }
+  let res = await env.ASSETS.fetch(request);
+  if (res.status === 404 && !STATIC_EXT_RE.test(url.pathname)) {
+    const notFound = await env.ASSETS.fetch(new Request(new URL("/docs/404.html", url), { method: "GET" }));
+    if (notFound.ok) {
+      const body = request.method === "HEAD" ? null : notFound.body;
+      res = new Response(body, {
+        status: 404,
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      });
+    }
+  }
+  return withHeaders(res, {}, DOCS_CSP);
 }
 
 /** A page with the form, with Turnstile's public key filled in. */

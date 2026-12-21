@@ -1,0 +1,17 @@
+---
+title: Your tab, workspaces, and background work
+description: What the collapsed Eyepatch tab group does, why Chrome shows a debugging bar, and how badges and notifications work.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<Aside type="note" title="Article outline">
+  Outline stub for reviewing structure and navigation. Full prose will be written once the site layout is finalized.
+</Aside>
+
+## Planned sections
+
+- **The collapsed “Eyepatch” tab group** — Each active turn opens a background workspace tab mirroring your viewport so the agent can reload, navigate, and inspect without disrupting your tab.
+- **Why Chrome shows “Eyepatch started debugging this browser”** — Triggered briefly when capturing background/multi-width screenshots, waking a frozen workspace tab, or holding viewport width during a resize; the agent never gets raw debugger access and cannot see unrelated tabs.
+- **Working across multiple tabs** — One chat per tab, running concurrently, closing when the tab closes while remaining saved in `~/.eyepatch/sessions/`.
+- **Toolbar badge states and notifications** — What `!`, `•••`, `✓`, and gray mod counts mean at a glance, and how clicking a Chrome notification returns you to the tab.

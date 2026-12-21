@@ -1,0 +1,130 @@
+---
+import DraftContentNotice from "virtual:starlight/components/DraftContentNotice";
+
+const { data } = Astro.locals.starlightRoute.entry;
+const { title = data.title, tagline, actions = [] } = data.hero || {};
+---
+
+<div class="ep-hero">
+  <h1 id="_top" data-page-title set:html={title} />
+  {data.draft && <DraftContentNotice />}
+  {tagline && <p class="ep-hero-tagline" set:html={tagline} />}
+  {
+    actions.length > 0 && (
+      <div class="ep-hero-actions">
+        {actions.map(({ attrs: { class: className, ...attrs } = {}, link: href, text, variant }) => (
+          <a
+            {href}
+            class:list={[
+              "ep-hero-btn",
+              variant === "primary" ? "ep-hero-btn-primary" : "ep-hero-btn-secondary",
+              className,
+            ]}
+            {...attrs}
+          >
+            {text}
+          </a>
+        ))}
+      </div>
+    )
+  }
+</div>
+
+<style>
+  .ep-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    padding: 0.25rem 0 1.85rem;
+    border-bottom: 1px solid var(--ep-line-subtle);
+  }
+  .ep-hero h1 {
+    margin: 0;
+    font-family: var(--ep-font);
+    font-size: clamp(2rem, 4vw, 2.65rem);
+    font-weight: 560;
+    line-height: 1.08;
+    letter-spacing: -0.045em;
+    color: var(--ep-text);
+  }
+  .ep-hero-tagline {
+    margin: 0;
+    max-width: 58ch;
+    font-size: 1.02rem;
+    line-height: 1.6;
+    color: var(--ep-text-muted);
+  }
+  .ep-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+  }
+  .ep-hero-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    padding: 0 18px;
+    border-radius: 10px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    text-decoration: none;
+    transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+  }
+  /* Signature hatched-shadow ink button matching eyepatch.dev's primary CTA */
+  .ep-hero-btn-primary {
+    isolation: isolate;
+    background: transparent;
+    color: var(--ep-bg);
+    border: 1.5px solid transparent;
+  }
+  .ep-hero-btn-primary::before {
+    content: "";
+    position: absolute;
+    inset: -1.5px;
+    border-radius: 10px;
+    border: 1.5px solid var(--ep-text);
+    background: repeating-linear-gradient(
+      130deg,
+      var(--ep-bg) 0 2px,
+      var(--ep-hatch) 2px 2.8px
+    );
+    transform: translate(3px, 3.5px);
+    z-index: -2;
+    transition: transform 0.12s ease;
+  }
+  .ep-hero-btn-primary::after {
+    content: "";
+    position: absolute;
+    inset: -1.5px;
+    border-radius: 10px;
+    background: var(--ep-text);
+    border: 1.5px solid var(--ep-text);
+    z-index: -1;
+  }
+  .ep-hero-btn-primary:hover {
+    transform: translate(-0.5px, -0.5px);
+  }
+  .ep-hero-btn-primary:hover::before {
+    transform: translate(3.5px, 4px);
+  }
+  .ep-hero-btn-primary:active {
+    transform: translate(2.5px, 3px);
+  }
+  .ep-hero-btn-primary:active::before {
+    transform: translate(0, 0);
+  }
+  .ep-hero-btn-secondary {
+    background: var(--ep-bg-elevated);
+    color: var(--ep-text);
+    border: 1px solid var(--ep-line);
+  }
+  .ep-hero-btn-secondary:hover {
+    border-color: var(--ep-text);
+    background: var(--ep-surface);
+  }
+</style>

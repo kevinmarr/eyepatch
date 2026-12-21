@@ -1,7 +1,7 @@
 // The feedback form's server side, with Turnstile, email and the rate limiter faked.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { submit, subjectLine, uninstalledPage } from "./src/index.js";
+import worker, { submit, subjectLine, uninstalledPage } from "./src/index.js";
 
 const url = new URL("https://eyepatch.dev/feedback");
 let sent, humans, allowed;
@@ -38,6 +38,7 @@ r = await post({ reason: "no-bridge", from: "uninstalled" });
 assert.equal(r.status, 200);
 assert.equal(sent.subject, "Uninstall feedback: I didn't want to install Eyepatch Agent Bridge");
 r = await post({ reason: "other", message: "Too slow", from: "uninstalled" });
+assert.equal(r.status, 200);
 assert.equal(sent.subject, "Uninstall feedback: Other: Too slow");
 assert.equal((await post({ reason: "other", message: " ", from: "uninstalled" })).status, 400);
 assert.equal((await post({ reason: "toString", from: "uninstalled" })).status, 400);
@@ -89,3 +90,39 @@ for (const os of ["mac", "win", "linux", "cros", ""]) {
 }
 
 console.log("uninstalled page: ok");
+
+// Docs routing, redirects, CSP, method guards, and 404 fallback.
+const docsAssets = {
+  fetch: async (req) => {
+    const path = new URL(req.url).pathname;
+    if (path === "/feedback.html") return new Response(await readFile(new URL("./public/feedback.html", import.meta.url)));
+    if (path === "/docs/") return new Response("<!doctype html><title>Docs</title>", { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    if (path === "/docs/404.html") return new Response("<!doctype html><title>Not found</title>", { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    return new Response("Not found", { status: 404 });
+  },
+};
+const docsEnv = { ...env, ASSETS: docsAssets, TURNSTILE_SITE_KEY: "site-key" };
+
+const redirectRes = await worker.fetch(new Request("https://eyepatch.dev/docs?q=mods"), docsEnv);
+assert.equal(redirectRes.status, 301);
+assert.equal(redirectRes.headers.get("Location"), "/docs/?q=mods");
+
+const docsIndexRes = await worker.fetch(new Request("https://eyepatch.dev/docs/"), docsEnv);
+assert.equal(docsIndexRes.status, 200);
+assert.match(docsIndexRes.headers.get("Content-Security-Policy"), /'wasm-unsafe-eval'/);
+assert.equal(docsIndexRes.headers.get("X-Content-Type-Options"), "nosniff");
+assert.equal(docsIndexRes.headers.get("Referrer-Policy"), "no-referrer");
+
+const docsNotFoundRes = await worker.fetch(new Request("https://eyepatch.dev/docs/does-not-exist"), docsEnv);
+assert.equal(docsNotFoundRes.status, 404);
+assert.match(await docsNotFoundRes.text(), /Not found/);
+assert.match(docsNotFoundRes.headers.get("Content-Security-Policy"), /'wasm-unsafe-eval'/);
+
+const docsPostRes = await worker.fetch(new Request("https://eyepatch.dev/docs/", { method: "POST" }), docsEnv);
+assert.equal(docsPostRes.status, 405);
+
+const feedbackGetRes = await worker.fetch(new Request("https://eyepatch.dev/feedback"), docsEnv);
+assert.equal(feedbackGetRes.status, 200);
+assert.doesNotMatch(feedbackGetRes.headers.get("Content-Security-Policy"), /'unsafe-inline'/);
+
+console.log("docs routing: ok");

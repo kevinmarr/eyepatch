@@ -1,0 +1,18 @@
+---
+title: Agents, subscriptions, and models
+description: Supported AI providers, reusing browser sign-ins, managed agent installs, modes, and resuming chats.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<Aside type="note" title="Article outline">
+  Outline stub for reviewing structure and navigation. Full prose will be written once the site layout is finalized.
+</Aside>
+
+## Planned sections
+
+- **Supported AI subscriptions** — Claude (via Claude Code), ChatGPT (via Codex), Gemini (via Antigravity), and Grok (via Grok Build), including which work with free tiers.
+- **Reusing your existing authentication** — Eyepatch doesn’t manage credentials or bill you; it uses your existing browser sign-in.
+- **Managed installs and auto-updates** — Why Eyepatch downloads its own ACP-compatible copy into `~/.eyepatch/agents/`, rough disk footprint, Node.js handling for npm-based agents, and silent background updates.
+- **Choosing models, effort, and modes** — Per-tab model/effort pickers and how each agent’s permission mode works.
+- **Resuming past chats** — Differences between agents that natively resume conversations over ACP and those that display history before starting fresh on the next message.

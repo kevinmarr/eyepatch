@@ -1,0 +1,105 @@
+---
+title: Eyepatch Docs
+description: Mental models, workflows, privacy details, and reference for Eyepatch.
+template: doc
+hero:
+  title: Eyepatch docs
+  tagline: How Eyepatch works under the hood, ways to get more out of it, and what stays on your machine. Setup lives in the extension’s onboarding flow, so these pages skip the obvious.
+  actions:
+    - text: Browse the component showcase
+      link: /docs/reference/design-showcase/
+      variant: primary
+    - text: Troubleshooting
+      link: /docs/reference/troubleshooting/
+      variant: minimal
+---
+
+import { LinkCard } from '@astrojs/starlight/components';
+
+<p class="docs-intro-note">
+  These pages are currently structured as an outline so you can review navigation, tone, and visual design before full articles are written.
+</p>
+
+## How Eyepatch works
+
+Mental models for the non-obvious things you notice in Chrome.
+
+<div class="docs-directory">
+  <a class="docs-dir-item" href="/docs/how-it-works/how-mods-work/">
+    <span class="docs-dir-title">How mods work</span>
+    <span class="docs-dir-desc">Standard <code>.user.css</code> and <code>.user.js</code> files, live reloads, and where Chrome restricts mods.</span>
+  </a>
+  <a class="docs-dir-item" href="/docs/how-it-works/workspaces-and-background/">
+    <span class="docs-dir-title">Your tab, workspaces, and background work</span>
+    <span class="docs-dir-desc">The collapsed tab group, Chrome’s debugging bar, badge states, and notifications.</span>
+  </a>
+  <a class="docs-dir-item" href="/docs/how-it-works/agents-and-models/">
+    <span class="docs-dir-title">Agents, subscriptions, and models</span>
+    <span class="docs-dir-desc">Supported AI subscriptions, managed installs, modes, effort, and resuming chats.</span>
+  </a>
+</div>
+
+## Getting more out of Eyepatch
+
+Practical workflows that aren’t obvious from glancing at the interface.
+
+<div class="docs-directory">
+  <a class="docs-dir-item" href="/docs/guides/prompting-and-iterating/">
+    <span class="docs-dir-title">Prompting and iterating on mods</span>
+    <span class="docs-dir-desc">Element picking, image attachments, live <code>@var</code> controls, queuing, and scoping mods.</span>
+  </a>
+  <a class="docs-dir-item" href="/docs/guides/organizing-and-syncing/">
+    <span class="docs-dir-title">Organizing, syncing, and editing mods</span>
+    <span class="docs-dir-desc">Custom mods folders, multi-profile sharing, hand edits, and <code>CLAUDE.md</code> / <code>AGENTS.md</code>.</span>
+  </a>
+  <a class="docs-dir-item" href="/docs/guides/existing-userscripts-and-styles/">
+    <span class="docs-dir-title">Using existing userscripts and styles</span>
+    <span class="docs-dir-desc">Installing from Greasy Fork or Stylus, update checks, and adapting third-party mods.</span>
+  </a>
+</div>
+
+## Privacy, permissions, and safety
+
+Clear answers to how Eyepatch handles your tabs, files, and AI provider.
+
+<div class="docs-directory">
+  <a class="docs-dir-item" href="/docs/safety/privacy-and-architecture/">
+    <span class="docs-dir-title">Privacy and local architecture</span>
+    <span class="docs-dir-desc">What stays in <code>~/.eyepatch</code>, zero telemetry, and why Eyepatch Agent Bridge opens no ports.</span>
+  </a>
+  <a class="docs-dir-item" href="/docs/safety/permissions-and-safety/">
+    <span class="docs-dir-title">Permissions and staying safe</span>
+    <span class="docs-dir-desc">Chrome permissions, approval modes, optional mod grants, and prompt injection.</span>
+  </a>
+</div>
+
+## Reference & troubleshooting
+
+Quick lookups when something breaks or you hit an edge case.
+
+<div class="docs-directory">
+  <a class="docs-dir-item" href="/docs/reference/troubleshooting/">
+    <span class="docs-dir-title">Troubleshooting</span>
+    <span class="docs-dir-desc">Common fixes for user scripts, Eyepatch Agent Bridge, auth, notifications, and logs.</span>
+  </a>
+  <a class="docs-dir-item" href="/docs/reference/uninstalling/">
+    <span class="docs-dir-title">Uninstalling cleanly</span>
+    <span class="docs-dir-desc">Removing Eyepatch Agent Bridge on macOS, Windows, and Linux and what stays in <code>~/.eyepatch</code>.</span>
+  </a>
+  <a class="docs-dir-item" href="/docs/reference/compatibility/">
+    <span class="docs-dir-title">Userscript &amp; UserCSS compatibility</span>
+    <span class="docs-dir-desc">Supported <code>GM_*</code> / <code>GM.*</code> APIs, execution worlds, <code>@var</code> types, and limitations.</span>
+  </a>
+  <a class="docs-dir-item" href="/docs/reference/advanced-configuration/">
+    <span class="docs-dir-title">Advanced configuration</span>
+    <span class="docs-dir-desc">Environment variables like <code>EYEPATCH_AGENT</code> and <code>EYEPATCH_HOME</code> for custom setups.</span>
+  </a>
+</div>
+
+<div class="docs-showcase-link">
+  <LinkCard
+    title="Component showcase"
+    description="Review callouts, code blocks, tabs, steps, tables, typography, and monochrome tokens in light and dark mode."
+    href="/docs/reference/design-showcase/"
+  />
+</div>

@@ -1,0 +1,72 @@
+---
+---
+
+<div class="ep-site-title">
+  <a class="ep-brand" href="https://eyepatch.dev" aria-label="Eyepatch home">
+    <svg class="ep-mark" aria-hidden="true" width="24" height="24" viewBox="0 0 100 100">
+      <mask id="ep-header-cut">
+        <rect width="100" height="100" fill="white"></rect>
+        <rect x="-82" y="39" height="6" width="240" fill="black" transform="rotate(-24 38 42)"></rect>
+        <rect x="23" y="28.5" width="30" height="27" rx="10" fill="black" transform="rotate(-24 38 42)"></rect>
+      </mask>
+      <rect x="4" y="4" width="92" height="92" rx="24" fill="currentColor" mask="url(#ep-header-cut)"></rect>
+    </svg>
+    <span class="ep-wordmark">eyepatch</span>
+  </a>
+  <span class="ep-sep" aria-hidden="true">/</span>
+  <a class="ep-docs-link" href="/docs/">docs</a>
+</div>
+
+<style>
+  .ep-site-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+  }
+  .ep-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28em;
+    color: var(--ep-text);
+    text-decoration: none;
+    white-space: nowrap;
+    line-height: 1;
+    border-radius: 6px;
+  }
+  .ep-mark {
+    width: 24px;
+    height: 24px;
+    flex: none;
+    display: block;
+  }
+  .ep-wordmark {
+    font-family: "Oxanium", var(--ep-font);
+    font-weight: 700;
+    font-size: 1.25rem;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    transform: translateY(0.03em);
+  }
+  .ep-sep {
+    color: var(--ep-line);
+    font-family: var(--ep-mono);
+    font-size: 0.9rem;
+    user-select: none;
+  }
+  .ep-docs-link {
+    font-family: var(--ep-mono);
+    font-size: 0.8125rem;
+    letter-spacing: -0.015em;
+    color: var(--ep-text-muted);
+    text-decoration: none;
+    padding: 0.2rem 0.35rem;
+    margin-inline-start: -0.25rem;
+    border-radius: 6px;
+    transition: color 0.12s ease, background-color 0.12s ease;
+  }
+  .ep-docs-link:hover {
+    color: var(--ep-text);
+    background: var(--ep-surface);
+  }
+</style>

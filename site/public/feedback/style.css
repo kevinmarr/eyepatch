@@ -1,4 +1,4 @@
-/* Eyepatch's look (extension/ui/eyepatch.css), for one page. Keep the colors in step with its scale. */
+/* Eyepatch's look (matching eyepatch.dev warm-paper light mode and extension/ui/eyepatch.css dark mode). */
 
 @font-face {
   font-family: "Geist";
@@ -6,25 +6,42 @@
   font-weight: 100 900;
   font-display: swap;
 }
+@font-face {
+  font-family: "Geist Mono";
+  src: url("fonts/GeistMono-Variable.woff2") format("woff2"); /* SIL OFL: fonts/OFL.txt */
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Oxanium";
+  src: url("fonts/Oxanium-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
 
 :root {
   color-scheme: light dark;
-  --bg: #FFFFFF;
-  --surface: #F4F4F4;
-  --line: #E5E5E5;
-  --text: #191919;
-  --text-muted: #666666;
-  --text-faint: #737373;
-  --inverse: #191919;
+  --bg: #FAF9F6;
+  --bg-elevated: #FFFFFF;
+  --surface: #F2F0EB;
+  --line: #DCDAD5;
+  --line-subtle: #EAE8E3;
+  --text: #141416;
+  --text-muted: #62615F;
+  --text-faint: #787774;
+  --inverse: #141416;
   --on-inverse: #FFFFFF;
   --danger: #C42B1C;
   --font: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #161616;
+    --bg-elevated: #1D1D1D;
     --surface: #242424;
     --line: #333333;
+    --line-subtle: #252525;
     --text: #EDEDED;
     --text-muted: #A2A2A2;
     --text-faint: #8E8E8E;
@@ -36,34 +53,125 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; }
-body { background: var(--bg); color: var(--text); font: 15px/1.6 var(--font); -webkit-font-smoothing: antialiased; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.6 var(--font);
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+}
 button, input, textarea { font: inherit; color: inherit; }
 ::placeholder { color: var(--text-faint); opacity: 1; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-a { color: var(--text); text-decoration: underline; text-decoration-color: var(--text-faint); text-underline-offset: 3px; }
+a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.12s ease, color 0.12s ease;
+}
+a:hover { text-decoration-color: var(--text); }
 [hidden] { display: none !important; }
 
-.page { max-width: 560px; margin: 0 auto; padding: 72px 24px 48px; display: flex; flex-direction: column; gap: 28px; }
-h1 { display: flex; align-items: center; gap: 14px; margin: 0; font-size: 34px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; }
-.mark { flex: none; }
+.site-nav {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 20px 24px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.site-nav .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28em;
+  text-decoration: none;
+  font-family: "Oxanium", var(--font);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.site-nav nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  font: 13px/1 var(--mono);
+  letter-spacing: -0.01em;
+}
+.site-nav nav a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.site-nav nav a:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 4px;
+}
+
+.page {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 52px 24px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+h1 {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+.mark { flex: none; display: block; }
 
 form { display: flex; flex-direction: column; gap: 20px; }
 .cf-turnstile:not(.shown) { margin-top: -20px; } /* no gap for it while it's invisible */
 .field { display: flex; flex-direction: column; gap: 8px; }
-.label { font-size: 14.5px; font-weight: 500; }
+.label { font-size: 14px; font-weight: 500; }
 .hint { font-weight: 400; color: var(--text-faint); }
 textarea, input[type="email"] {
-  width: 100%; padding: 10px 14px; border: 0; border-radius: 12px;
-  background: var(--surface); line-height: 1.5; outline-offset: 0;
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  line-height: 1.5;
+  outline-offset: 0;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+textarea:focus, input[type="email"]:focus {
+  background: var(--bg-elevated);
+  border-color: var(--text);
+  outline: none;
 }
 textarea { resize: vertical; min-height: 160px; }
-.error { margin: 0; color: var(--danger); font-size: 14.5px; }
+.error { margin: 0; color: var(--danger); font-size: 14px; }
 .actions { display: flex; }
 .btn {
-  height: 38px; padding: 0 18px; border: 0; border-radius: 10px;
-  font-size: 14.5px; font-weight: 500; cursor: pointer;
+  height: 38px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 0.12s ease, transform 0.1s ease;
 }
-.btn.primary { background: var(--inverse); color: var(--on-inverse); }
-.btn:disabled { opacity: .45; cursor: default; }
-.done { margin: 0; font-size: 18.5px; font-weight: 500; }
-.alt { margin: 0; color: var(--text-muted); font-size: 14.5px; }
+.btn.primary {
+  background: var(--inverse);
+  color: var(--on-inverse);
+}
+.btn.primary:hover:not(:disabled) { opacity: 0.9; }
+.btn.primary:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.done { margin: 0; font-size: 18px; font-weight: 500; letter-spacing: -0.02em; }
+.alt { margin: 0; color: var(--text-muted); font-size: 14px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+}

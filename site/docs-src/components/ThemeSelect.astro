@@ -1,0 +1,106 @@
+---
+---
+
+<eyepatch-theme-toggle>
+  <button type="button" class="ep-theme-btn" aria-label="Toggle color theme" title="Toggle color theme">
+    <svg class="ep-icon-moon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+    </svg>
+    <svg class="ep-icon-sun" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="4"></circle>
+      <path d="M12 2v2"></path>
+      <path d="M12 20v2"></path>
+      <path d="m4.93 4.93 1.41 1.41"></path>
+      <path d="m17.66 17.66 1.41 1.41"></path>
+      <path d="M2 12h2"></path>
+      <path d="M20 12h2"></path>
+      <path d="m6.34 17.66-1.41 1.41"></path>
+      <path d="m19.07 4.93-1.41 1.41"></path>
+    </svg>
+  </button>
+</eyepatch-theme-toggle>
+
+<style>
+  eyepatch-theme-toggle {
+    display: inline-flex;
+  }
+  .ep-theme-btn {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ep-text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: color 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+  }
+  .ep-theme-btn:hover {
+    color: var(--ep-text);
+    background: var(--ep-surface);
+    border-color: var(--ep-line);
+  }
+  :global(:root[data-theme="light"]) .ep-icon-sun {
+    display: none;
+  }
+  :global(:root[data-theme="dark"]) .ep-icon-moon,
+  :global(:root:not([data-theme])) .ep-icon-moon {
+    display: none;
+  }
+</style>
+
+<script>
+  const storageKey = "starlight-theme";
+
+  function currentTheme(): "light" | "dark" {
+    return document.documentElement.dataset.theme === "light" ? "light" : "dark";
+  }
+
+  function applyTheme(theme: "light" | "dark") {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(storageKey, theme);
+    } catch {
+      // Ignore storage errors in restricted browsing modes.
+    }
+    document.querySelectorAll<HTMLButtonElement>("eyepatch-theme-toggle button").forEach((btn) => {
+      const next = theme === "light" ? "dark" : "light";
+      btn.setAttribute("aria-label", `Switch to ${next} mode`);
+      btn.setAttribute("title", `Switch to ${next} mode`);
+    });
+  }
+
+  class EyepatchThemeToggle extends HTMLElement {
+    constructor() {
+      super();
+      const btn = this.querySelector("button");
+      if (!btn) return;
+      const syncLabel = () => {
+        const next = currentTheme() === "light" ? "dark" : "light";
+        btn.setAttribute("aria-label", `Switch to ${next} mode`);
+        btn.setAttribute("title", `Switch to ${next} mode`);
+      };
+      syncLabel();
+      btn.addEventListener("click", () => {
+        applyTheme(currentTheme() === "light" ? "dark" : "light");
+      });
+    }
+  }
+
+  if (!customElements.get("eyepatch-theme-toggle")) {
+    customElements.define("eyepatch-theme-toggle", EyepatchThemeToggle);
+  }
+
+  matchMedia("(prefers-color-scheme: light)").addEventListener("change", (e) => {
+    try {
+      if (!localStorage.getItem(storageKey)) {
+        applyTheme(e.matches ? "light" : "dark");
+      }
+    } catch {
+      applyTheme(e.matches ? "light" : "dark");
+    }
+  });
+</script>

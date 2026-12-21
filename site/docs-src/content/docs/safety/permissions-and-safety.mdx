@@ -1,0 +1,18 @@
+---
+title: Permissions and staying safe
+description: Chrome permissions, approval modes, optional per-mod grants, prompt injection, and vetting third-party scripts.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<Aside type="note" title="Article outline">
+  Outline stub for reviewing structure and navigation. Full prose will be written once the site layout is finalized.
+</Aside>
+
+## Planned sections
+
+- **Why Chrome asks for broad permissions** — Plain-language breakdown of host access, `userScripts`, `debugger`, and `nativeMessaging`.
+- **What runs automatically vs. asks first** — Read-only browser tools, `reload_tab`, and edits in the mods folder vs. `run_js`, `navigate`, and shell commands governed by the agent’s approval mode.
+- **Optional per-mod permissions** — `downloads` and `cookies` requested only when a mod uses them, plus `@connect` host restrictions for cross-origin requests.
+- **Prompt injection and untrusted pages** — Treating page content as untrusted input to an agent running locally.
+- **Vetting third-party userscripts** — What to review in the install dialog (`Runs on`, `Uses`, `Can reach`) before installing code from the web.

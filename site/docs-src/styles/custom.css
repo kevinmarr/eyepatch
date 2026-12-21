@@ -1,0 +1,818 @@
+/* Eyepatch Docs — Mintlify-grade layout polish in Eyepatch's monochrome editorial theme.
+   Light mode matches live eyepatch.dev warm-paper palette.
+   Dark mode matches extension/ui/eyepatch.css neutral dark palette. */
+
+@font-face {
+  font-family: "Geist";
+  src: url("/docs/fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/docs/fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ---------- Tokens ---------- */
+
+:root,
+:root[data-theme="dark"] {
+  --ep-font: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --ep-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --ep-bg: #161616;
+  --ep-bg-translucent: rgba(22, 22, 22, 0.86);
+  --ep-bg-elevated: #1d1d1d;
+  --ep-surface: #232323;
+  --ep-surface-hover: #2d2d2d;
+  --ep-line: #313131;
+  --ep-line-subtle: #252525;
+  --ep-text: #ededed;
+  --ep-text-body: #c6c6c6;
+  --ep-text-muted: #9a9a9a;
+  --ep-text-faint: #7d7d7d;
+  --ep-hatch: #595959;
+  --ep-danger: #ff7b72;
+  --ep-danger-bg: #261918;
+  --ep-danger-line: #4d2a27;
+  --ep-scrim: rgba(0, 0, 0, 0.6);
+
+  /* Starlight mappings */
+  --sl-font: var(--ep-font);
+  --sl-font-mono: var(--ep-mono);
+  --sl-nav-height: 3.75rem;
+  --sl-sidebar-width: 17.5rem;
+  --sl-content-width: 46rem;
+  --sl-nav-pad-x: 1.25rem;
+  --sl-content-pad-x: 1.5rem;
+  --sl-line-height: 1.65;
+  --sl-line-height-headings: 1.2;
+
+  --sl-color-white: var(--ep-text);
+  --sl-color-gray-1: #d4d4d4;
+  --sl-color-gray-2: var(--ep-text-body);
+  --sl-color-gray-3: var(--ep-text-muted);
+  --sl-color-gray-4: var(--ep-text-faint);
+  --sl-color-gray-5: var(--ep-line);
+  --sl-color-gray-6: var(--ep-surface);
+  --sl-color-black: var(--ep-bg);
+
+  --sl-color-accent-low: var(--ep-surface);
+  --sl-color-accent: var(--ep-text);
+  --sl-color-accent-high: var(--ep-text);
+
+  --sl-color-bg: var(--ep-bg);
+  --sl-color-bg-nav: var(--ep-bg-translucent);
+  --sl-color-bg-sidebar: var(--ep-bg);
+  --sl-color-bg-inline-code: var(--ep-surface);
+  --sl-color-bg-accent: var(--ep-surface);
+  --sl-color-hairline: var(--ep-line-subtle);
+  --sl-color-hairline-light: var(--ep-line-subtle);
+  --sl-color-hairline-shade: var(--ep-line-subtle);
+  --sl-color-backdrop-overlay: var(--ep-scrim);
+  --sl-color-text: var(--ep-text-body);
+  --sl-color-text-accent: var(--ep-text);
+  --sl-color-text-invert: var(--ep-bg);
+
+  --sl-shadow-sm: none;
+  --sl-shadow-md: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --sl-shadow-lg: 0 12px 36px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme="light"] {
+  --ep-bg: #faf9f6;
+  --ep-bg-translucent: rgba(250, 249, 246, 0.86);
+  --ep-bg-elevated: #ffffff;
+  --ep-surface: #f2f0eb;
+  --ep-surface-hover: #e9e6df;
+  --ep-line: #dcdad5;
+  --ep-line-subtle: #eae8e3;
+  --ep-text: #141416;
+  --ep-text-body: #3a3937;
+  --ep-text-muted: #62615f;
+  --ep-text-faint: #787774;
+  --ep-hatch: #aaa9a6;
+  --ep-danger: #c42b1c;
+  --ep-danger-bg: #fdf4f3;
+  --ep-danger-line: #e8c5c1;
+  --ep-scrim: rgba(20, 20, 22, 0.22);
+
+  --sl-color-white: var(--ep-text);
+  --sl-color-gray-1: #2a2927;
+  --sl-color-gray-2: var(--ep-text-body);
+  --sl-color-gray-3: var(--ep-text-muted);
+  --sl-color-gray-4: var(--ep-text-faint);
+  --sl-color-gray-5: var(--ep-line);
+  --sl-color-gray-6: var(--ep-surface);
+  --sl-color-black: var(--ep-bg);
+
+  --sl-color-accent-low: var(--ep-surface);
+  --sl-color-accent: var(--ep-text);
+  --sl-color-accent-high: var(--ep-text);
+
+  --sl-color-bg: var(--ep-bg);
+  --sl-color-bg-nav: var(--ep-bg-translucent);
+  --sl-color-bg-sidebar: var(--ep-bg);
+  --sl-color-bg-inline-code: var(--ep-surface);
+  --sl-color-bg-accent: var(--ep-surface);
+  --sl-color-hairline: var(--ep-line-subtle);
+  --sl-color-hairline-light: var(--ep-line-subtle);
+  --sl-color-hairline-shade: var(--ep-line-subtle);
+  --sl-color-backdrop-overlay: var(--ep-scrim);
+  --sl-color-text: var(--ep-text-body);
+  --sl-color-text-accent: var(--ep-text);
+  --sl-color-text-invert: var(--ep-bg);
+
+  --sl-shadow-sm: none;
+  --sl-shadow-md: 0 2px 10px rgba(20, 20, 22, 0.05);
+  --sl-shadow-lg: 0 12px 36px rgba(20, 20, 22, 0.12);
+}
+
+/* ---------- Base & Typography ---------- */
+
+html,
+body {
+  background: var(--ep-bg);
+  color: var(--ep-text-body);
+  font-family: var(--ep-font);
+  letter-spacing: -0.012em;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--ep-text);
+  color: var(--ep-bg);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ep-text);
+  outline-offset: 2px;
+}
+
+/* ---------- Header ---------- */
+
+header.header {
+  background: var(--ep-bg-translucent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--ep-line-subtle);
+  padding-inline: var(--sl-nav-pad-x);
+}
+
+/* Search pill (Mintlify style) */
+site-search button[data-open-modal] {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--ep-line);
+  border-radius: 10px;
+  background: var(--ep-bg-elevated);
+  color: var(--ep-text-muted);
+  font-size: 0.84rem;
+  font-family: var(--ep-font);
+  gap: 0.5rem;
+  transition: border-color 0.12s ease, color 0.12s ease, background-color 0.12s ease;
+}
+
+site-search button[data-open-modal]:hover {
+  border-color: var(--ep-text-faint);
+  color: var(--ep-text);
+  background: var(--ep-bg-elevated);
+}
+
+site-search button[data-open-modal] > kbd {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--ep-line);
+  background: var(--ep-surface);
+  color: var(--ep-text-muted);
+  font-family: var(--ep-mono);
+  font-size: 0.7rem;
+  line-height: 1.1;
+}
+
+site-search button[data-open-modal] > kbd kbd {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: inherit;
+  color: inherit;
+}
+
+/* Search modal dialog */
+site-search dialog {
+  border: 1px solid var(--ep-line);
+  border-radius: 16px;
+  background: var(--ep-bg-elevated);
+  box-shadow: var(--sl-shadow-lg);
+}
+
+site-search dialog::backdrop {
+  background: var(--ep-scrim);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+#starlight__search {
+  --pagefind-ui-primary: var(--ep-text);
+  --pagefind-ui-text: var(--ep-text-body);
+  --pagefind-ui-background: var(--ep-bg-elevated);
+  --pagefind-ui-border: var(--ep-line);
+  --pagefind-ui-tag: var(--ep-surface);
+  --pagefind-ui-border-width: 1px;
+  --pagefind-ui-border-radius: 10px;
+  --pagefind-ui-font: var(--ep-font);
+}
+
+#starlight__search .pagefind-ui__search-input:focus,
+#starlight__search .pagefind-ui__search-input:focus-visible {
+  outline: none;
+  border-color: var(--ep-text);
+  box-shadow: none;
+}
+
+#starlight__search .pagefind-ui__result-title a {
+  color: var(--ep-text);
+  font-weight: 550;
+}
+
+#starlight__search mark {
+  background: var(--ep-surface-hover);
+  color: var(--ep-text);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+/* Mobile menu button */
+starlight-menu-button button {
+  background: var(--ep-bg-elevated);
+  border: 1px solid var(--ep-line);
+  color: var(--ep-text);
+  box-shadow: none;
+}
+
+/* ---------- Sidebar ---------- */
+
+.sidebar-pane {
+  background: var(--ep-bg);
+  border-inline-end: 1px solid var(--ep-line-subtle);
+}
+
+.sidebar-content {
+  padding: 1rem 0.9rem 1.75rem;
+}
+
+.sidebar-content .top-level {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.sidebar-content .top-level > li {
+  margin: 0;
+}
+
+.sidebar-content details {
+  margin-top: 0.9rem;
+}
+
+.sidebar-content summary {
+  padding: 0.3rem 0.65rem;
+  border-radius: 8px;
+  transition: background-color 0.12s ease;
+}
+
+.sidebar-content summary:hover {
+  background: transparent;
+}
+
+.sidebar-content .large {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ep-text);
+}
+
+.sidebar-content summary .caret {
+  color: var(--ep-text-faint);
+  font-size: 1rem;
+}
+
+.sidebar-content ul ul {
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+  border-inline-start: 0;
+  margin-top: 0.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.sidebar-content li {
+  margin: 0;
+}
+
+.sidebar-content a {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.33rem 0.65rem;
+  border-radius: 8px;
+  font-size: 0.845rem;
+  line-height: 1.35;
+  color: var(--ep-text-muted);
+  text-decoration: none;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.sidebar-content a:hover,
+.sidebar-content a:focus-visible {
+  color: var(--ep-text);
+  background: var(--ep-surface);
+}
+
+.sidebar-content a[aria-current="page"],
+.sidebar-content a[aria-current="page"]:hover,
+.sidebar-content a[aria-current="page"]:focus-visible {
+  background: var(--ep-surface);
+  color: var(--ep-text);
+  font-weight: 560;
+}
+
+/* ---------- Right Table of Contents ---------- */
+
+.right-sidebar {
+  border-inline-start: 0;
+}
+
+.right-sidebar-panel {
+  padding-top: 2rem;
+}
+
+.right-sidebar-panel h2 {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ep-text);
+  letter-spacing: -0.01em;
+  margin-bottom: 0.6rem;
+}
+
+starlight-toc ul {
+  border-inline-start: 1px solid var(--ep-line-subtle);
+}
+
+starlight-toc ul ul {
+  border-inline-start: 0;
+}
+
+starlight-toc a {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ep-text-muted);
+  padding: 0.3rem 0.5rem 0.3rem 0.9rem;
+  margin-inline-start: -1px;
+  border-inline-start: 1.5px solid transparent;
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+starlight-toc a:hover {
+  color: var(--ep-text);
+}
+
+starlight-toc a[aria-current="true"] {
+  color: var(--ep-text);
+  font-weight: 550;
+  border-inline-start-color: var(--ep-text);
+}
+
+/* ---------- Main Content & Prose ---------- */
+
+.main-pane .content-panel {
+  border-top: 0;
+  padding-block: 1.75rem 0.5rem;
+}
+
+.main-pane .content-panel + .content-panel {
+  padding-top: 0.75rem;
+}
+
+#\_top {
+  font-size: clamp(1.85rem, 3.2vw, 2.35rem);
+  font-weight: 580;
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+  color: var(--ep-text);
+}
+
+.sl-markdown-content {
+  font-size: 0.96rem;
+  line-height: 1.68;
+  color: var(--ep-text-body);
+}
+
+.sl-markdown-content h2 {
+  font-size: 1.4rem;
+  font-weight: 580;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+  color: var(--ep-text);
+  margin-top: 2.35rem;
+  margin-bottom: 0.7rem;
+}
+
+.sl-markdown-content h3 {
+  font-size: 1.1rem;
+  font-weight: 580;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  color: var(--ep-text);
+  margin-top: 1.85rem;
+  margin-bottom: 0.5rem;
+}
+
+.sl-markdown-content h4 {
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--ep-text);
+  margin-top: 1.4rem;
+}
+
+.sl-markdown-content strong {
+  color: var(--ep-text);
+  font-weight: 600;
+}
+
+.sl-markdown-content a:not(:where(.not-content *)) {
+  color: var(--ep-text);
+  text-decoration: underline;
+  text-decoration-color: var(--ep-line);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  transition: text-decoration-color 0.12s ease;
+}
+
+.sl-markdown-content a:not(:where(.not-content *)):hover {
+  text-decoration-color: var(--ep-text);
+}
+
+/* Inline code */
+.sl-markdown-content :not(pre) > code:not(:where(.not-content *)) {
+  font-family: var(--ep-mono);
+  font-size: 0.835em;
+  padding: 0.15em 0.38em;
+  border-radius: 6px;
+  border: 1px solid var(--ep-line-subtle);
+  background: var(--ep-surface);
+  color: var(--ep-text);
+}
+
+/* Keyboard shortcuts */
+.sl-markdown-content kbd:not(:where(.not-content *)) {
+  display: inline-block;
+  font-family: var(--ep-mono);
+  font-size: 0.78em;
+  line-height: 1.25;
+  padding: 0.12em 0.42em;
+  border-radius: 6px;
+  border: 1px solid var(--ep-line);
+  border-bottom-width: 2px;
+  background: var(--ep-bg-elevated);
+  color: var(--ep-text);
+}
+
+/* Blockquote — NO left-edge accent stripe */
+.sl-markdown-content blockquote:not(:where(.not-content *)) {
+  border-inline-start: 1px solid var(--ep-line);
+  border: 1px solid var(--ep-line-subtle);
+  border-radius: 12px;
+  background: var(--ep-surface);
+  padding: 0.95rem 1.2rem;
+  margin-block: 1.4rem;
+  color: var(--ep-text-body);
+}
+
+.sl-markdown-content blockquote:not(:where(.not-content *)) p {
+  margin: 0;
+}
+
+/* ---------- Callouts / Asides — FULL hairline border, NO left accent stripe ---------- */
+
+.starlight-aside {
+  border: 1px solid var(--ep-line);
+  border-inline-start: 1px solid var(--ep-line);
+  border-radius: 12px;
+  padding: 0.95rem 1.15rem;
+  background: var(--ep-surface);
+  color: var(--ep-text-body);
+  --sl-color-asides-text-accent: var(--ep-text);
+  --sl-color-asides-border: var(--ep-line);
+}
+
+.starlight-aside--note,
+.starlight-aside--tip {
+  background: var(--ep-surface);
+  border-color: var(--ep-line);
+  --sl-color-asides-text-accent: var(--ep-text);
+}
+
+.starlight-aside--caution,
+.starlight-aside--danger {
+  background: var(--ep-danger-bg);
+  border-color: var(--ep-danger-line);
+  border-inline-start-color: var(--ep-danger-line);
+  --sl-color-asides-text-accent: var(--ep-danger);
+}
+
+.starlight-aside__title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--sl-color-asides-text-accent);
+  gap: 0.45rem;
+}
+
+.starlight-aside__icon {
+  font-size: 1.1rem;
+}
+
+.starlight-aside__title + .starlight-aside__content {
+  margin-top: 0.4rem;
+  font-size: 0.91rem;
+  line-height: 1.58;
+}
+
+.starlight-aside__content a {
+  color: var(--ep-text);
+  text-decoration-color: var(--ep-line);
+}
+
+/* ---------- Badges ---------- */
+
+.sl-badge {
+  font-family: var(--ep-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  border-radius: 999px;
+  padding: 0.14rem 0.5rem;
+  border: 1px solid var(--ep-line);
+  background: var(--ep-surface);
+  color: var(--ep-text-muted);
+}
+
+.sl-badge.danger,
+.sl-badge.caution {
+  border-color: var(--ep-danger-line);
+  background: var(--ep-danger-bg);
+  color: var(--ep-danger);
+}
+
+.sl-badge.success,
+.sl-badge.tip {
+  border-color: var(--ep-line);
+  background: var(--ep-bg-elevated);
+  color: var(--ep-text);
+}
+
+/* ---------- Code blocks ---------- */
+
+.expressive-code {
+  margin-block: 1.35rem;
+}
+
+.expressive-code .frame {
+  box-shadow: none;
+}
+
+.expressive-code .frame .header {
+  font-family: var(--ep-mono);
+  font-size: 0.78rem;
+}
+
+.expressive-code .copy button {
+  border-radius: 7px;
+}
+
+/* ---------- Tables ---------- */
+
+.sl-markdown-content table:not(:where(.not-content *)) {
+  display: table;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  margin-block: 1.35rem;
+}
+
+.sl-markdown-content th:not(:where(.not-content *)) {
+  text-align: start;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ep-text);
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid var(--ep-line);
+  background: transparent;
+}
+
+.sl-markdown-content td:not(:where(.not-content *)) {
+  padding: 0.7rem 0.85rem;
+  border-bottom: 1px solid var(--ep-line-subtle);
+  vertical-align: top;
+}
+
+.sl-markdown-content tr:hover td:not(:where(.not-content *)) {
+  background: var(--ep-surface);
+}
+
+/* ---------- Tabs ---------- */
+
+starlight-tabs [role="tablist"] {
+  border-bottom: 1px solid var(--ep-line);
+  gap: 0.25rem;
+}
+
+starlight-tabs [role="tab"] {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ep-text-muted);
+  border-bottom: 2px solid transparent;
+  padding: 0.5rem 0.85rem;
+  margin-bottom: -1px;
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+starlight-tabs [role="tab"]:hover {
+  color: var(--ep-text);
+}
+
+starlight-tabs [role="tab"][aria-selected="true"] {
+  color: var(--ep-text);
+  font-weight: 600;
+  border-bottom-color: var(--ep-text);
+}
+
+/* ---------- Steps ---------- */
+
+.sl-steps > li::before {
+  font-family: var(--ep-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ep-text);
+  background: var(--ep-bg-elevated);
+  border: 1px solid var(--ep-line);
+  box-shadow: none;
+}
+
+.sl-steps > li::after {
+  background: var(--ep-line-subtle);
+}
+
+/* ---------- Cards & LinkCards ---------- */
+
+.card {
+  background: var(--ep-bg-elevated);
+  border: 1px solid var(--ep-line);
+  border-radius: 12px;
+  padding: 1.2rem;
+  gap: 0.5rem;
+  box-shadow: none;
+}
+
+.card .title {
+  color: var(--ep-text);
+  font-size: 0.96rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.card .icon {
+  border: 1px solid var(--ep-line);
+  background: var(--ep-surface);
+  color: var(--ep-text);
+  border-radius: 8px;
+}
+
+.sl-link-card {
+  background: var(--ep-bg-elevated);
+  border: 1px solid var(--ep-line);
+  border-radius: 12px;
+  padding: 1.05rem 1.2rem;
+  box-shadow: none;
+  transition: border-color 0.14s ease, transform 0.14s ease, background-color 0.14s ease;
+}
+
+.sl-link-card:hover {
+  background: var(--ep-bg-elevated);
+  border-color: var(--ep-text);
+  transform: translateY(-1px);
+}
+
+.sl-link-card .title {
+  color: var(--ep-text);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.sl-link-card .description {
+  color: var(--ep-text-muted);
+  font-size: 0.875rem;
+}
+
+/* ---------- Prev / Next Pagination Cards ---------- */
+
+.pagination-links a {
+  background: var(--ep-bg-elevated);
+  border: 1px solid var(--ep-line);
+  border-radius: 12px;
+  padding: 0.95rem 1.15rem;
+  box-shadow: none;
+  color: var(--ep-text-muted);
+  font-size: 0.78rem;
+  transition: border-color 0.14s ease, transform 0.14s ease;
+}
+
+.pagination-links a:hover {
+  border-color: var(--ep-text);
+  transform: translateY(-1px);
+}
+
+.pagination-links .link-title {
+  color: var(--ep-text);
+  font-size: 0.96rem;
+  font-weight: 560;
+  letter-spacing: -0.015em;
+}
+
+/* ---------- Overview Directory (/docs/) ---------- */
+
+.docs-intro-note {
+  font-size: 0.9rem;
+  color: var(--ep-text-muted);
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+}
+
+.docs-directory {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--ep-line-subtle);
+  margin-top: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.docs-dir-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.85rem 0.65rem;
+  margin-inline: -0.65rem;
+  border-bottom: 1px solid var(--ep-line-subtle);
+  border-radius: 0;
+  text-decoration: none !important;
+  transition: background-color 0.12s ease;
+}
+
+.docs-dir-item:hover {
+  background: var(--ep-surface);
+}
+
+.docs-dir-title {
+  font-size: 0.95rem;
+  font-weight: 560;
+  color: var(--ep-text);
+  letter-spacing: -0.015em;
+}
+
+.docs-dir-desc {
+  font-size: 0.865rem;
+  line-height: 1.5;
+  color: var(--ep-text-muted);
+}
+
+.docs-dir-desc code {
+  font-size: 0.8em;
+}
+
+.docs-showcase-link {
+  margin-top: 2rem;
+}
+
+/* ---------- Reduced Motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

@@ -1,0 +1,159 @@
+---
+title: Component showcase
+description: Visual preview of typography, callouts, code blocks, tabs, steps, tables, and cards in Eyepatch’s monochrome docs theme.
+---
+
+import { Aside, Badge, Card, CardGrid, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+This page renders every major documentation element with realistic Eyepatch examples so you can evaluate spacing, contrast, and hierarchy in both light and dark mode.
+
+## Typography and inline elements
+
+Eyepatch modifies websites with standard **UserCSS** and **userscript** files that live on your machine. Use *italics* sparingly for emphasis, inline code for paths like `~/.eyepatch/mods`, and crisp links like [How mods work](/docs/how-it-works/how-mods-work/) that darken on hover.
+
+Open search anytime with <kbd>⌘</kbd> + <kbd>K</kbd> (or <kbd>Ctrl</kbd> + <kbd>K</kbd> on Windows and Linux).
+
+### Heading level three
+
+Keep paragraphs concise and plainspoken. Status badges sit quietly inline: <Badge text="Default" variant="note" /> <Badge text="Beta" variant="caution" /> <Badge text="Optional" variant="success" />.
+
+#### Heading level four
+
+Nested lists remain legible without crowding the line height:
+
+- One mod file per feature
+  - `github-hide-sidebar.user.css` for visual changes
+  - `recipe-clickable-timers.user.js` for behavior changes
+- Changes apply right away when saved
+  - Styles hot-swap across matching tabs
+  - Scripts reload the chat’s tab when the turn ends
+
+> Keep the page quiet so the changes people ask for stand out. Monochrome chrome, crisp typography, and generous spacing let real websites provide the color.
+
+## Callouts
+
+All callouts use a clean full hairline border with zero left-edge accent stripe. Red is reserved strictly for caution and danger notes.
+
+<Aside type="note" title="Shared across profiles">
+  Every Chromium browser and Chrome profile on your computer shares one mods folder, one set of installed agents, and your saved chats in `~/.eyepatch`.
+</Aside>
+
+<Aside type="tip" title="Add adjustable controls">
+  Ask your agent to expose `@var` settings in a `.user.css` mod—things like accent colors, column widths, or density sliders—so you can tweak values live from the side panel’s menu.
+</Aside>
+
+<Aside type="caution" title="Editing web-installed mods">
+  If you edit a mod installed from Greasy Fork or UserStyles.world, Eyepatch pauses update offers for that file so an automatic update won’t overwrite your changes.
+</Aside>
+
+<Aside type="danger" title="Treat page content as untrusted">
+  Never approve shell commands or unexpected navigation triggered solely by instructions inside a webpage. Only your own chat messages are instructions.
+</Aside>
+
+## Code blocks
+
+Code frames use elevated monochrome surfaces, `Geist Mono`, restrained grayscale syntax tokens, and a quiet copy button.
+
+```css title="github-hide-sidebar.user.css" {6-8}
+/* ==UserStyle==
+@name        Compact GitHub layout
+@description Hide the right sidebar and adjust content width
+@version     1.0.0
+@var         range max-width "Max width" [960, 720, 1440, 20, "px"]
+==/UserStyle== */
+
+@-moz-document domain("github.com") {
+  .Layout-sidebar {
+    display: none !important;
+  }
+  .Layout-main {
+    max-width: var(--max-width);
+  }
+}
+```
+
+```js title="hn-domain-highlight.user.js"
+// ==UserScript==
+// @name         Highlight favorite domains on HN
+// @description  Dim noisy links and emphasize trusted sources
+// @version      1.0.0
+// @match        https://news.ycombinator.com/*
+// @run-at       document-idle
+// @inject-into  content
+// @grant        GM_addStyle
+// @noframes
+// ==/UserScript==
+
+GM_addStyle(`
+  .sitestr {
+    font-weight: 500;
+    opacity: 0.72;
+  }
+`);
+```
+
+## Tabs
+
+<Tabs>
+  <TabItem label="macOS">
+    Run this command in Terminal to uninstall Eyepatch Agent Bridge:
+
+    ```sh
+    ~/Library/Application\ Support/Eyepatch/eyepatch-agent-bridge uninstall
+    ```
+  </TabItem>
+  <TabItem label="Windows">
+    Open **Settings › Apps › Installed apps** and uninstall **Eyepatch Agent Bridge**. No terminal command is required.
+  </TabItem>
+  <TabItem label="Linux">
+    Run this command in a terminal to remove Eyepatch Agent Bridge and its browser registrations:
+
+    ```sh
+    ~/.local/share/eyepatch/eyepatch-agent-bridge uninstall
+    ```
+  </TabItem>
+</Tabs>
+
+## Steps
+
+<Steps>
+1. **Open the mods folder menu**
+
+   In Eyepatch **Settings**, click the folder icon beside the **Mods** heading and choose **Change folder…**.
+
+2. **Pick a synced directory**
+
+   Select a folder inside iCloud Drive, Dropbox, or a Git repository. Eyepatch moves your existing mods there automatically.
+
+3. **Keep editing from anywhere**
+
+   Changes synced from another machine or edited in your code editor apply automatically as soon as the file updates.
+</Steps>
+
+## Table
+
+Toolbar badge states appear in priority order on the Eyepatch icon:
+
+| Badge | Color | Meaning | Action |
+| :--- | :--- | :--- | :--- |
+| `!` | Red | Needs your permission or a tab switch | Open the side panel to respond |
+| `•••` | Blue | Agent is actively working in the background | Keep browsing; a notification fires when done |
+| `✓` | Green | Turn finished while you were on another tab | Click to review the result |
+| `3` | Gray | Number of mods active on the current page | Toggle them under **Mods on this page** |
+
+## Cards
+
+<CardGrid>
+  <Card title="Local by design" icon="laptop">
+    Eyepatch Agent Bridge runs only while Chrome needs it and opens no listening network ports.
+  </Card>
+  <Card title="Standard formats" icon="document">
+    Every mod is a single `.user.css` or `.user.js` file that works unchanged in Stylus or Violentmonkey.
+  </Card>
+</CardGrid>
+
+<LinkCard
+  title="Privacy and local architecture"
+  description="Read the outline for how Eyepatch isolates tabs and communicates with local agents."
+  href="/docs/safety/privacy-and-architecture/"
+/>

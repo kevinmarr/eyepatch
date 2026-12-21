@@ -1,0 +1,18 @@
+---
+title: Privacy and local architecture
+description: What stays on your computer, what reaches your AI provider, and how Eyepatch Agent Bridge communicates without network ports.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<Aside type="note" title="Article outline">
+  Outline stub for reviewing structure and navigation. Full prose will be written once the site layout is finalized.
+</Aside>
+
+## Planned sections
+
+- **Zero telemetry** — Eyepatch collects no analytics, browsing history, chats, mods, or error reports.
+- **What stays on your machine** — Mods, saved chats, installed agents, caches, and logs in `~/.eyepatch` (plus mod storage inside Chrome).
+- **What goes to your AI provider** — Only the active chat’s tab and workspace (page text, HTML, URL, title, screenshots) plus your messages and attachments; never unrelated tabs.
+- **Why Eyepatch Agent Bridge exists** — How native messaging lets Chrome talk directly to your local agent with no open network ports, starting on demand and stopping when Chrome quits.
+- **Network requests Eyepatch makes** — ACP registry metadata, agent downloads, GitHub Releases for Eyepatch Agent Bridge updates, and explicit `@require` / `@resource` / `GM_xmlhttpRequest` calls made by mods.
