@@ -16,8 +16,8 @@ that it works.
    `larger-text.user.css`. Start with a letter or digit and use English
    letters, digits, periods, dashes or underscores. Leave out spaces.
 3. Turn off the original in the other manager so it won't run twice.
-4. Click the **three dots (⋯)** at the top right of the Eyepatch side
-   panel and choose **Settings**. Click the **folder icon**
+4. Click the **three dots (⋯)** at the top right of the side panel and
+   choose **Settings**. Click the **folder icon**
    next to **Mods** and choose **Open folder**. Copy the file directly
    into that folder, outside any subfolders.
 5. Check **Settings → Mods** for errors, then visit a page the mod applies to.

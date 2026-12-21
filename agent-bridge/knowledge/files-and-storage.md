@@ -3,10 +3,8 @@ title: Where does Eyepatch keep my mods and chats?
 description: Find your files, recover a deleted mod and see what your browser profiles share.
 ---
 
-Right-click the Eyepatch icon in Chrome's toolbar and choose **Options**.
-That opens Eyepatch Settings without opening the side panel. If you're
-already in the side panel, click the **three dots (⋯)** at the top right
-and choose **Settings**.
+Click the **three dots (⋯)** at the top right of the side panel and
+choose **Settings**.
 
 Click the **folder icon** next to **Mods** to see the current path. Choose
 **Open folder** to see the files. Each mod is one script (`.user.js`) or

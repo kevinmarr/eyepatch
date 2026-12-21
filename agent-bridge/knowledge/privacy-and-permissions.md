@@ -30,9 +30,11 @@ just one.
 
 Eyepatch applies mods on the sites they match. A mod can read or change
 content on those pages, and scripts can make network requests. Review a
-mod's source and where it runs before installing it. If it needs extra
-access, you may see **Allow cookies** or **Allow downloads** beside it
-in Settings.
+mod's source and where it runs before installing it.
+
+To check for requests for extra access, click the **three dots (⋯)** at
+the top right of the side panel and choose **Settings**. Under **Mods**,
+look for **Allow cookies** or **Allow downloads** beside the mod.
 
 See the [Eyepatch privacy policy](https://eyepatch.dev/privacy) for details
 about local storage, network requests and feedback.

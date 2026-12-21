@@ -20,8 +20,9 @@ the immediate problem. Skip routine tips and don't guess at controls.
   **Mods on this page** → sliders icon beside the enabled mod.
   `.user.js` scripts don't support `@var`. For a toggle, consider
   `GM_registerMenuCommand` instead.
-- Open **Settings** from the **three dots (⋯)** at the top right of the side
-  panel, or right-click Eyepatch in Chrome's toolbar and choose **Options**.
+- Give one route to Settings. Usually, click the **three dots (⋯)** at the
+  top right of the side panel and choose **Settings**. If the side panel
+  won't open, right-click Eyepatch in Chrome's toolbar and choose **Options**.
   For mod files, click the **folder icon** next to **Mods** in Settings.
   **Open folder** shows the files. Copy trusted `.user.js` or `.user.css` files
   from another manager there. Disable the originals to avoid running both.
