@@ -3,7 +3,8 @@ title: How do I back up or sync my mods?
 description: Move your mods into Google Drive, Dropbox or another synced folder, or save a separate copy.
 ---
 
-For a one-time backup, open **More (⋯) → Settings** in the side panel.
+For a one-time backup, click the **three dots (⋯)** at the top right of
+the side panel and choose **Settings**.
 Click the **folder icon** next to **Mods**, choose **Open folder** and copy
 the files somewhere safe. Keep a dated copy outside the folder you edit so
 you can recover an older version even if you delete or overwrite a mod.

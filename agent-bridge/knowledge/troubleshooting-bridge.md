@@ -3,7 +3,8 @@ title: Why can't Eyepatch connect to Eyepatch Agent Bridge?
 description: Follow the message in the side panel to install, reconnect or update the companion app.
 ---
 
-Open **More (⋯) → Settings** in the side panel. You can also click
+Right-click the Eyepatch icon in Chrome's toolbar and choose **Options**
+to open Eyepatch Settings. If the side panel is open, you can also click
 **How to install it**, **How to start it** or **How to update it** in
 the warning. You can do this even when chat isn't working.
 

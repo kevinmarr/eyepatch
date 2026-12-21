@@ -20,10 +20,11 @@ folder contains all your mods. Keep unrelated documents out of that folder.
 
 ## Why does Chrome say Eyepatch started debugging?
 
-Eyepatch uses Chrome's debugging tools to take screenshots of background
-tabs and test layouts at different widths. It can also use them to keep
-the test page active and sized to match your tab. Chrome shows the banner
-across the browser even when Eyepatch is attached to just one tab.
+Eyepatch can open the page in a separate tab to test a change. It uses
+Chrome's debugging tools to keep that tab active and take screenshots at
+different screen widths without resizing the page you're using. Chrome
+shows the banner in every tab even when Eyepatch is using the tools in
+just one.
 
 ## Why does Eyepatch need access to websites?
 

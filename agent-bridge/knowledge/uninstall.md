@@ -3,24 +3,26 @@ title: How do I completely uninstall Eyepatch?
 description: Remove the extension, uninstall Eyepatch Agent Bridge and decide which files to keep.
 ---
 
-Removing the Chrome extension leaves the companion app and your mods on
-your computer. If you still use Eyepatch in another profile or browser,
-keep Eyepatch Agent Bridge and the shared data.
+Your mods stay in their current folder, whether you use the default or a
+custom folder. You can remove both the extension and Eyepatch Agent Bridge
+without moving your mods.
 
-## 1. Save anything you want to keep
+## 1. Remove the extension
 
-Before removing the extension, open **More (⋯) → Settings**. Click the
-**folder icon** next to **Mods**, choose **Open folder** and copy any mods
-you want to keep somewhere separate. Note the folder location if you changed
-it. Removing the extension clears data that scripts saved in that browser
-profile. Uninstalling the companion app clears Eyepatch's deleted mods.
-
-## 2. Remove the extension
+Removing the extension clears data that scripts saved in that browser
+profile. It leaves the companion app installed.
 
 Open `chrome://extensions` in Chrome, find **Eyepatch**, click **Remove**
 and confirm. Repeat for any other profiles where you want to remove it.
 
-## 3. Uninstall Eyepatch Agent Bridge
+## 2. Uninstall Eyepatch Agent Bridge
+
+If you still use Eyepatch in another browser or profile, stop after step 1.
+Those installations share the companion app and your data.
+
+Uninstalling Eyepatch Agent Bridge empties
+[Eyepatch's trash](./files-and-storage.md), so recover any deleted mods
+you want first.
 
 **Windows** — Open **Settings → Apps → Installed apps**, find **Eyepatch
 Agent Bridge** and choose **Uninstall**. For an older installation without
@@ -42,7 +44,7 @@ an entry, run this in Command Prompt:
 ~/.local/share/eyepatch/eyepatch-agent-bridge uninstall
 ```
 
-## 4. Optional — remove your remaining data
+## 3. Optional — remove your remaining data
 
 The uninstaller leaves your mods, mod settings and saved chats. To erase
 them, review the contents of `~/.eyepatch` on macOS or Linux, or

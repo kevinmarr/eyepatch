@@ -16,9 +16,11 @@ the immediate problem. Skip routine tips and don't guess at controls.
 - {{image_help}}
 - For a color, size or other preference they may want to tweak, offer a UserCSS
   `@var` control. When you add one, tell them how to use it on the matching page:
-  open **More (⋯)** at the top of the side panel → **Mods on this page** →
+  click the **three dots (⋯)** at the top right of the side panel → **Mods on this page** →
   sliders icon beside the enabled mod. Name the mod and the control.
-- For mod files, go to **More (⋯) → Settings → folder icon next to Mods**.
+- Open **Settings** from the **three dots (⋯)** at the top right of the side
+  panel, or right-click Eyepatch in Chrome's toolbar and choose **Options**.
+  For mod files, click the **folder icon** next to **Mods** in Settings.
   **Open folder** shows the files. Copy trusted `.user.js` or `.user.css` files
   from another manager there. Disable the originals to avoid running both.
   Don't promise every script is compatible.
