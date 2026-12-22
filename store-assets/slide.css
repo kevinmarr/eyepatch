@@ -41,19 +41,19 @@ main {
   position: relative;
   overflow: hidden;
   transform-origin: 0 0;
-  color: #131315;
-  background: radial-gradient(ellipse at 45% 30%, #fff 0%, #f5f4f0 85%);
+  color: #191919;
+  background: radial-gradient(ellipse at 45% 30%, #fff 0%, #faf9f6 85%);
   font: 400 24px/1.4 Geist;
 }
 main.dark {
-  background: #111113;
+  background: #161616;
   color: white;
 }
 h1 {
   position: absolute;
   left: 64px;
   top: 48px;
-  font: 545 74px/1.075 Geist;
+  font: 560 74px/1.075 Geist;
   letter-spacing: -0.026em;
   z-index: 1;
 }

@@ -9,7 +9,7 @@
 .prose :is(h2, h3) a::before { position: absolute; right: 100%; padding-right: .32em; content: "#"; opacity: 0; color: var(--quiet); }
 .prose :is(h2, h3) a:is(:hover, :focus-visible)::before { opacity: 1; }
 .prose :is(p, li) { text-wrap: pretty; }
-.prose strong { display: inline-block; max-width: 100%; color: var(--ink); font-weight: 560; }
+.prose strong { display: inline-block; max-width: 100%; color: var(--ink); font-weight: 600; }
 .prose :is(ol, ul) { padding-left: 1.4em; margin: var(--space-4) 0; }
 .prose :is(h2, h3) + :is(ol, ul) { margin-top: var(--space-3); }
 .prose li { padding-left: .22em; }

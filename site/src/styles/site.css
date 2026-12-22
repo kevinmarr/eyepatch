@@ -4,7 +4,9 @@
   font-weight: 700;
   font-display: swap;
 }
-:root { background-image: url("/art/paper.svg"); }
+@media (prefers-color-scheme: dark) {
+  :root:not(.home) .brand img { filter: invert(1); }
+}
 button { background: none; border: 0; padding: 0; font: inherit; letter-spacing: inherit; cursor: pointer; }
 :focus-visible { outline: 3px solid currentColor; outline-offset: 5px; }
 img, svg { display: block; }

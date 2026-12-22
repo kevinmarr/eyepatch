@@ -144,6 +144,20 @@ try {
   await page.locator('a[href="/docs/using-images"]').click();
   await page.locator("article h2 a").first().click();
   assert.ok(new URL(page.url()).hash);
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme });
+    for (const path of ["/", "/docs", topics[0], "/privacy", "/feedback", "/uninstalled"]) {
+      await page.goto(path);
+      const background = await page.locator("html").evaluate(el => getComputedStyle(el).backgroundColor);
+      const paper = colorScheme === "dark" ? "rgb(22, 22, 22)" : "rgb(255, 255, 255)";
+      assert.equal(background, path === "/" ? "rgb(250, 249, 246)" : paper, path);
+      if (path === "/feedback" || path === "/uninstalled") {
+        assert.equal(await page.locator("button.primary").evaluate(el => getComputedStyle(el).fontSize), "14.5px");
+      }
+      assert.equal(await page.locator("h1").first().evaluate(el => getComputedStyle(el).fontWeight),
+        path === "/" ? "560" : "600", path);
+    }
+  }
   await page.goto("/feedback?v=1.2.3");
   assert.equal(await page.locator("[name=version]").inputValue(), "1.2.3");
   await page.getByText("Send", { exact: true }).click();

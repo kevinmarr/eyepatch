@@ -51,6 +51,20 @@ identify the site and spot what changed without a caption.
 | Product icon | [Original mark](../extension/icons/eyepatch.svg) and [small-size version](../extension/icons/eyepatch-small.svg) |
 | Interface and messages | [Geist](../extension/ui/fonts/), regular weight for prompt text. Follow the [UI styles](../extension/ui/eyepatch.css) for the product. |
 
+### Color and type
+
+The homepage and store artwork use warm paper (#faf9f6) to separate
+white browser windows from the illustration. The homepage keeps its paper
+texture in both themes. Store slides can fade to white or use #161616 for
+a dark backdrop. Use Geist 560 for display headlines. The promo tile shares
+the carousel’s heading style at 52px. Check it at half size.
+
+Help, privacy and the forms follow the [extension palette](../extension/ui/eyepatch.css)
+and the browser’s color preference. Use #191919 on white in light mode and
+#ededed on #161616 in dark mode. In [the site styles](../site/src/styles/base.css),
+page titles and section headings share the app’s Geist 600, with desktop sizes
+of 34px and 22px and tracking of −0.025em and −0.015em respectively.
+
 ## In motion · A tiny mutiny
 
 ![A cursor carrying a small black flag breaks away from the other pointers and leaves a dashed trail.](source/tiny-mutiny.jpg)
