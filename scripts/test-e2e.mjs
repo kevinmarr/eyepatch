@@ -498,11 +498,11 @@ check("…until the turn ends", (await page.evaluate(() => window.marker).catch(
     check("feedback: preview is plain text", await preview.textContent() === draft && !await preview.locator("*").count());
   };
   await requestDraft();
-  await thread.locator("section.request.ask button.choice", { hasText: "Cancel" }).click();
+  await thread.getByRole("button", { name: "Cancel", exact: true }).click();
   check("feedback: cancel opens nothing", (await shows("Feedback canceled")).includes("Feedback canceled") && !visits.length && !submissions.length);
   await requestDraft();
   const opened = ctx.waitForEvent("page", { timeout: 10000 });
-  await thread.locator("section.request.ask button.choice", { hasText: "Open feedback form" }).click();
+  await thread.getByRole("button", { name: "Open feedback form", exact: true }).click();
   const feedback = await opened;
   await shows("Draft opened");
   const field = feedback.locator("textarea");

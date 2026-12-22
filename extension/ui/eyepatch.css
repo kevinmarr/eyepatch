@@ -401,6 +401,10 @@ button.tool:hover code { background: var(--surface-hover); }
 .request { display: flex; flex-direction: column; gap: var(--sp-12); }
 .request-title { display: flex; align-items: center; gap: var(--sp-10); margin: 0; font-size: var(--fs-body); line-height: var(--lh-ui); font-weight: 600; }
 .request .answers { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.feedback-draft {
+  padding: var(--sp-12) var(--sp-14); border-radius: var(--r-lg); background: var(--surface);
+  color: var(--text-muted); font-size: var(--fs-ui); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+}
 /* A question the agent asked, in a card: one question at a time, numbered
    choices for one answer, checkboxes for several, then a typed answer. */
 .request.ask { gap: var(--sp-10); padding: var(--sp-12) var(--sp-14) var(--sp-8); border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--bg); box-shadow: var(--shadow-box); }
@@ -411,7 +415,6 @@ button.tool:hover code { background: var(--surface-hover); }
 .ask-title { display: flex; align-items: flex-start; gap: var(--sp-8); }
 .ask-title .icon-btn { margin: -4px -6px 0 auto; }
 .ask-question { flex: 1; margin: 0; font-size: var(--fs-body); line-height: var(--lh-text); font-weight: 500; }
-.feedback-draft { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .ask-text { color: var(--text-muted); font-size: var(--fs-ui); }
 .choices { display: flex; flex-direction: column; margin: 0 -8px; }
 .choice {
