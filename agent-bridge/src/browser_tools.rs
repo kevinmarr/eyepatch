@@ -32,6 +32,17 @@ fn tools() -> Value {
             },
         },
         {
+            "name": "draft_feedback",
+            "description": "After the user agrees to draft Eyepatch feedback, preview a plain-text report in chat. The user can cancel or open the editable form. Never submits. Omit private details, URLs, credentials and transcripts.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "message": { "type": "string", "minLength": 1, "maxLength": 5000, "description": "Concise report with steps, expected and actual behavior, and fixes tried when known. Label hypotheses." }
+                },
+                "required": ["message"],
+            },
+        },
+        {
             "name": "get_tab",
             "description": "Get both tabs: the user's (the one this conversation belongs to: its URL and title now, its URL when the user's message was sent, whether it has navigated since, whether the user is viewing it) and your workspace's (URL and title, if it's open).",
             "inputSchema": empty,
@@ -195,6 +206,10 @@ fn check(key: &str, prop: &Value, value: &Value) -> Result<Value, String> {
             if prop["minLength"].as_u64().is_some_and(|m| (s.trim().chars().count() as u64) < m) {
                 return Err(format!("{key}: too short"));
             }
+            // HTML textarea maxlength counts UTF-16 code units.
+            if prop["maxLength"].as_u64().is_some_and(|m| s.encode_utf16().count() as u64 > m) {
+                return Err(format!("{key}: too long"));
+            }
             if let Some(options) = prop["enum"].as_array() {
                 if !options.iter().any(|o| o == s) {
                     return Err(format!("{key}: expected one of {}", options.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")));
@@ -277,9 +292,13 @@ async fn call_tool(call: &BrowserCall, name: &str, args: &Value) -> Value {
         };
         return json!({ "content": [{ "type": "text", "text": text }] });
     }
+    // The guide also covers sensitive details that can't be recognized mechanically.
+    if name == "draft_feedback" && args["message"].as_str().is_some_and(|s| s.contains("://")) {
+        return error_result("Remove URLs from the draft. Describe the site or page in general terms.");
+    }
     let timeout = match name {
         // Wait for the user to answer, which has no time limit.
-        "ask_user" => None,
+        "ask_user" | "draft_feedback" => None,
         // Up to 8 widths, each given time to lay out.
         "screenshot" => Some(Duration::from_secs(60)),
         _ => Some(DEFAULT_TIMEOUT),
@@ -331,6 +350,21 @@ pub fn handler(call: BrowserCall) -> impl Fn(Incoming) + 'static {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn invalid_drafts_never_reach_the_browser() {
+        let offline: BrowserCall = std::rc::Rc::new(|_, _, _| panic!("unexpected browser call"));
+        for args in [
+            json!({}),
+            json!({"message": "  "}),
+            json!({"message": 1}),
+            json!({"message": "🦜".repeat(2501)}),
+            json!({"message": "Visit https://example.com/private"}),
+        ] {
+            assert_eq!(call_tool(&offline, "draft_feedback", &args).await["isError"], true);
+        }
+        assert_eq!(call_tool(&offline, "open_feedback", &json!({})).await["isError"], true);
+    }
 
     #[tokio::test]
     async fn help_topics_are_complete_and_never_call_the_browser() {

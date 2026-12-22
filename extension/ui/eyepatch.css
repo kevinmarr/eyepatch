@@ -411,6 +411,7 @@ button.tool:hover code { background: var(--surface-hover); }
 .ask-title { display: flex; align-items: flex-start; gap: var(--sp-8); }
 .ask-title .icon-btn { margin: -4px -6px 0 auto; }
 .ask-question { flex: 1; margin: 0; font-size: var(--fs-body); line-height: var(--lh-text); font-weight: 500; }
+.feedback-draft { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .ask-text { color: var(--text-muted); font-size: var(--fs-ui); }
 .choices { display: flex; flex-direction: column; margin: 0 -8px; }
 .choice {

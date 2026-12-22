@@ -473,13 +473,57 @@ check("…until the turn ends", (await page.evaluate(() => window.marker).catch(
   check("chat: help lookup has a readable label", (await thread.locator(".tool .label").allTextContents()).includes("Check Eyepatch help"));
   await side.locator("#send:not([hidden])").waitFor({ timeout: 5000 }).catch(() => {});
 
+  // Intercept the feedback page and POST. Exercise the real form script
+  // without sending a report or contacting Turnstile.
+  const submissions = [];
+  const visits = [];
+  await ctx.route("https://eyepatch.dev/**", async (route) => {
+    const req = route.request();
+    if (req.method() === "POST") {
+      submissions.push(req.postData());
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (req.url().endsWith("/feedback/form.js")) return route.fulfill({ path: path.join(ROOT, "site/public/feedback/form.js") });
+    visits.push(req.url());
+    return route.fulfill({ contentType: "text/html", body: `
+      <form id="form"><textarea name="message" maxlength="5000"></textarea><input name="version" type="hidden">
+      <div class="cf-turnstile"></div><p id="error"></p><button>Send</button></form><p id="done" hidden>Thanks for the feedback.</p><p id="alt"></p>
+      <script>window.turnstile = { render: () => 1, getResponse: () => "test" }</script><script src="/feedback/form.js"></script>` });
+  });
+  const draft = "Steps: Open Settings.\nExpected: <Mods> & controls.\nObserved: Empty.";
+  const preview = thread.locator(".feedback-draft");
+  const requestDraft = async () => {
+    await say("call draft_feedback " + JSON.stringify({ message: draft }));
+    await preview.waitFor({ timeout: 10000 });
+    check("feedback: preview is plain text", await preview.textContent() === draft && !await preview.locator("*").count());
+  };
+  await requestDraft();
+  await thread.locator("section.request.ask button.choice", { hasText: "Cancel" }).click();
+  check("feedback: cancel opens nothing", (await shows("Feedback canceled")).includes("Feedback canceled") && !visits.length && !submissions.length);
+  await requestDraft();
+  const opened = ctx.waitForEvent("page", { timeout: 10000 });
+  await thread.locator("section.request.ask button.choice", { hasText: "Open feedback form" }).click();
+  const feedback = await opened;
+  await shows("Draft opened");
+  const field = feedback.locator("textarea");
+  check("feedback: only version in URL", visits.length === 1 && /^https:\/\/eyepatch\.dev\/feedback[?]v=[0-9.]+$/.test(feedback.url()), visits.join());
+  check("feedback: editable draft, no submission", await field.inputValue() === draft && !submissions.length);
+  await field.fill("Edited report");
+  check("feedback: editing does not send", !submissions.length);
+  await feedback.getByRole("button", { name: "Send" }).click();
+  await feedback.locator("#done").waitFor({ timeout: 5000 });
+  check("feedback: Send submits only the edited text", submissions.length === 1 && submissions[0].includes("Edited report") && !submissions[0].includes("Observed"));
+  await feedback.close();
+  await ctx.unroute("https://eyepatch.dev/**");
+  await side.bringToFront();
+
   await say("call get_tab; say turn-one-done");
   let text = await shows("turn-one-done");
   check("chat: the agent's tool call reaches the page", /turn-one-done/.test(text) && /localhost:8123\/chat\.html/.test(text), text.slice(-500));
   await side.locator("#send:not([hidden])").waitFor({ timeout: 5000 }).catch(() => {});
 
   await say('permission mcp__eyepatch__run_js; call run_js {"code":"document.title"}; say ran-it');
-  const request = side.locator("section.request");
+  const request = side.locator("section.request:not(.settled)");
   await request.waitFor({ timeout: 10000 }).catch(() => {});
   check("chat: a permission request shows", await request.isVisible().catch(() => false));
   await request.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 5000 }).catch(() => {});

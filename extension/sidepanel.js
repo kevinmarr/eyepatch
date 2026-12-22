@@ -966,8 +966,8 @@ function renderUpdate(u) {
       break;
     }
     case "tool_call": {
-      // ask_user shows as its question card, not as a row that spins while the user decides.
-      if (browserTool(u.title)?.name === "ask_user") return;
+      // These tools show their own cards while the user decides.
+      if (["ask_user", "draft_feedback"].includes(browserTool(u.title)?.name)) return;
       breakText();
       addTool(u);
       break;
@@ -1343,7 +1343,7 @@ function settlePermission(id, option) {
  */
 function renderQuestion(e) {
   questionCard(e.id, e.questions ?? [], {
-    other: true,
+    other: !e.questions?.[0]?.draft,
     send: (answers) => port.postMessage({ type: "question_response", id: e.id, answers }),
   });
 }
@@ -1407,6 +1407,7 @@ function questionCard(id, questions, { other = false, send }) {
     const title = el("div", "ask-title", `<h2 class="ask-question" id="${esc(titleId)}">${inline(q.question ?? "")}</h2>`);
     if (!multi && skip) title.append(skip);
     sec.append(title);
+    if (q.draft) sec.append(el("div", "ask-text feedback-draft", esc(q.draft)));
     if (q.text) sec.append(el("div", "md ask-text", markdown(q.text)));
     const choices = el("div", "choices");
     choices.setAttribute("role", isMulti ? "group" : "radiogroup");
