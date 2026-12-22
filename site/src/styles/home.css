@@ -1,3 +1,14 @@
+/* The illustrated landing page stays on light paper in either theme. */
+:root.home {
+  color-scheme: light;
+  --control: .9375rem;
+  --paper: #faf9f6;
+  --surface: #eeede9;
+  --rule: #dcdad5;
+  --quiet: #656360;
+  --body: #494845;
+  background-image: url("/art/paper.svg");
+}
 /* The cursor trail crosses from the illustration into the examples. */
 main { overflow-x: clip; }
 .intro {
@@ -8,7 +19,7 @@ main { overflow-x: clip; }
   min-height: clamp(480px, 71svh, 770px);
   padding-top: var(--space-10);
 }
-.intro h1 { font-size: var(--display); line-height: 1.06; letter-spacing: -.055em; }
+.intro h1 { font-weight: 560; font-size: var(--display); line-height: 1.06; letter-spacing: -.055em; }
 .pitch p {
   margin-top: var(--space-4);
   text-wrap: pretty;

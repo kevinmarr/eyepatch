@@ -3,10 +3,6 @@
 <title>Eyepatch — Your changes stick.</title>
 <link rel="stylesheet" href="slide.css" />
 <style>
-  main {
-    color: #fcfcfc;
-    background: #111113;
-  }
   p {
     position: absolute;
     left: 64px;
@@ -23,7 +19,8 @@
     height: 620px;
     border-radius: 24px;
     overflow: hidden;
-    background: white;
+    background: #161616;
+    outline: 2px solid #444;
     box-shadow: 0 12px 50px #0002;
   }
   iframe {
@@ -36,7 +33,7 @@
     filter: drop-shadow(0px 4px 3px #0003);
   }
 </style>
-<main>
+<main class="dark">
   <h1>Your changes stick.</h1>
   <p>Mods run every time you visit. Switch them off anytime.</p>
   <div class="window"><iframe src="/extension/options.html?demo"></iframe></div>

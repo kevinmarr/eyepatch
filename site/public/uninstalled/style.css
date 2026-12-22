@@ -2,7 +2,7 @@
 
 h1 { align-items: flex-start; }
 h1 .mark { margin-top: .07em; }
-strong { color: var(--ink); font-weight: 560; }
+strong { color: var(--ink); font-weight: 600; }
 .bridge { margin-top: var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); }
 .os { display: flex; flex-direction: column; gap: var(--space-2); }
 /* With one system's steps, its name would only repeat what the reader knows. */
@@ -12,7 +12,3 @@ strong { color: var(--ink); font-weight: 560; }
 .reasons legend { padding: 0; margin-bottom: var(--space-2); }
 .choice { display: flex; align-items: center; gap: var(--space-3); cursor: pointer; }
 .choice input { margin: 0; width: 16px; height: 16px; accent-color: var(--ink); cursor: pointer; }
-.other {
-  width: 100%; padding: 10px 14px; border: 0; border-radius: 12px;
-  background: var(--surface); line-height: 1.5; outline-offset: 0;
-}

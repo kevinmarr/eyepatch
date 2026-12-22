@@ -84,13 +84,13 @@ async function prepare(page, number) {
   );
 }
 
-async function render(browser, number) {
+async function render(browser, slide, number) {
   const page = await browser.newPage({
-    viewport,
+    viewport: number ? viewport : { width: 440, height: 280 },
     deviceScaleFactor: 1,
     locale: "en-US",
     timezoneId: "America/Los_Angeles",
-    colorScheme: "light",
+    colorScheme: number === 4 ? "dark" : "light",
   });
   page.setDefaultTimeout(5000);
   const errors = [];
@@ -100,14 +100,13 @@ async function render(browser, number) {
   });
   try {
     await page.clock.setFixedTime(new Date("2026-12-16T18:48:00Z"));
-    const slide = "/store-assets/screenshot-" + number + ".html";
     await page.route("**/*", async (route) => {
       const url = new URL(route.request().url());
-      if (url.origin !== origin || !/^\/(extension|store-assets)\//.test(url.pathname)) return route.abort();
+      if (url.origin !== origin || !/^\/(extension|store-assets|site\/public\/art)\//.test(url.pathname)) return route.abort();
       const path = demoModules.includes(url.pathname) && !url.search ? "store-assets/source/demo.js" : url.pathname.slice(1);
       await route.fulfill({ path: fileURLToPath(new URL(path, root)) });
     });
-    await page.goto(origin + slide);
+    await page.goto(origin + "/store-assets/" + slide + ".html");
     await prepare(page, number);
     const image = await page.screenshot({ animations: "disabled" });
     if (errors.length) throw new Error(errors.join("\n"));
@@ -121,9 +120,10 @@ const build = new URL("build/", import.meta.url);
 await mkdir(build, { recursive: true });
 const browser = await chromium.launch({ channel: "chromium" });
 try {
-  for (let number = 1; number <= 5; number++) {
-    const output = new URL(`screenshot-${number}.png`, build);
-    await writeFile(output, await render(browser, number));
+  for (let number = 0; number <= 5; number++) {
+    const slide = number ? `screenshot-${number}` : "small-promo-tile";
+    const output = new URL(`${slide}.png`, build);
+    await writeFile(output, await render(browser, slide, number));
     console.log("Wrote", fileURLToPath(output));
   }
 } finally {

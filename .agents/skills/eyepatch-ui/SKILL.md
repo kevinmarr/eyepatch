@@ -1,9 +1,14 @@
 ---
 name: eyepatch-ui
-description: Eyepatch's design system (side panel, settings page, toolbar badge, notifications). Use before creating or changing any UI in extension/: markup, CSS, icons, copy, or states.
+description: Eyepatch design system for the extension, website and Chrome Web Store artwork. Use before changing UI, visual styles or listing assets.
 ---
 
 # Eyepatch UI
+
+For the website and Chrome Web Store artwork, start with the [brand guide](../../../store-assets/BRAND.md)
+and the [site styles](../../../site/src/styles/base.css). For the carousel and promo tile,
+follow the [render and review instructions](../../../store-assets/README.md).
+The detailed component rules below apply to the extension.
 
 Eyepatch is black and white, minimal and quiet. The look was settled in a
 design review; this skill is how to keep new UI consistent with it.
@@ -90,8 +95,8 @@ swaps the scale:
   `--text-muted`.
 - **Switch knob** (`--knob`): white in light mode, `--gray-8` in dark (nothing
   in dark mode is brighter than text). On, it's `--on-inverse`.
-- `site/public/feedback/style.css` copies the colors it needs: keep it in
-  step when the scale changes.
+- `site/src/styles/base.css` mirrors the app palette for Help, privacy and
+  the standalone forms. Keep it in step when the scale changes.
 
 ## Space
 
