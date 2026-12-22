@@ -468,6 +468,11 @@ check("…until the turn ends", (await page.evaluate(() => window.marker).catch(
   await side.locator("#agent").waitFor({ timeout: 10000 }).catch(() => {});
   check("side panel shows the agent", /Fake Agent/.test(await side.locator("#agent").innerText().catch(() => "")), await side.locator("#agent").innerText().catch(() => ""));
 
+  await say('call eyepatch_help {"topic":"backup-and-sync"}');
+  check("chat: local help reaches the agent", (await shows("Google Drive")).includes("Google Drive"));
+  check("chat: help lookup has a readable label", (await thread.locator(".tool .label").allTextContents()).includes("Check Eyepatch help"));
+  await side.locator("#send:not([hidden])").waitFor({ timeout: 5000 }).catch(() => {});
+
   await say("call get_tab; say turn-one-done");
   let text = await shows("turn-one-done");
   check("chat: the agent's tool call reaches the page", /turn-one-done/.test(text) && /localhost:8123\/chat\.html/.test(text), text.slice(-500));

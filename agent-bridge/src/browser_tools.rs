@@ -1,7 +1,5 @@
-//! The browser tools for one conversation, as an MCP server (served by
-//! ToolServer). Every call is forwarded to the extension, which runs it
-//! against the tab this conversation belongs to (even if the user has since
-//! switched tabs).
+//! MCP tools for one conversation. Help is local. Browser calls go to the
+//! extension for this conversation's tab, even after the user switches tabs.
 
 use std::time::Duration;
 
@@ -16,9 +14,23 @@ const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "
 /// How long a browser call may take, unless a tool says otherwise.
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// Sorted (topic, article) pairs from knowledge/, embedded by build.rs.
+const HELP: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/help.rs"));
+
 fn tools() -> Value {
+    let topics: Vec<_> = HELP.iter().map(|(topic, _)| *topic).collect();
     let empty = json!({ "type": "object", "properties": {} });
     json!([
+        {
+            "name": "eyepatch_help",
+            "description": "Read a help article for this version of Eyepatch. Use for questions about features, settings, importing mods, storage, privacy or troubleshooting. Works locally without reading the page.",
+            "annotations": { "readOnlyHint": true, "openWorldHint": false },
+            "inputSchema": {
+                "type": "object",
+                "properties": { "topic": { "type": "string", "enum": topics } },
+                "required": ["topic"],
+            },
+        },
         {
             "name": "get_tab",
             "description": "Get both tabs: the user's (the one this conversation belongs to: its URL and title now, its URL when the user's message was sent, whether it has navigated since, whether the user is viewing it) and your workspace's (URL and title, if it's open).",
@@ -248,7 +260,7 @@ fn render_shot(shot: &Value, what: &str) -> Vec<Value> {
     vec![json!({ "type": "image", "data": shot["base64"], "mimeType": "image/png" }), json!({ "type": "text", "text": note })]
 }
 
-/// Run a tool: call the extension and render the result, prefixing any warning
+/// Answer help locally. For browser tools, prefix the result with any warning
 /// it attached (such as "the user navigated this tab") so the agent can't miss it.
 async fn call_tool(call: &BrowserCall, name: &str, args: &Value) -> Value {
     let tools = tools();
@@ -259,6 +271,12 @@ async fn call_tool(call: &BrowserCall, name: &str, args: &Value) -> Value {
         Ok(a) => a,
         Err(e) => return error_result(&format!("Invalid arguments for tool {name}: {e}")),
     };
+    if name == "eyepatch_help" {
+        let Some((_, text)) = HELP.iter().find(|(topic, _)| args["topic"] == *topic) else {
+            return error_result("Unknown help topic");
+        };
+        return json!({ "content": [{ "type": "text", "text": text }] });
+    }
     let timeout = match name {
         // Wait for the user to answer, which has no time limit.
         "ask_user" => None,
@@ -313,6 +331,35 @@ pub fn handler(call: BrowserCall) -> impl Fn(Incoming) + 'static {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn help_topics_are_complete_and_never_call_the_browser() {
+        let offline: BrowserCall = std::rc::Rc::new(|_, _, _| panic!("help must stay local"));
+        let tools = tools();
+        let help = tools.as_array().unwrap().iter().find(|t| t["name"] == "eyepatch_help").unwrap();
+        let topics = help["inputSchema"]["properties"]["topic"]["enum"].as_array().unwrap();
+        let mut files: Vec<_> = std::fs::read_dir("knowledge")
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|ext| ext == "md"))
+            .map(|p| p.file_stem().unwrap().to_str().unwrap().to_owned())
+            .collect();
+        files.sort();
+        assert!(!files.is_empty());
+        assert_eq!(topics, &files);
+        for topic in topics {
+            let result = call_tool(&offline, "eyepatch_help", &json!({ "topic": topic })).await;
+            let content = &result["content"][0];
+            assert_eq!(content["type"], "text");
+            let text = content["text"].as_str().unwrap();
+            assert!(!text.is_empty() && !text.starts_with("---") && !text.contains("](./"), "{topic}");
+        }
+        for args in [json!({}), json!({"topic": 1}), json!({"topic": "../README"})] {
+            let result = call_tool(&offline, "eyepatch_help", &args).await;
+            assert_eq!(result["isError"], true);
+            assert!(result["content"][0]["text"].as_str().unwrap().contains("topic"));
+        }
+    }
 
     #[test]
     fn arguments_get_defaults_and_are_checked() {
