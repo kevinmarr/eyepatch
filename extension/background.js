@@ -17,7 +17,7 @@ const MAX_SCREENSHOT_EDGE = 1568; // larger images get downscaled by the model A
 // older one is told to update itself to it; a newer one (another browser's
 // newer Eyepatch updated it) means this extension needs updating. Publish the
 // Agent Bridge release before the extension version that asks for it.
-const BRIDGE_VERSION = "0.2.4";
+const BRIDGE_VERSION = "0.2.5";
 
 let bridge = null; // the native messaging port
 let connected = false; // Agent Bridge answered on `bridge`
