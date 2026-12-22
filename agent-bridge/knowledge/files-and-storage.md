@@ -10,9 +10,13 @@ Click the **folder icon** next to **Mods** to see the current path. Choose
 **Open folder** to see the files. Each mod is one script (`.user.js`) or
 style (`.user.css`).
 
-You can edit a file in a text editor. Eyepatch watches for changes and applies
-them when you save. Save any unfinished work in matching tabs first, since a
-script edit can reload those pages.
+Settings groups mods by site. Look under **Other mods** for mods that
+apply to multiple sites. Use the switch beside a mod to turn it on or off.
+
+You can edit a file in a text editor. Styles update immediately. Save
+unfinished work first because editing a script this way can reload every
+matching tab. [Edits your AI makes in chat](./tabs-and-chats.md) only
+reload the tab where you asked for the change.
 
 ## What's in my home folder?
 

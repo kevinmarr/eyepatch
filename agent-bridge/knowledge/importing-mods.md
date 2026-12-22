@@ -28,12 +28,14 @@ Open a direct `.user.js` or `.user.css` link in Chrome. Eyepatch opens
 Settings and shows an installation prompt. Check the source and the sites
 it can affect before clicking **Install**. Only install code you trust.
 
-Eyepatch checks web installs for updates and offers new versions in Settings.
+Eyepatch checks for updates daily and when you open Settings if the last
+check was over an hour ago. It uses the mod's `@updateURL`, `@downloadURL`
+or original installation link and offers new versions in Settings.
 If you edit the mod, update offers stop to protect your changes.
 
 ## If it doesn't work
 
-A userscript may rely on a feature Eyepatch doesn't support. Settings flags
+A userscript may rely on [an unsupported feature](./userscript-support.md). Settings flags
 unsupported grants, which are requests for extra capabilities. For styles,
 Eyepatch supports plain CSS with a UserCSS header. Styles that require a
 preprocessor such as Stylus or Less need conversion.
