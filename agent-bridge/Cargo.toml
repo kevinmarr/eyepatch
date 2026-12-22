@@ -39,4 +39,5 @@ panic = "abort"
 strip = true
 
 [build-dependencies]
+regex = "1"
 embed-resource = "3.0.12"

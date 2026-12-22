@@ -172,7 +172,13 @@ The browser tools reach every agent as an ordinary stdio MCP server named
 `eyepatch-agent-bridge mcp` (Agent Bridge's own executable) for each chat; it's only a
 pipe to Agent Bridge over a local socket (`~/.eyepatch/tools-<pid>.sock`,
 owner-only),
-with a per-chat token that ties its tool calls to that chat's tab.
+with a per-chat token that ties browser calls to that chat's tab.
+
+The same server answers `eyepatch_help` locally. Each Markdown file in
+[`agent-bridge/knowledge/`](agent-bridge/knowledge/) adds a topic named after
+its filename without `.md`. Rebuild Eyepatch Agent Bridge to pick up changes.
+The lookup reads the bundled article without opening a tab or contacting a
+website.
 
 While it works, the agent uses a **workspace**: a tab of its own, opened in
 the background at the page your message was about, in a collapsed "Eyepatch"
@@ -493,7 +499,7 @@ links to.
 ## Security notes
 
 - Page content is untrusted input to an agent that runs on your machine. File
-  edits in the mods dir are auto-accepted. Read-only browser tools and
+  edits in the mods dir are auto-accepted. Read-only Eyepatch tools and
   `reload_tab` run without asking. `run_js`, `navigate`, shell commands and
   anything else follow the agent's own approval mode: they ask in the side
   panel when the agent asks, and run without asking when the agent approves

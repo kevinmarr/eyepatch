@@ -34,13 +34,13 @@ const MAX_EVENTS: usize = 2000;
 /// How long after an agent edits a mod its tab counts as the one that changed it.
 const EDIT_ATTRIBUTION: Duration = Duration::from_secs(120);
 
-/// Browser tools that run without asking (read-only, plus reloading the tab),
+/// Eyepatch tools that run without asking (read-only, plus reloading the tab),
 /// as agents title them when asking permission: "mcp__eyepatch__get_tab"
 /// (Claude), "eyepatch.get_tab", …
 fn unprompted_browser_tool() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"(?i)eyepatch[^a-z0-9]{1,3}(get_tab|get_page_content|query_selector_all|screenshot|get_console_logs|reload_tab)($|[^a-z0-9_])")
+        Regex::new(r"(?i)eyepatch[^a-z0-9]{1,3}(eyepatch_help|get_tab|get_page_content|query_selector_all|screenshot|get_console_logs|reload_tab)($|[^a-z0-9_])")
             .unwrap()
     })
 }
@@ -1441,6 +1441,8 @@ mod tests {
     fn tool_titles() {
         assert!(unprompted_browser_tool().is_match("mcp__eyepatch__get_tab"));
         assert!(unprompted_browser_tool().is_match("eyepatch.screenshot"));
+        assert!(unprompted_browser_tool().is_match("mcp__eyepatch__eyepatch_help"));
+        assert!(!unprompted_browser_tool().is_match("eyepatch.eyepatch_help_extra"));
         assert!(!unprompted_browser_tool().is_match("mcp__eyepatch__run_js"));
     }
 

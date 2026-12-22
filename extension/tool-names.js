@@ -3,6 +3,7 @@
 // "eyepatch.run_js" from others); other tools keep the agent's title.
 
 const BROWSER_TOOLS = {
+  eyepatch_help: { title: "Check Eyepatch help", icon: "circle-help" },
   get_tab: { title: "Check the tab", icon: "globe" },
   get_page_content: { title: "Read the page", icon: "file-text" },
   query_selector_all: { title: "Find elements", icon: "search" },

@@ -288,6 +288,12 @@ fn host_agent_scenarios() {
     host.send(json!({ "type": "set_model", "tabId": 1, "value": "smart" }));
     host.next(|m| m["type"] == "chat" && m["tabId"] == 1 && m["chat"]["model"]["current"] == "smart");
 
+    // Help travels through the real MCP connection without page context or a browser response.
+    host.send(json!({"type": "prompt", "tabId": 1, "text": r#"call eyepatch_help {"topic":"backup-and-sync"}"#}));
+    let (events, stop) = host.turn(1);
+    assert_eq!(stop, "end_turn");
+    assert!(said(&events).contains("Google Drive"));
+
     // Several browser tools in one turn, with a plan, each reported as a tool call.
     host.prompt(1, "scenario tools");
     let (id, _) = host.tool_call("get_tab");
