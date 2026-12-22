@@ -1,0 +1,29 @@
+/* Shared by the privacy policy and help articles. */
+.prose { max-width: 40rem; margin-top: var(--page-top); overflow-wrap: anywhere; }
+.prose .back { display: inline-block; margin-bottom: var(--space-5); color: var(--quiet); font: var(--caption)/1.5 var(--mono); text-decoration: none; }
+.prose .back:hover { text-decoration: underline; }
+.prose h1 { margin-bottom: var(--space-6); }
+.prose :is(h2, h3) { margin: var(--space-10) 0 var(--space-3); scroll-margin-top: var(--space-6); }
+.prose h3 { margin-top: var(--space-8); }
+.prose :is(h2, h3) a { position: relative; text-decoration: none; }
+.prose :is(h2, h3) a::before { position: absolute; right: 100%; padding-right: .32em; content: "#"; opacity: 0; color: var(--quiet); }
+.prose :is(h2, h3) a:is(:hover, :focus-visible)::before { opacity: 1; }
+.prose :is(p, li) { text-wrap: pretty; }
+.prose strong { display: inline-block; max-width: 100%; color: var(--ink); font-weight: 560; }
+.prose :is(ol, ul) { padding-left: 1.4em; margin: var(--space-4) 0; }
+.prose :is(h2, h3) + :is(ol, ul) { margin-top: var(--space-3); }
+.prose li { padding-left: .22em; }
+.prose li + li { margin-top: var(--space-2); }
+/* Keep filenames together when they fit, but let long paths wrap on phones. */
+.prose :not(pre) > code {
+  display: inline-block;
+  max-width: 100%;
+  padding: .06em .24em;
+  line-height: 1.25;
+  background: var(--surface);
+  border-radius: 4px;
+}
+.prose blockquote { margin: var(--space-5) 0; padding-left: var(--space-4); border-left: 2px solid var(--ink); }
+@media (max-width: 600px) {
+  .prose :is(h2, h3) a::before { display: none; }
+}

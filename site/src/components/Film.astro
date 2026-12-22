@@ -37,7 +37,7 @@ const src = import.meta.env.PUBLIC_FILM_URL || "/film.mp4";
   dialog.addEventListener("close", () => film.pause());
 </script>
 <style>
-  .watch { display: inline-flex; align-items: center; gap: 6px; padding-block: 10px; font-size: 14px; color: #535250; text-decoration: none; }
+  .watch { display: inline-flex; align-items: center; gap: 6px; padding-block: 10px; font-size: var(--small); color: var(--body); text-decoration: none; }
   .watch:hover { color: var(--ink); text-decoration: underline; }
   .film { padding: 0; width: min(92vw, 960px, 152dvh); background: transparent; border: 0; overflow: visible; }
   .film::backdrop { background: #111114df; }

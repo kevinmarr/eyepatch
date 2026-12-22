@@ -1,4 +1,4 @@
-.demos { position: relative; padding: clamp(68px, 8vw, 104px) 0 64px; }
+.demos { position: relative; padding: clamp(68px, 8vw, 104px) 0 var(--space-16); }
 .demo { display: flex; align-items: center; justify-content: space-between; position: relative; }
 .demo:nth-of-type(odd) { flex-direction: row-reverse; }
 .demo + .demo { margin-top: clamp(86px, 9vw, 122px); }
@@ -6,7 +6,7 @@
   .demo + .demo { margin-top: clamp(180px, 44svh, 460px); }
   .demos { padding-bottom: clamp(96px, 22svh, 230px); }
 }
-.prompt { width: 37%; font-size: clamp(23px, 2.6vw, 30px); line-height: 1.2; letter-spacing: -.037em; font-weight: 490; }
+.prompt { width: 37%; font-size: var(--prompt); line-height: 1.2; letter-spacing: -.037em; font-weight: 490; }
 .window {
   container-type: inline-size;
   position: relative;
@@ -59,7 +59,7 @@
 .night .article :is(img,figure) { border-radius: 2cqw; }
 @media (max-width: 760px) {
   .demos { max-width: 510px; }
-  .demo, .demo:nth-of-type(odd) { flex-direction: column; gap: 22px; }
+  .demo, .demo:nth-of-type(odd) { flex-direction: column; gap: var(--space-6); }
   .window { width: 100%; }
-  .prompt { width: 95%; max-width: 19em; text-align: center; font-size: clamp(21px, 5vw, 25px); }
+  .prompt { width: 95%; max-width: 19em; text-align: center; }
 }

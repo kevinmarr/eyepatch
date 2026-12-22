@@ -1,12 +1,12 @@
-:is(.os, .guide) pre {
-  margin: 0; display: flex; align-items: center; gap: 8px;
+:is(.os, .prose) pre {
+  margin: 0; display: flex; align-items: center; gap: var(--space-2);
   padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--surface);
 }
-.guide pre { margin-block: .65em 1em; }
-:is(.os, .guide) pre code { white-space: pre-wrap; flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 4px 0; line-height: 1.5; }
-:is(.os, .guide) .icon-btn {
+.prose pre { margin-block: .65em 1em; }
+:is(.os, .prose) pre code { white-space: pre-wrap; flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 4px 0; line-height: 1.5; }
+:is(.os, .prose) .icon-btn {
   flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px;
   display: flex; align-items: center; justify-content: center;
-  background: none; color: var(--text-muted); cursor: pointer;
+  background: none; color: var(--quiet); cursor: pointer;
 }
-:is(.os, .guide) .icon-btn:hover { color: var(--text); background: var(--bg); }
+:is(.os, .prose) .icon-btn:hover { color: var(--ink); background: var(--paper); }

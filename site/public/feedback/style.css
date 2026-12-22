@@ -1,69 +1,43 @@
-/* Eyepatch's look (extension/ui/eyepatch.css), for one page. Keep the colors in step with its scale. */
-
-@font-face {
-  font-family: "Geist";
-  src: url("fonts/Geist-Variable.woff2") format("woff2"); /* SIL OFL: fonts/OFL.txt */
-  font-weight: 100 900;
-  font-display: swap;
-}
-
-:root {
-  color-scheme: light dark;
-  --bg: #FFFFFF;
-  --surface: #F4F4F4;
-  --line: #E5E5E5;
-  --text: #191919;
-  --text-muted: #666666;
-  --text-faint: #737373;
-  --inverse: #191919;
-  --on-inverse: #FFFFFF;
-  --danger: #C42B1C;
-  --font: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-}
+/* The two standalone forms follow Chrome's color preference. */
+:root { color-scheme: light dark; --danger: #b72419; }
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #161616;
+  html:root {
+    --paper: #161616;
     --surface: #242424;
-    --line: #333333;
-    --text: #EDEDED;
-    --text-muted: #A2A2A2;
-    --text-faint: #8E8E8E;
-    --inverse: #EDEDED;
-    --on-inverse: #161616;
-    --danger: #FF7B72;
+    --ink: #ededed;
+    --body: #d0cfcd;
+    --quiet: #aaa9a6;
+    --danger: #ff7b72;
   }
 }
 
-*, *::before, *::after { box-sizing: border-box; }
-html, body { margin: 0; }
-body { background: var(--bg); color: var(--text); font: 15px/1.6 var(--font); -webkit-font-smoothing: antialiased; }
 button, input, textarea { font: inherit; color: inherit; }
-::placeholder { color: var(--text-faint); opacity: 1; }
-:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-a { color: var(--text); text-decoration: underline; text-decoration-color: var(--text-faint); text-underline-offset: 3px; }
+::placeholder { color: var(--quiet); opacity: 1; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--quiet); text-underline-offset: 3px; }
 [hidden] { display: none !important; }
 
-.page { max-width: 560px; margin: 0 auto; padding: 72px 24px 48px; display: flex; flex-direction: column; gap: 28px; }
-h1 { display: flex; align-items: center; gap: 14px; margin: 0; font-size: 34px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; }
-.mark { flex: none; }
+.page { max-width: 560px; margin: 0 auto; padding: var(--page-top) var(--space-6) var(--space-10); display: flex; flex-direction: column; gap: var(--space-8); }
+h1 { display: flex; align-items: center; gap: var(--space-3); }
+.mark { flex: none; width: 1em; height: 1em; }
 
-form { display: flex; flex-direction: column; gap: 20px; }
-.cf-turnstile:not(.shown) { margin-top: -20px; } /* no gap for it while it's invisible */
-.field { display: flex; flex-direction: column; gap: 8px; }
-.label { font-size: 14.5px; font-weight: 500; }
-.hint { font-weight: 400; color: var(--text-faint); }
+form { display: flex; flex-direction: column; gap: var(--space-5); }
+.cf-turnstile:not(.shown) { margin-top: calc(-1 * var(--space-5)); } /* no gap for it while it's invisible */
+.field { display: flex; flex-direction: column; gap: var(--space-2); }
+.label { font-size: var(--control); font-weight: 500; }
+.hint { font-weight: 400; color: var(--quiet); }
 textarea, input[type="email"] {
   width: 100%; padding: 10px 14px; border: 0; border-radius: 12px;
   background: var(--surface); line-height: 1.5; outline-offset: 0;
 }
 textarea { resize: vertical; min-height: 160px; }
-.error { margin: 0; color: var(--danger); font-size: 14.5px; }
+.error { margin: 0; color: var(--danger); font-size: var(--control); }
 .actions { display: flex; }
 .btn {
   height: 38px; padding: 0 18px; border: 0; border-radius: 10px;
-  font-size: 14.5px; font-weight: 500; cursor: pointer;
+  font-size: var(--control); font-weight: 500; cursor: pointer;
 }
-.btn.primary { background: var(--inverse); color: var(--on-inverse); }
+.btn.primary { background: var(--ink); color: var(--paper); }
 .btn:disabled { opacity: .45; cursor: default; }
-.done { margin: 0; font-size: 18.5px; font-weight: 500; }
-.alt { margin: 0; color: var(--text-muted); font-size: 14.5px; }
+.done { margin: 0; font-size: var(--subheading); font-weight: 500; }
+.alt { margin: 0; color: var(--quiet); font-size: var(--control); }

@@ -9,8 +9,8 @@ import { articles, groups } from "../help.js";
       <p>You can ask your AI about Eyepatch right in the side panel.</p>
       <div class="route" aria-hidden="true">
         <svg viewBox="0 0 220 90" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
-          <path d="M6 58C34 68 92 62 100 31C108 -1 63 9 78 39C95 73 134 81 174 57" stroke-dasharray="4 7"/>
-          <path d="m2 52 8 12m-10-2 12-8" stroke-width="2.5"/>
+          <path d="M48 56C80 84 151 57 135 24C119 -7 86 29 120 53C139 66 165 71 190 60" stroke-dasharray="4 7"/>
+          <text x="208" y="64" text-anchor="middle" fill="currentColor" stroke="none">?</text>
         </svg>
         <img src="/art/mutiny.webp" alt="" width="369" height="329" />
       </div>
@@ -20,7 +20,7 @@ import { articles, groups } from "../help.js";
         <h2>{title}</h2>
         <ul>
           {topics.map(topic => (
-            <li><a href={articles[topic].href}>{articles[topic].title}
+            <li><a class="question" href={articles[topic].href}>{articles[topic].title}
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
             </a></li>
           ))}
@@ -30,30 +30,26 @@ import { articles, groups } from "../help.js";
   </div>
 </Page>
 <style>
-  header { position: relative; margin: clamp(52px, 7vw, 88px) 0 48px; }
-  h1 { font-size: clamp(34px, 10vw, 38px); }
-  @media (min-width: 761px) { h1 { font-size: clamp(38px, 5vw, 52px); } }
-  p { margin-top: 14px; color: var(--quiet); text-wrap: pretty; }
-  .route { width: 24%; position: absolute; right: 1%; bottom: 0; }
+  header { position: relative; margin: var(--page-top) 0 var(--space-10); }
+  p { margin-top: var(--space-2); text-wrap: balance; }
+  .route { width: 19%; position: absolute; right: 2%; bottom: 0; color: var(--ink); }
   .route svg { overflow: visible; }
-  .route img { position: absolute; width: 32%; height: auto; left: 76%; bottom: 33%; transform: rotate(7deg); }
-  section { display: grid; grid-template-columns: 32% 1fr; gap: 3%; margin-top: 36px; }
-  h2 { font-size: clamp(22px, 2.5vw, 26px); padding-top: 14px; letter-spacing: -.04em; }
+  .route text { font-size: 34px; font-weight: 560; }
+  .route img { position: absolute; width: 32%; height: auto; right: 76%; bottom: 33%; transform: scaleX(-1) rotate(7deg); }
+  section { display: grid; grid-template-columns: 32% 1fr; gap: 3%; margin-top: var(--space-8); }
+  h2 { padding-top: var(--space-3); }
   ul { margin: 0; padding: 0; list-style: none; }
   li { border-bottom: 1px solid var(--rule); }
-  li a { display: flex; gap: 18px; align-items: center; justify-content: space-between; text-decoration: none; padding: 15px 0; font-size: 17px; line-height: 1.4; letter-spacing: -.02em; }
+  li a { text-decoration: none; }
   li svg { color: var(--quiet); flex: none; }
   li a:hover { text-decoration: underline; }
   @media (max-width: 760px) {
     .help { max-width: 540px; }
-    header { margin-bottom: 36px; }
-    .route { right: 3%; bottom: auto; top: -6px; width: min(25%, 120px); }
+    header { margin-bottom: var(--space-8); }
+    .route { right: 1%; bottom: auto; top: -4px; width: min(30%, 112px); }
+    .route path { stroke-width: 2.5; }
+    .route text { font-size: 42px; }
     section { display: block; }
-    h2 { padding: 0 0 4px; }
-    li a { font-size: 16px; }
-  }
-  @media (max-width: 390px) {
-    .route svg { display: none; }
-    .route img { width: 44px; top: -2px; left: auto; right: 0; }
+    h2 { padding: 0 0 var(--space-1); }
   }
 </style>

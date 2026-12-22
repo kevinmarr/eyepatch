@@ -122,10 +122,21 @@ try {
   assert.ok(topics.includes("/docs/backup-and-sync"));
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 850 });
-    for (const path of ["/docs", ...topics]) {
+    let policy;
+    for (const path of ["/docs", "/privacy", ...topics]) {
       assert.equal((await page.goto(path)).status(), 200);
       await page.evaluate(() => document.fonts.ready);
       assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth), `${path} overflow at ${width}`);
+      if (path === "/docs") continue;
+      const layout = await page.locator("article").evaluate(article => {
+        const type = ["h1", "h2", "p"].map(selector => {
+          const style = getComputedStyle(article.querySelector(selector));
+          return [style.fontSize, style.fontWeight, style.lineHeight, style.letterSpacing, style.color];
+        });
+        return [article.offsetWidth, ...type];
+      });
+      if (path === "/privacy") policy = layout;
+      else assert.deepEqual(layout, policy, `${path} should share the privacy page's reading layout`);
     }
   }
   await page.locator("article .back").click();
