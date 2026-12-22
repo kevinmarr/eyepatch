@@ -20,9 +20,11 @@ and confirm. Repeat for any other profiles where you want to remove it.
 If you still use Eyepatch in another browser or profile, stop after step 1.
 Those installations share the companion app and your data.
 
-Uninstalling Eyepatch Agent Bridge empties
+Uninstalling Eyepatch Agent Bridge removes its browser registrations,
+managed agents, downloaded runtime, caches and logs. It also empties
 [Eyepatch's trash](./files-and-storage.md), so recover any deleted mods
-you want first.
+you want first. If you reinstall later, Eyepatch can use the mods and
+chats you kept.
 
 ### Windows
 

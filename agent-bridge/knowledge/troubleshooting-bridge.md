@@ -10,6 +10,8 @@ the warning. You can do this even when chat isn't working.
 
 Eyepatch Agent Bridge is the companion app Chrome starts to connect the
 extension to your coding agent. You normally don't need to launch it yourself.
+It can appear as `eyepatch-agent-bridge` in Activity Monitor or Task Manager.
+Seeing more than one copy is normal if several browsers or profiles use it.
 
 ## Eyepatch Agent Bridge isn't installed or can't be reached
 

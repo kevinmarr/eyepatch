@@ -6,8 +6,9 @@ export const articles = Object.fromEntries(Object.entries(files).map(([path, fil
 }));
 
 export const groups = [
+  { title: "Getting started", topics: ["setup-and-agents", "tabs-and-chats"] },
   { title: "Using Eyepatch", topics: ["selecting-elements", "using-images", "adjustable-mods"] },
-  { title: "Managing mods", topics: ["backup-and-sync", "importing-mods", "files-and-storage"] },
+  { title: "Managing mods", topics: ["backup-and-sync", "importing-mods", "userscript-support", "files-and-storage"] },
   { title: "Privacy and support", topics: ["privacy-and-permissions", "troubleshooting-bridge", "uninstall"] },
 ];
 
