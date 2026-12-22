@@ -2,6 +2,7 @@
 
 [hidden] { display: none !important; }
 .title-block { display: flex; flex-direction: column; gap: var(--sp-20); }
+.page-title a { margin-left: auto; color: var(--text-muted); font-size: var(--fs-ui); }
 .title-block .alerts { padding: 0; }
 .alert .command { align-self: stretch; }
 
@@ -47,6 +48,7 @@
 .sites-icon:hover .tip, .sites-icon:focus-visible .tip { display: flex; }
 .confirm .actions { display: flex; gap: var(--sp-8); flex: none; }
 /* No mods yet: a dashed panel where the mods will go, unlike a row of content. */
+.mods-empty a { margin-top: var(--sp-16); font-size: var(--fs-ui); }
 .mods-empty { margin-top: var(--sp-6); padding: var(--sp-32); border: 1px dashed var(--line); border-radius: var(--r-xl); display: flex; flex-direction: column; align-items: center; text-align: center; }
 .mods-empty .art { color: var(--text-faint); max-width: 100%; height: auto; margin-bottom: var(--sp-16); }
 .mods-empty h3 { margin: 0; font-size: var(--fs-group); line-height: var(--lh-ui); font-weight: 600; }

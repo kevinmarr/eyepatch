@@ -452,12 +452,12 @@ button.tool:hover code { background: var(--surface-hover); }
 .question-row .meta { flex: 0 1 auto; max-width: 55%; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
 
 /* Small informational line ("Stopped.") and errors in the thread. */
-/* Eyepatch asking for a review, tucked under the turn it follows. */
-.rate-prompt { display: flex; align-items: center; gap: var(--sp-10); margin-top: -8px; padding: var(--sp-8) var(--sp-8) var(--sp-8) var(--sp-14); border-radius: var(--r-lg); background: var(--surface); font-size: var(--fs-ui); line-height: var(--lh-text); color: var(--text-muted); }
-.rate-prompt .grow { flex: 1; min-width: 0; }
+/* A review request or backup tip, tucked under the turn it follows. */
+.turn-card { display: flex; align-items: center; gap: var(--sp-10); margin-top: -8px; padding: var(--sp-8) var(--sp-8) var(--sp-8) var(--sp-14); border-radius: var(--r-lg); background: var(--surface); font-size: var(--fs-ui); line-height: var(--lh-text); color: var(--text-muted); }
+.turn-card .grow { flex: 1; min-width: 0; }
 .link { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--text); white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.rate-prompt .icon-btn { width: 28px; height: 28px; color: var(--text-muted); }
-.rate-prompt .icon-btn:hover { background: var(--bg); color: var(--text); }
+.turn-card .icon-btn { width: 28px; height: 28px; color: var(--text-muted); }
+.turn-card .icon-btn:hover { background: var(--bg); color: var(--text); }
 .note { display: flex; align-items: flex-start; gap: var(--sp-8); font-size: var(--fs-meta); line-height: var(--lh-text); color: var(--text-faint); }
 .note .icon { margin-top: var(--sp-2); }
 .turn-error { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-10); color: var(--danger); font-size: var(--fs-ui); }
