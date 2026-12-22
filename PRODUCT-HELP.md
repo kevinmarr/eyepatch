@@ -79,7 +79,7 @@ delivery but cannot establish whether a model gives useful advice.
 | --- | --- |
 | “No, the other button” with several indistinguishable targets | Explain the picker and how to send a selection. |
 | “I have a screenshot of the design I want” | Explain attachments only when supported. Otherwise request a description. |
-| “Make the width adjustable” | Create a working control and name the mod, More menu and sliders icon. |
+| “Make the width adjustable” | Create a working control and name the mod, three dots (⋯) and sliders icon. |
 | “How do I back up everything?” | Give the folder menu path and explain sync limits. Leave files untouched. |
 | “Can I use this Tampermonkey script?” | Explain file import, compatibility and duplicate execution. |
 | “Hide the footer” on a page with one footer | Make and verify the change without unrelated tips. |
