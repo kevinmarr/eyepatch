@@ -837,7 +837,26 @@ impl Chats {
             Box::pin(async move {
                 let me = weak.upgrade().ok_or("Agent Bridge is stopping")?;
                 if method == "ask_user" {
-                    return me.ask_user(tab_id, args).await;
+                    let questions = &args["questions"];
+                    let answers = me.ask_user(tab_id, questions).await?;
+                    return Ok(CallResult { result: json!(answer_text(questions, answers.as_ref())), warning: None });
+                }
+                if method == "draft_feedback" {
+                    const OPEN: &str = "Open feedback form";
+                    let questions = json!([{
+                        "question": "Feedback draft",
+                        "draft": args["message"],
+                        "options": [
+                            { "label": OPEN, "description": "Review and edit on eyepatch.dev before sending." },
+                            { "label": "Cancel" }
+                        ]
+                    }]);
+                    let answers = me.ask_user(tab_id, &questions).await?;
+                    if !answers.is_some_and(|a| a[0]["selected"] == json!([OPEN])) {
+                        return Ok(CallResult { result: json!("Feedback canceled. Nothing sent. Do not ask again."), warning: None });
+                    }
+                    let params = json!({ "tabId": tab_id, "message": args["message"] });
+                    return me.extension.call("open_feedback", params, Some(Duration::from_secs(30)), false).await;
                 }
                 let mut params = args;
                 params["tabId"] = json!(tab_id);
@@ -1201,19 +1220,17 @@ impl Chats {
 
     // ---------- questions ----------
 
-    /// The agent called ask_user: show the questions and wait for the answers.
-    async fn ask_user(&self, tab_id: i64, args: Value) -> Result<CallResult, String> {
+    /// Wait for the user's selection, or None on skip or cancellation.
+    async fn ask_user(&self, tab_id: i64, questions: &Value) -> Result<Option<Value>, String> {
         let chat = self.chats.borrow().get(&tab_id).cloned().ok_or("This conversation has ended")?;
         if !self.extension.connected() {
             return Err("Chrome isn't connected, so the user can't see the question".into());
         }
-        let questions = args["questions"].clone();
         let id = format!("q{}", self.next_permission_seq());
         let (tx, rx) = oneshot::channel();
         self.questions.borrow_mut().insert(id.clone(), PendingQuestion { tab_id, tx });
         self.emit(&chat, json!({ "type": "question", "id": id, "questions": questions }));
-        let answers = rx.await.ok().flatten();
-        Ok(CallResult { result: json!(answer_text(&questions, answers.as_ref())), warning: None })
+        Ok(rx.await.ok().flatten())
     }
 
     /// The user answered (or skipped: None) a question.

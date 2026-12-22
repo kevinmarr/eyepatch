@@ -36,5 +36,13 @@ To check for requests for extra access, click the **three dots (⋯)** at
 the top right of the side panel and choose **Settings**. Under **Mods**,
 look for **Allow cookies** or **Allow downloads** beside the mod.
 
+## What happens if my AI drafts feedback?
+
+You can ask your AI to draft a bug report or feature request. Review the
+draft in chat. Choose **Cancel** to stop there, or **Open feedback form**
+to edit it on eyepatch.dev. Remove any private details before choosing
+**Send**. Closing the form without sending it discards your edits. The
+original draft can still appear in your saved chat.
+
 See the [Eyepatch privacy policy](https://eyepatch.dev/privacy) for details
 about local storage, network requests and feedback.

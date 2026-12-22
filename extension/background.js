@@ -1217,6 +1217,24 @@ async function matchViewport(workspaceId, chatTabId) {
 }
 
 const tools = {
+  // Only Agent Bridge can request this after the user accepts the preview.
+  // Keep the form separate from the agent's workspace and the original tab.
+  async open_feedback({ tabId, message }) {
+    const url = feedbackUrl();
+    const tab = await openBeside(tabId, "about:blank");
+    await loadAndWait(tab.id, () => chrome.tabs.update(tab.id, { url }));
+    const filled = await inPage(tab.id, (expected, draft) => {
+      if (location.href !== expected) return false;
+      const field = document.querySelector("#form textarea[name=message]");
+      if (!field || field.value || draft.length > field.maxLength) return false;
+      field.value = draft;
+      field.focus();
+      return true;
+    }, [url, message]);
+    if (!filled) throw new Error("Couldn't fill the feedback form. Nothing sent. Don't retry automatically.");
+    return "Draft opened for the user to edit. Nothing sent. Only the user should press Send.";
+  },
+
   async get_tab({ tabId }) {
     const tab = await targetTab(tabId);
     const before = urlAtMessage.get(tabId) ?? null;
@@ -1382,7 +1400,7 @@ const tools = {
 
 /** Whether a tool's result is about the user's tab, so their navigating it matters. */
 const aboutUserTab = (method, params) =>
-  params?.tab === "user" || (params?.tabId != null && !workspaces.has(params.tabId) && !["apply_mods", "get_tab", "ask_user"].includes(method));
+  params?.tab === "user" || (params?.tabId != null && !workspaces.has(params.tabId) && !["apply_mods", "get_tab", "ask_user", "open_feedback"].includes(method));
 
 async function runTool({ id, method, params }) {
   try {
@@ -1916,5 +1934,5 @@ function answerCard(tabId, { id, choice }) {
 
 async function openBeside(tabId, url) {
   const tab = tabId == null ? null : await chrome.tabs.get(tabId).catch(() => null);
-  chrome.tabs.create({ url, ...(tab ? { index: tab.index + 1, openerTabId: tab.id, windowId: tab.windowId } : {}) });
+  return chrome.tabs.create({ url, ...(tab ? { index: tab.index + 1, openerTabId: tab.id, windowId: tab.windowId } : {}) });
 }

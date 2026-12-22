@@ -966,8 +966,8 @@ function renderUpdate(u) {
       break;
     }
     case "tool_call": {
-      // ask_user shows as its question card, not as a row that spins while the user decides.
-      if (browserTool(u.title)?.name === "ask_user") return;
+      // These tools show their own cards while the user decides.
+      if (["ask_user", "draft_feedback"].includes(browserTool(u.title)?.name)) return;
       breakText();
       addTool(u);
       break;
@@ -1293,33 +1293,39 @@ function requestCode(toolCall) {
   return null;
 }
 
-function renderPermission(e) {
+function actionRequest(id, label, title, kind, body, options, choose) {
   breakRun();
   const sec = append(el("section", "request"));
-  sec.setAttribute("aria-label", "Permission request");
-  requests.set(e.id, sec);
-  const title = e.toolCall?.title ? toolTitle(e.toolCall) : "The agent wants to run a tool";
-  const code = requestCode(e.toolCall);
-  // Leaving plan mode: the request carries the plan to approve.
-  const plan = typeof e.toolCall?.rawInput?.plan === "string" ? e.toolCall.rawInput.plan : null;
-  sec.innerHTML =
-    `<h2 class="request-title">${icon(toolIcon(e.toolCall ?? {}), { size: 17 })}<span>${inline(title)}</span></h2>` +
-    (plan ? `<div class="md plan-text">${markdown(plan)}</div>` : code ? codeBlock(code.code, code.lang) : "") +
-    `<div class="answers"></div>`;
-  syncModLinks(sec);
-  sec._title = title;
-  sec._kind = toolIcon(e.toolCall ?? {});
-  const answers = sec.querySelector(".answers");
-  e.options.forEach((opt, i) => {
+  sec.setAttribute("aria-label", label);
+  requests.set(id, sec);
+  sec.innerHTML = `<h2 class="request-title">${icon(kind, { size: 17 })}<span>${inline(title)}</span></h2>${body}`;
+  const answers = el("div", "answers");
+  options.forEach((opt, i) => {
     const b = el("button", `btn${i === 0 ? " primary" : ""}`);
     b.type = "button";
     b.textContent = opt.name;
-    b.addEventListener("click", () => {
-      port.postMessage({ type: "permission_response", id: e.id, optionId: opt.optionId });
-      settlePermission(e.id, { name: opt.name, kind: opt.kind });
-    });
+    if (opt.description) b.setAttribute("aria-description", opt.description);
+    b.addEventListener("click", () => choose(opt));
     answers.appendChild(b);
   });
+  sec.append(answers);
+  return sec;
+}
+
+function renderPermission(e) {
+  const title = e.toolCall?.title ? toolTitle(e.toolCall) : "The agent wants to run a tool";
+  const kind = toolIcon(e.toolCall ?? {});
+  const code = requestCode(e.toolCall);
+  // Leaving plan mode: the request carries the plan to approve.
+  const plan = typeof e.toolCall?.rawInput?.plan === "string" ? e.toolCall.rawInput.plan : null;
+  const body = plan ? `<div class="md plan-text">${markdown(plan)}</div>` : code ? codeBlock(code.code, code.lang) : "";
+  const sec = actionRequest(e.id, "Permission request", title, kind, body, e.options, (opt) => {
+    port.postMessage({ type: "permission_response", id: e.id, optionId: opt.optionId });
+    settlePermission(e.id, opt);
+  });
+  syncModLinks(sec);
+  sec._title = title;
+  sec._kind = kind;
 }
 
 /** An answered request collapses to one row that says what was chosen. */
@@ -1342,10 +1348,20 @@ function settlePermission(id, option) {
  * single answer moves on as soon as it's picked; several are sent with the arrow.
  */
 function renderQuestion(e) {
-  questionCard(e.id, e.questions ?? [], {
-    other: true,
-    send: (answers) => port.postMessage({ type: "question_response", id: e.id, answers }),
-  });
+  const send = (answers) => port.postMessage({ type: "question_response", id: e.id, answers });
+  const q = e.questions?.[0];
+  if (q?.draft) {
+    const body = `<div class="feedback-draft">${esc(q.draft)}</div>`;
+    const options = q.options.map(({ label, description }) => ({ name: label, description }));
+    const sec = actionRequest(e.id, q.question, q.question, "file-text", body, options, (opt) => {
+      const answers = [{ selected: [opt.name] }];
+      send(answers);
+      settleQuestion(e.id, answers);
+    });
+    sec._questions = e.questions;
+    return;
+  }
+  questionCard(e.id, e.questions ?? [], { other: true, send });
 }
 
 function renderPermissionQuestion(e) {
