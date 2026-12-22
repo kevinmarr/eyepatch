@@ -1,0 +1,26 @@
+---
+import Page from "../../components/Page.astro";
+import { articles, articleHTML } from "../../help.js";
+import "../../styles/guide.css";
+
+export function getStaticPaths() {
+  return Object.keys(articles).map(topic => ({ params: { topic } }));
+}
+const { topic } = Astro.params;
+const { title, description } = articles[topic];
+const html = (await articleHTML(topic)).replace(/<h([23]) id="([^"]+)">(.+?)<\/h\1>/g,
+  '<h$1 id="$2"><a href="#$2">$3</a></h$1>');
+---
+<Page title={`${title} | Eyepatch help`} description={description}>
+  {html.includes("<pre>") && (
+    <Fragment slot="head">
+      <link rel="stylesheet" href="/uninstalled/commands.css" />
+      <script is:inline src="/uninstalled/copy.js" defer></script>
+    </Fragment>
+  )}
+  <article class="wrap guide">
+    <a class="back" href="/docs">← Eyepatch help</a>
+    <h1>{title}</h1>
+    <div class="prose" set:html={html} />
+  </article>
+</Page>

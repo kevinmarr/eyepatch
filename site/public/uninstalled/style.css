@@ -11,7 +11,7 @@ h1 { align-items: flex-start; }
 h1 .mark { margin-top: 4px; }
 p { margin: 0; }
 strong { font-weight: 600; }
-.path, code { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+code { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
 
 .bridge { margin-top: 20px; display: flex; flex-direction: column; gap: 16px; }
 h2 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600; }
@@ -19,18 +19,6 @@ h2 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600; }
 h3 { margin: 0; font-size: 15px; font-weight: 600; }
 /* With one system's steps, its name would only repeat what the reader knows. */
 .one-os h3 { display: none; }
-
-.command {
-  display: flex; align-items: center; gap: 8px;
-  padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--surface);
-}
-.command code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 4px 0; line-height: 1.5; }
-.icon-btn {
-  flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px;
-  display: flex; align-items: center; justify-content: center;
-  background: none; color: var(--text-muted); cursor: pointer;
-}
-.icon-btn:hover { color: var(--text); background: var(--bg); }
 
 .reasons { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 10px; }
 .reasons legend { padding: 0; margin-bottom: 8px; }

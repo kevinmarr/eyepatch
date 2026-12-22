@@ -22,8 +22,8 @@ export default {
     }
     const path = url.pathname.replace(/\/$/, "") || "/";
     // Only serve HTML through its public route, including the dynamic forms above.
-    if (path === "/" || path === "/privacy") {
-      url.pathname = path === "/" ? "/index.html" : "/privacy.html";
+    if (path === "/" || path === "/privacy" || /^\/docs(?:\/[a-z0-9-]+)?$/.test(path)) {
+      url.pathname = path === "/" ? "/index.html" : `${path}.html`;
     } else if (path.endsWith(".html")) {
       return new Response("Not found", { status: 404 });
     }

@@ -6,6 +6,8 @@ Astro builds static HTML and assets in `dist/`. The Cloudflare Worker in
 - `/` has the launch film, three interactive examples, FAQ and credits.
   The Chrome Web Store link carries the campaign `homepage` from
   `eyepatch.dev` for store-side attribution. The site loads no analytics script.
+- `/docs` lists the help articles. Each `/docs/<topic>` renders the same Markdown
+  that Eyepatch Agent Bridge embeds for the `eyepatch_help` tool.
 - `/privacy` renders [the extension privacy policy](../PRIVACY.md).
 - `/feedback` is the extension's "Send feedback" form.
 - `/uninstalled` asks why someone removed the extension, then shows how to
@@ -15,6 +17,19 @@ Astro builds static HTML and assets in `dist/`. The Cloudflare Worker in
 Both forms post to `/feedback`. The Worker verifies Turnstile, limits messages
 to five per IP per minute, and uses Email Routing to send the message,
 extension version (`?v=`), user agent and optional Reply-To address.
+
+## Help articles
+
+Edit [the shared Markdown files](../agent-bridge/knowledge/) and rebuild.
+Use the filename without `.md` as the permanent URL slug and MCP topic.
+Include a question as `title` and a short `description` in the front matter.
+For new articles, add the topic to a group in [src/help.js](src/help.js).
+Link to another article with a relative path like `./backup-and-sync.md`.
+The build rewrites it to a public route. Headings become links to sections.
+
+The Windows, macOS and Linux level-three headings in
+[uninstall.md](../agent-bridge/knowledge/uninstall.md) also supply the steps
+on `/uninstalled`. Keep each system's instructions under its own heading.
 
 ## Run it locally
 
@@ -61,7 +76,7 @@ settings live under **Settings** > **Build** in Cloudflare.
 | Root directory | `site` |
 | Build command | `npm test` (a failing test stops the deploy) |
 | Deploy command | `npx wrangler deploy` |
-| Build watch paths | include `site/*`, `PRIVACY.md` and the preview MP4 |
+| Build watch paths | include `site/*`, `agent-bridge/knowledge/*`, `PRIVACY.md` and the preview MP4 |
 | Preview builds | off |
 
 For the first launch, confirm the Worker deployed with the

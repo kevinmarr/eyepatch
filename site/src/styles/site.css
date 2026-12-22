@@ -53,7 +53,7 @@ p + p { margin-top: 1em; }
 .github:hover { text-decoration: underline; }
 footer { margin-top: clamp(68px, 8vw, 96px); border-top: 1px solid var(--rule); padding: 25px 0 38px; }
 footer > span, footer nav > :is(a, button) { color: var(--quiet); }
-footer nav { gap: clamp(16px, 2.4vw, 36px); }
+footer nav { flex-wrap: wrap; justify-content: center; gap: clamp(16px, 2.4vw, 36px); }
 footer > span a, footer nav > :is(a, button) { text-decoration: underline; text-underline-offset: .2em; }
 footer > span a:hover, footer nav > :is(a, button):hover { text-decoration-thickness: 2px; }
 .policy { width: min(90%, 720px); margin: 90px auto; overflow-wrap: anywhere; }
