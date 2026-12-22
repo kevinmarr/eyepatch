@@ -38,4 +38,30 @@ assert.equal(r.shouldAsk(s, t0 + 400 * DAY, 17), false);
 // Rating ends it.
 assert.equal(r.shouldAsk(r.rated(s0), t0, 17), false);
 
+// Both eligible at once. Review wins, with three successful edits in between.
+const folder = { custom: false, missing: false };
+const first = r.nextCard({}, s0, t0, 5, folder);
+assert.equal(first.kind, "review");
+const snoozed = r.asked(s0, t0);
+let schedule = first.schedule;
+for (let i = 0; i < 3; i++) {
+  const next = r.nextCard(schedule, snoozed, t0, 5, folder);
+  assert.equal(next.kind, undefined);
+  schedule = next.schedule;
+}
+for (const unavailable of [null, {}, { ...folder, custom: true }, { ...folder, missing: true }]) {
+  assert.deepEqual(r.nextCard(schedule, snoozed, t0, 5, unavailable), {});
+}
+assert.deepEqual(r.nextCard(schedule, snoozed, t0, 4, folder), {});
+const backup = r.nextCard(schedule, snoozed, t0, 5, folder);
+assert.equal(backup.kind, "backup");
+schedule = backup.schedule;
+for (let i = 0; i < 3; i++) {
+  const next = r.nextCard(schedule, snoozed, t0 + 31 * DAY, 5, folder);
+  assert.equal(next.kind, undefined);
+  schedule = next.schedule;
+}
+assert.deepEqual(r.nextCard(schedule, r.rated(s0), t0, 5, folder), {});
+assert.equal(r.nextCard(schedule, snoozed, t0 + 31 * DAY, 5, folder).kind, "review");
+
 console.log("rating: ok");

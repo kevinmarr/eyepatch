@@ -925,11 +925,11 @@ function render(e, { replay = false } = {}) {
       if (e.stopReason === "cancelled") append(el("div", "note", `${icon("info", { size: 14 })}<span>Stopped.</span>`));
       endTurn(e.at, e.stopReason);
       break;
-    case "rate_prompt":
+    case "turn_card":
       breakRun();
-      renderRatePrompt(e);
+      renderTurnCard(e);
       break;
-    case "rate_prompt_resolved":
+    case "turn_card_resolved":
       requests.get(e.id)?.remove();
       requests.delete(e.id);
       break;
@@ -1520,17 +1520,20 @@ function settleQuestion(id, answers) {
 // ---------- asking for a rating ----------
 
 /** After a turn that went well, now and then (see rating.js). Any answer removes it. */
-function renderRatePrompt(e) {
-  const sec = append(el("section", "rate-prompt"));
-  sec.setAttribute("aria-label", "Rate Eyepatch");
+function renderTurnCard(e) {
+  const sec = append(el("section", "turn-card"));
+  const backup = e.kind === "backup";
+  const dismiss = backup ? "Dismiss" : "Not now";
+  sec.setAttribute("aria-label", backup ? "Back up your mods" : "Rate Eyepatch");
   requests.set(e.id, sec);
   sec.innerHTML =
-    `${icon("star", { size: 15 })}<span class="grow">Enjoying Eyepatch? <button type="button" class="link" data-choice="rate">Leave a review</button></span>` +
-    `<button type="button" class="icon-btn" data-choice="later" aria-label="Not now" title="Not now">${icon("x", { size: 15 })}</button>`;
+    `${icon(backup ? "folder" : "star", { size: 15 })}<span class="grow">${backup ? "Back up your mods." : "Enjoying Eyepatch?"} ` +
+    `<button type="button" class="link" data-choice="open">${backup ? "See how" : "Leave a review"}</button></span>` +
+    `<button type="button" class="icon-btn" data-choice="dismiss" aria-label="${dismiss}" title="${dismiss}">${icon("x", { size: 15 })}</button>`;
   sec.addEventListener("click", (ev) => {
     const choice = ev.target.closest("[data-choice]")?.dataset.choice;
     if (!choice) return;
-    port.postMessage({ type: "rate_response", id: e.id, choice });
+    port.postMessage({ type: "card_response", id: e.id, choice });
     sec.remove();
     requests.delete(e.id);
   });

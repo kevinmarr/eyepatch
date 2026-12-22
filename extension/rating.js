@@ -48,3 +48,17 @@ export function judgeTurn({ stopReason, changed, mods, modErrors }) {
   if (touched.some((id) => modErrors[id] || mods.find((m) => m.id === id)?.error)) return "failed";
   return touched.length ? "good" : "neutral";
 }
+
+// Review history syncs as before. Folder choice and the gap between cards
+// belong to this profile. Count a backup tip as seen even if left unanswered.
+export const BACKUP_URL = "https://eyepatch.dev/docs/backup-and-sync";
+export const defaultFolder = (folder) => folder?.custom === false && folder.missing === false;
+
+export function nextCard(schedule, review, now, working, folder) {
+  if (schedule.remaining > 0) return { schedule: { ...schedule, remaining: schedule.remaining - 1 } };
+  if (shouldAsk(review, now, working)) return { kind: "review", schedule: { ...schedule, remaining: 3 } };
+  if (!schedule.backupShown && working >= 5 && defaultFolder(folder)) {
+    return { kind: "backup", schedule: { backupShown: true, remaining: 3 } };
+  }
+  return {};
+}

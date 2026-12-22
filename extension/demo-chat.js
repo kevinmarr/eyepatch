@@ -6,6 +6,9 @@
 // Send any message to watch a reply stream in; "slow" streams word by word,
 // anything else streams a paragraph at a time.
 
+const params = new URLSearchParams(location.search);
+const card = params.has("backup") ? "backup" : params.has("rate") ? "review" : null;
+
 export const tab = { url: "https://thequietreader.substack.com/p/the-quiet-death-of-the-table-of-contents", title: "The quiet death of the table of contents" };
 
 const MODELS = ["Default (recommended)", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5"].map((name) => ({ value: name.toLowerCase().replace(/\W+/g, "-"), name }));
@@ -116,12 +119,12 @@ const TRANSCRIPT = [
   { type: "session_update", at: at(40), update: { sessionUpdate: "plan", entries: [{ content: "Find the headings", status: "completed" }, { content: "Write the mod", status: "completed" }, { content: "Check it on a long post", status: "completed" }] } },
   chunk(REPLY, 44),
   { type: "turn_end", at: at(72), stopReason: "end_turn" },
-  // ?demo&rate adds the card that asks for a rating.
-  ...(new URLSearchParams(location.search).has("rate") ? [{ type: "rate_prompt", at: at(73), id: "r1" }] : []),
+  // ?demo&rate or ?demo&backup previews a post-turn card.
+  ...(card ? [{ type: "turn_card", kind: card, at: at(73), id: "r1" }] : []),
 ];
 
 // The agent asking the user: ?demo&ask, ?demo&ask=one, ?demo&ask=perm.
-const ASK = new URLSearchParams(location.search).get("ask");
+const ASK = params.get("ask");
 const PLACEMENT = {
   question: "Where should the reading time go?",
   options: [

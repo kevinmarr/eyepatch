@@ -3,6 +3,7 @@
 // Agent Bridge. ?demo shows canned states without Chrome (see demo-settings.js).
 
 import { fillIcons, icon, mark } from "./icons.js";
+import { BACKUP_URL } from "./rating.js";
 import { esc } from "./markdown.js";
 import {
   AgentFlow, DEMO, EXAMPLES, accountLine, bridgeStep, copyFrom, installName, installProgress, installedAgents,
@@ -524,7 +525,8 @@ function renderMods(s) {
         ? `<p>Start with one of these</p><div class="chips" role="list">` +
           EXAMPLES.map((x, i) => `<button type="button" class="chip" role="listitem" data-example="${i}">${icon(x.icon, { size: 15 })}<span>${esc(x.label)}</span></button>`).join("") +
           `</div>`
-        : "");
+        : "") +
+      `<a href="https://eyepatch.dev/docs/importing-mods" target="_blank" rel="noreferrer">Import scripts and styles</a>`;
   }
   const arrived = Boolean(modFromLink && mods.some((m) => m.id === modFromLink));
   if (arrived) {
@@ -609,6 +611,7 @@ function renderModsFolder(s) {
             `<button type="button" class="menu-item" role="menuitem" data-do="folder-open">Open folder</button>` +
             `<button type="button" class="menu-item" role="menuitem" data-do="folder-change">Change folder…</button>` +
             (f.custom ? `<button type="button" class="menu-item" role="menuitem" data-do="folder-default">Use default folder</button>` : "") +
+            `<button type="button" class="menu-item" role="menuitem" data-do="folder-help">How to back up and sync</button>` +
             `</div>`
           : "") +
         `</div>`
@@ -642,6 +645,10 @@ function folderClick(e) {
     return rerender();
   }
   menuFor = null;
+  if (what === "folder-help") {
+    window.open(BACKUP_URL, "_blank", "noreferrer");
+    return rerender();
+  }
   if (what === "folder-open") {
     post({ type: "mods_folder_open" });
     return rerender();

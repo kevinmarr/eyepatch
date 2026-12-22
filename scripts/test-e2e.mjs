@@ -184,6 +184,8 @@ await settings.locator("#agents-section").waitFor({ timeout: 5000 }).catch(() =>
 const setupShown = await settings.evaluate(() => ["alerts", "setup"].map((x) => document.getElementById(x)).filter((e) => !e.hidden).map((e) => e.innerText).join("\n"));
 // (Alerts about Agent Bridge all name Eyepatch.)
 check("Settings sees a current Agent Bridge", (await settings.locator("#agents-section").isVisible()) && !/Eyepatch/.test(setupShown), setupShown || "not connected");
+await settings.locator('[data-do="folder-menu"]').click({ timeout: 5000 });
+check("Settings links to help and offers backup instructions", await settings.locator('a[href="https://eyepatch.dev/docs"]').isVisible() && await settings.locator('[data-do="folder-help"]').isVisible());
 await settings.close();
 check("mods registered", ids.length === 10, JSON.stringify(ids));
 
@@ -489,6 +491,7 @@ check("…until the turn ends", (await page.evaluate(() => window.marker).catch(
 
   // (The fake agent reads \n in a step as a new line.)
   const css = '/* ==UserStyle==\\n@name Chat color\\n==/UserStyle== */\\n@-moz-document domain("localhost") {\\n  #chat-title { color: {answer}; }\\n}\\n';
+  await worker().evaluate(() => chrome.storage.sync.set({ rating: { done: true } }));
   await say(`ask Which color? | Red | Blue; edit chat.user.css ${css}; say styled`);
   const blue = side.locator("section.request.ask button.choice", { hasText: "Blue" });
   await blue.waitFor({ timeout: 10000 }).catch(() => {});
@@ -500,6 +503,12 @@ check("…until the turn ends", (await page.evaluate(() => window.marker).catch(
   for (let i = 0; i < 50 && (await titleColor()) !== "rgb(0, 0, 255)"; i++) await chatPage.waitForTimeout(100);
   check("chat: the mod the agent wrote applies", (await titleColor()) === "rgb(0, 0, 255)", await titleColor());
   await side.locator("#send:not([hidden])").waitFor({ timeout: 5000 }).catch(() => {});
+
+  const card = thread.locator(".turn-card");
+  await card.waitFor({ timeout: 5000 }).catch(() => {});
+  check("chat: one backup tip after a successful edit", await card.count() === 1 && (await card.innerText()).includes("Back up your mods"));
+  if (await card.count()) await card.getByRole("button", { name: "Dismiss" }).click({ timeout: 5000 });
+  check("chat: dismissing removes the tip", await card.count() === 0);
 
   await say("wait");
   await shows("Waiting");
@@ -527,6 +536,8 @@ const before = Number(await ds("count"));
 await page.reload();
 check("scripts run without Agent Bridge, after a worker restart", (await waitDs("lib")) === "42" && (await waitDs("peek")) === "undefined", await ds("lib"));
 check("…with their GM storage", Number(await waitDs("count")) === before + 1, `${before} -> ${await ds("count")}`);
+
+check("backup tip stays dismissed across a worker restart", await worker().evaluate(async () => (await chrome.storage.local.get("cardSchedule")).cardSchedule?.backupShown));
 
 check("no console errors from mods", !errors.some((e) => /\[mod /.test(e)), errors.join("\n"));
 console.log(failures ? `\n${failures} failed` : "\nall passed");

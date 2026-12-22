@@ -84,6 +84,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   sendingQueued.delete(tabId);
   turnMods.delete(tabId);
   turnOutcomes.delete(tabId);
+  if (activeCard?.tabId === tabId) activeCard = null;
   transcripts.delete(tabId);
   urlAtMessage.delete(tabId);
   attention.delete(tabId);
@@ -400,6 +401,7 @@ async function onBridgeMessage(msg) {
       return broadcastState();
     case "mods_folder":
       modsFolder = msg.folder;
+      if (activeCard?.kind === "backup" && !rating.defaultFolder(modsFolder)) closeCard();
       return broadcastState();
     case "history":
       for (const p of panels.get(msg.tabId) ?? []) p.postMessage({ type: "history", items: msg.items });
@@ -677,8 +679,8 @@ chrome.runtime.onConnect.addListener((port) => {
       case "question_response":
         send({ type: "question_response", id: msg.id, answers: msg.answers });
         break;
-      case "rate_response":
-        answerRatePrompt(tabId, msg);
+      case "card_response":
+        answerCard(tabId, msg);
         break;
       case "color_scheme":
         setToolbarIcon(msg.dark);
@@ -1858,7 +1860,9 @@ async function interceptInstalls() {
 }
 interceptInstalls().catch((e) => console.warn("[eyepatch] install links:", e));
 
-// ---------- asking for a rating (see rating.js) ----------
+// ---------- post-turn cards (see rating.js) ----------
+
+let activeCard = null;
 
 const feedbackUrl = () => `${rating.FEEDBACK_URL}?v=${chrome.runtime.getManifest().version}`;
 
@@ -1872,24 +1876,42 @@ async function afterTurn(tabId, stopReason) {
   const before = turnOutcomes.get(tabId) ?? [];
   turnOutcomes.set(tabId, [...before, outcome].slice(-3));
   if (outcome !== "good") return;
-  // Not after a rough patch (a failed turn just before), or when queued messages keep the agent going.
-  if (before.slice(-2).includes("failed") || queues.get(tabId)?.length || chats.get(tabId)?.busy) return;
-  const now = Date.now();
-  const r = await rating.load();
-  if (!rating.shouldAsk(r, now, rating.workingMods(modList, modErrors))) return;
-  await rating.save(rating.asked(r, now));
-  record(tabId, { type: "rate_prompt", id: crypto.randomUUID() });
+  if (before.slice(-2).includes("failed")) return;
+  // Two tabs can finish together. Decide and persist one card at a time.
+  await navigator.locks.request("eyepatch-cards", async () => {
+    const [{ cardSchedule = {} }, review] = await Promise.all([chrome.storage.local.get("cardSchedule"), rating.load()]);
+    if (changed !== turnMods.get(tabId) || queues.get(tabId)?.length || chats.get(tabId)?.busy || !panels.has(tabId)) return;
+    const now = Date.now();
+    const { kind, schedule } = rating.nextCard(cardSchedule, review, now, rating.workingMods(modList, modErrors), modsFolder);
+    if (kind) {
+      closeCard();
+      activeCard = { tabId, id: crypto.randomUUID(), kind };
+      record(tabId, { type: "turn_card", id: activeCard.id, kind });
+    }
+    if (schedule) await chrome.storage.local.set({ cardSchedule: schedule });
+    if (kind === "review") await rating.save(rating.asked(review, now));
+  });
 }
 
 async function rateEyepatch(tabId) {
-  await rating.save(rating.rated(await rating.load()));
+  await navigator.locks.request("eyepatch-cards", async () => rating.save(rating.rated(await rating.load())));
   openBeside(tabId, rating.RATE_URL);
 }
 
-/** The card's buttons: "rate" or "later". Either one closes the card. */
-function answerRatePrompt(tabId, { id, choice }) {
-  record(tabId, { type: "rate_prompt_resolved", id });
-  if (choice === "rate") rateEyepatch(tabId);
+function closeCard() {
+  if (!activeCard) return;
+  const { tabId, id } = activeCard;
+  activeCard = null;
+  if (transcripts.has(tabId)) record(tabId, { type: "turn_card_resolved", id });
+}
+
+function answerCard(tabId, { id, choice }) {
+  if (activeCard?.tabId !== tabId || activeCard.id !== id) return;
+  const { kind } = activeCard;
+  closeCard();
+  if (choice !== "open") return;
+  if (kind === "backup") openBeside(tabId, rating.BACKUP_URL);
+  else rateEyepatch(tabId);
 }
 
 async function openBeside(tabId, url) {
