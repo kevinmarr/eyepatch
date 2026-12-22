@@ -1,4 +1,5 @@
 ---
+import "../styles/base.css";
 import "../styles/site.css";
 const { title, description } = Astro.props;
 ---
@@ -16,6 +17,7 @@ const { title, description } = Astro.props;
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/feedback/icon.svg" type="image/svg+xml" />
     <link rel="preload" href="/feedback/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin />
+    <slot name="head" />
   </head>
   <body>
     <header class="masthead wrap">
@@ -31,6 +33,7 @@ const { title, description } = Astro.props;
       <span>Made by <a href="https://github.com/kevinmarr">Kevin Marr</a></span>
       <nav aria-label="Footer">
         <a href="https://github.com/kevinmarr/eyepatch">GitHub</a>
+        <a href="/docs">Help</a>
         <a href="/privacy">Privacy</a>
         <a href="/feedback">Feedback</a>
         <slot name="links" />

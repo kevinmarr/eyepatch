@@ -117,6 +117,33 @@ try {
   }
   await page.getByText("Privacy", { exact: true }).click();
   await page.getByText("Eyepatch privacy policy", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "Help", exact: true }).click();
+  const topics = await page.locator("main li a").evaluateAll(links => links.map(link => link.pathname));
+  assert.ok(topics.includes("/docs/backup-and-sync"));
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 850 });
+    let policy;
+    for (const path of ["/docs", "/privacy", ...topics]) {
+      assert.equal((await page.goto(path)).status(), 200);
+      await page.evaluate(() => document.fonts.ready);
+      assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth), `${path} overflow at ${width}`);
+      if (path === "/docs") continue;
+      const layout = await page.locator("article").evaluate(article => {
+        const type = ["h1", "h2", "p"].map(selector => {
+          const style = getComputedStyle(article.querySelector(selector));
+          return [style.fontSize, style.fontWeight, style.lineHeight, style.letterSpacing, style.color];
+        });
+        return [article.offsetWidth, ...type];
+      });
+      if (path === "/privacy") policy = layout;
+      else assert.deepEqual(layout, policy, `${path} should share the privacy page's reading layout`);
+    }
+  }
+  await page.locator("article .back").click();
+  await page.locator('a[href="/docs/selecting-elements"]').click();
+  await page.locator('a[href="/docs/using-images"]').click();
+  await page.locator("article h2 a").first().click();
+  assert.ok(new URL(page.url()).hash);
   await page.goto("/feedback?v=1.2.3");
   assert.equal(await page.locator("[name=version]").inputValue(), "1.2.3");
   await page.getByText("Send", { exact: true }).click();
@@ -127,8 +154,11 @@ try {
   assert.ok(await page.locator(".other").isVisible());
   await page.getByRole("button", { name: "Copy" }).click();
   assert.match(await page.evaluate(() => window.copied), /Library\/Application/);
+  await page.locator('a[href="/docs/uninstall"]').click();
+  await page.locator("#linux + p + pre button").click();
+  assert.equal(await page.evaluate(() => window.copied), "~/.local/share/eyepatch/eyepatch-agent-bridge uninstall");
   assert.deepEqual(errors, []);
-  console.log("Homepage, video, demos, credits, privacy and forms: ok");
+  console.log("Homepage, video, demos, credits, help, privacy and forms: ok");
 } finally {
   await browser.close();
 }

@@ -24,7 +24,9 @@ Uninstalling Eyepatch Agent Bridge empties
 [Eyepatch's trash](./files-and-storage.md), so recover any deleted mods
 you want first.
 
-**Windows** — Open **Settings → Apps → Installed apps**, find **Eyepatch
+### Windows
+
+Open **Settings → Apps → Installed apps**, find **Eyepatch
 Agent Bridge** and choose **Uninstall**. For an older installation without
 an entry, run this in Command Prompt:
 
@@ -32,13 +34,17 @@ an entry, run this in Command Prompt:
 "%LOCALAPPDATA%\Eyepatch\eyepatch-agent-bridge.exe" uninstall
 ```
 
-**macOS** — Run this in Terminal:
+### macOS
+
+Run this in Terminal:
 
 ```sh
 ~/Library/Application\ Support/Eyepatch/eyepatch-agent-bridge uninstall
 ```
 
-**Linux** — Run this in a terminal:
+### Linux
+
+Run this in a terminal:
 
 ```sh
 ~/.local/share/eyepatch/eyepatch-agent-bridge uninstall

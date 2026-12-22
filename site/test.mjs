@@ -1,6 +1,6 @@
 // The feedback form's server side, with Turnstile, email and the rate limiter faked.
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import worker, { submit, subjectLine, uninstalledPage } from "./src/index.js";
 
 const url = new URL("https://eyepatch.dev/feedback");
@@ -113,6 +113,32 @@ assert.match(await (await get("/feedback?v=1.0")).text(), /data-sitekey="site-ke
 assert.equal((await get("/feedback.html")).status, 404);
 assert.equal((await get("/uninstalled", "HEAD")).body, null);
 console.log("Astro pages and linked assets: ok");
+
+// The Bridge takes its MCP topics from the same directory. List each one once.
+assert.match(markup, /href="\/docs">Help</);
+const topics = (await readdir("../agent-bridge/knowledge")).filter(f => f.endsWith(".md")).map(f => f.slice(0, -3)).sort();
+const index = await (await get("/docs")).text();
+assert.deepEqual([...index.matchAll(/href="\/docs\/([^"]+)"/g)].map(m => m[1]).sort(), topics);
+assert.equal(await (await get("/docs/")).text(), index);
+for (const topic of topics) {
+  const path = `/docs/${topic}`;
+  const html = await (await get(path)).text();
+  assert.equal(await (await get(path + "/")).text(), html);
+  assert.equal((await get(path + ".html")).status, 404);
+  assert.ok(html.includes(`rel="canonical" href="https://eyepatch.dev${path}"`), topic);
+  assert.match(html, /<h1>[^<]+\?<\/h1>/);
+  assert.match(html, /<meta name="description" content="[^"]+"/);
+  assert.doesNotMatch(html, /href="[^"]*\.md"|<style[ >]| style="/);
+  for (const [, href] of html.matchAll(/href="([^"]+)"/g)) {
+    if (href.startsWith("#")) assert.ok(html.includes(`id="${href.slice(1)}"`), href);
+    if (href.startsWith("/")) assert.equal((await get(href)).status, 200, href);
+  }
+}
+const removal = await (await get("/docs/uninstall")).text();
+for (const [, command] of removal.matchAll(/<pre><code[^>]*>([^<]+)<\/code><\/pre>/g)) {
+  assert.ok((await page("")).includes(command), command);
+}
+console.log("Help topics, links and shared removal instructions: ok");
 
 // Simulate ASSETS returning 200 even when the browser requests a byte range.
 const film = (range, headers = {}) => worker.fetch(new Request(new URL("/film.mp4", url), {

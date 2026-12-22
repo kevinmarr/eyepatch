@@ -14,9 +14,9 @@
   document.querySelector("#credits")!.addEventListener("click", () => dialog.showModal());
 </script>
 <style>
-  dialog { width: min(90%, 500px); border: none; border-radius: 22px; padding: 32px; color: var(--ink); background: var(--paper); font-size: 16px; }
+  dialog { width: min(90%, 500px); border: none; border-radius: 22px; padding: var(--space-8); color: var(--body); background: var(--paper); }
   dialog::backdrop { background: #1119; }
-  dialog h2 { font-size: 34px; margin-bottom: 24px; }
+  dialog h2 { margin-bottom: var(--space-5); }
   form { float: right; }
   form button { padding: 6px; display: block; }
   dialog p a { text-decoration: underline; }

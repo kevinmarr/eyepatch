@@ -47,41 +47,41 @@ const providers = ["claude-acp", "codex-acp", "gemini", "grok-build"];
     <h2>Questions</h2>
     <div>
       <details>
-        <summary>Is it really free?</summary>
+        <summary class="question">Is it really free?</summary>
         <p>Yep. Eyepatch is free and open source. You bring your own AI account (some providers even offer free tiers). I built Eyepatch for fun.</p>
       </details>
       <details>
-        <summary>Do I need to know how to code?</summary>
+        <summary class="question">Do I need to know how to code?</summary>
         <p>No. You describe to your AI what you’d like to change, and the AI does all the work. You don't need any experience with coding agents.</p>
       </details>
       <details>
-        <summary>What's the difference between Eyepatch and existing Chrome sidebars from OpenAI, Anthropic, etc.?</summary>
+        <summary class="question">What's the difference between Eyepatch and existing Chrome sidebars from OpenAI, Anthropic, etc.?</summary>
         <p>Those sidebars don't modify sites. They are purely AI chatbots. Eyepatch is a programmer who customizes sites for you.</p>
       </details>
       <details>
-        <summary>What's the difference between Eyepatch and Tampermonkey?</summary>
+        <summary class="question">What's the difference between Eyepatch and Tampermonkey?</summary>
         <p>Tampermonkey is a classic userscript manager, without AI chat. You have to code the userscripts yourself, or install someone else's. Eyepatch lets you build your own directly in Chrome using AI.</p>
       </details>
       <details>
-        <summary>Does my AI run every time I visit the modified site?</summary>
+        <summary class="question">Does my AI run every time I visit the modified site?</summary>
         <p>No. Your AI writes a little program called a mod that applies to a site or group of sites. Eyepatch saves it on your computer and Chrome runs it when you visit those sites. You can turn mods off, too.</p>
       </details>
       <details>
-        <summary>Can other people see my changes?</summary>
+        <summary class="question">Can other people see my changes?</summary>
         <p>No. Mods are only visible on <i>your</i> computer. Actions you take on the site, like posting a comment or sending an email, are still real.</p>
       </details>
       <details>
-        <summary>What can my AI see? And does Eyepatch collect any data about me?</summary>
+        <summary class="question">What can my AI see? And does Eyepatch collect any data about me?</summary>
         <p>Your AI can read the tabs where you start Eyepatch chats and pages it opens to test a mod. It can also read all Eyepatch mods on your computer. Your AI provider’s privacy terms apply.</p>
         <p>Eyepatch does not collect anything about you: your identity, browsing activity, page content, agent chats, or mods. It does not collect analytics, usage data, or error logs.</p>
         <p>For more details, read the <a href="/privacy">privacy policy</a>.</p>
       </details>
       <details>
-        <summary>Why do I need a companion app?</summary>
+        <summary class="question">Why do I need a companion app?</summary>
         <p>Eyepatch Agent Bridge is needed to connect Chrome to your AI provider without paying expensive API rates. It also allows Eyepatch to run completely locally, which is best for your privacy (and for my wallet in avoiding cloud compute costs).</p>
       </details>
       <details>
-        <summary>Do I own the code? Where is it stored?</summary>
+        <summary class="question">Do I own the code? Where is it stored?</summary>
         <p>Absolutely. Mods are just .user.js and .user.css files. And unlike typical userscript managers, in Eyepatch they live directly in your computer's file system, making them easy to inspect, edit, and back up.</p>
       </details>
     </div>

@@ -15,9 +15,9 @@ you can recover an older version even if you delete or overwrite a mod.
    dedicated folder for Eyepatch. Make sure the files are available locally
    on your computer. Anyone who can write to this folder can change the
    scripts that run in your browser.
-2. In **Settings**, click the **folder icon** next to **Mods** and choose
-   **Change folder…**. Select the new folder. Eyepatch **moves** your mod
-   files into it. All your browser profiles on this computer follow the change.
+2. In **Settings**, click the **folder icon** next to **Mods**. Choose
+   **Change folder…** and select the new folder. Eyepatch **moves** your
+   mod files into it. All your browser profiles on this computer follow the change.
 3. Wait for the files to finish syncing. On the second computer, make a copy
    of any existing mods, then use **Change folder…** to select the same
    synced folder. Check **Settings → Mods** for duplicates.

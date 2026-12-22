@@ -1,0 +1,59 @@
+@font-face {
+  font-family: Geist;
+  src: url("/feedback/fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/feedback/fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root {
+  --paper: #faf9f6;
+  --surface: #eeede9;
+  --rule: #dcdad5;
+  --quiet: #656360;
+  --body: #494845;
+  --ink: #141416;
+
+  --sans: Geist, system-ui, sans-serif;
+  --mono: "Geist Mono", monospace;
+  --caption: .8125rem;
+  --small: .875rem;
+  --control: .9375rem;
+  --reading: 1rem;
+  --subheading: 1.1875rem;
+  --section: clamp(1.3125rem, 1.12rem + .65vw, 1.5rem);
+  --prompt: clamp(1.3125rem, 1rem + 1.2vw, 1.875rem);
+  --title: clamp(1.75rem, 1.5rem + 1vw, 2.125rem);
+  --display: clamp(2rem, 1.6rem + 2vw, 2.875rem);
+
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-16: 4rem;
+  --page-top: clamp(2.5rem, 6vw, 4.5rem);
+
+  color: var(--body);
+  background-color: var(--paper);
+  font: 400 var(--reading)/1.625 var(--sans);
+  letter-spacing: -.012em;
+  -webkit-font-smoothing: antialiased;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body, h1, h2, h3, p, figure { margin: 0; }
+body { overflow-wrap: break-word; }
+a, button { color: inherit; }
+a { text-underline-offset: .2em; }
+h1, h2, h3 { color: var(--ink); font-weight: 560; line-height: 1.22; letter-spacing: -.035em; text-wrap: balance; }
+h1 { font-size: var(--title); letter-spacing: -.045em; line-height: 1.14; }
+h2 { font-size: var(--section); }
+h3 { font-size: var(--subheading); }
+code { font: .86em/1.5 var(--mono); }

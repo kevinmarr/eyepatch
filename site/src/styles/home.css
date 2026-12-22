@@ -6,21 +6,20 @@ main { overflow-x: clip; }
   align-items: center;
   gap: 4%;
   min-height: clamp(480px, 71svh, 770px);
-  padding-top: 44px;
+  padding-top: var(--space-10);
 }
-.intro h1 { font-size: clamp(34px, 4.4vw, 46px); letter-spacing: -.055em; }
+.intro h1 { font-size: var(--display); line-height: 1.06; letter-spacing: -.055em; }
 .pitch p {
-  margin-top: 16px;
+  margin-top: var(--space-4);
   text-wrap: pretty;
-  color: #474644;
 }
 .pitch p span { display: block; }
-.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin-top: 24px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-5); margin-top: var(--space-6); }
 .install {
   position: relative;
   border-radius: 10px;
   color: white;
-  font-size: 15px;
+  font-size: var(--control);
   font-weight: 520;
   line-height: 1.4;
   text-decoration: none;
@@ -38,7 +37,7 @@ main { overflow-x: clip; }
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 11px 18px;
   border-radius: inherit;
   background: var(--ink);
@@ -49,53 +48,38 @@ main { overflow-x: clip; }
   .install:hover > span { transform: translate(-.5px, -1px); }
 }
 .install:active > span { transform: translate(2.5px, 3.5px); }
-.free { display: block; margin-top: 15px; font-size: 13px; color: var(--quiet); }
-.free a { text-decoration-color: #bbb; }
+.free { display: block; margin-top: var(--space-4); font-size: var(--caption); color: var(--quiet); }
+.free a { text-decoration-color: var(--rule); }
 .free a:hover { color: var(--ink); }
 .providers {
   display: grid;
   grid-template-columns: 54% 1fr;
   align-items: center;
   gap: 8%;
-  margin-top: 64px;
+  margin-top: var(--space-16);
 }
-.providers p { margin-top: 16px; color: #474644; text-wrap: balance; }
+.providers p { margin-top: var(--space-4); text-wrap: balance; }
 .logos { display: flex; align-items: center; justify-content: space-evenly; }
 .logos img { width: clamp(30px, 3.6vw, 40px); height: auto; }
 .faq { display: grid; grid-template-columns: 31% 1fr; gap: 4%; margin-top: clamp(72px, 9vw, 120px); }
-.faq h2 { padding-top: 9px; }
+.faq h2 { padding-top: var(--space-3); }
 details { border-bottom: 1px solid var(--rule); }
-summary {
-  list-style: none;
-  display: flex;
-  gap: 18px;
-  align-items: center;
-  justify-content: space-between;
-  cursor: pointer;
-  font-size: 17px;
-  letter-spacing: -.023em;
-  font-weight: 500;
-  padding: 16px 0;
-  text-wrap: pretty;
-  line-height: 1.35;
-}
+summary { list-style: none; cursor: pointer; }
 summary::-webkit-details-marker { display: none; }
 summary::after { content: "+"; font-size: 21px; line-height: 1; font-weight: 380; }
 details[open] summary::after { content: "−"; }
-details p { color: #484745; margin-right: 6%; }
-details p:last-child { margin-bottom: 20px; }
-details code { font-size: .85em; }
+details p { margin-right: 6%; }
+details p:last-child { margin-bottom: var(--space-5); }
 @media (max-width: 760px) {
   .intro, .faq, .providers { display: block; max-width: 510px; }
-  .intro { min-height: 0; padding-top: 56px; }
-  .intro h1 { font-size: clamp(32px, 9.6vw, 42px); }
-  .pitch { margin-bottom: 42px; }
+  .intro { min-height: 0; padding-top: var(--page-top); }
+  .pitch { margin-bottom: var(--space-10); }
   .pitch p span { display: inline; }
-  .faq h2 { margin-bottom: 12px; }
-  .logos { justify-content: flex-start; margin-top: 26px; gap: 28px; }
+  .faq h2 { margin-bottom: var(--space-3); }
+  .logos { justify-content: flex-start; margin-top: var(--space-6); gap: var(--space-6); }
 }
 @media (max-width: 360px) {
-  .actions { column-gap: 10px; }
-  .install { font-size: 14px; }
-  .install > span { padding-inline: 12px; }
+  .actions { column-gap: var(--space-2); }
+  .install { font-size: var(--small); }
+  .install > span { padding-inline: var(--space-3); }
 }
