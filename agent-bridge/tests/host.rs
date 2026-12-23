@@ -280,10 +280,10 @@ fn host_agent_scenarios() {
     host.send(json!({ "type": "hello", "tabs": [1, 2] }));
     host.mods_pushed();
 
-    // A new session starts in accept-edits mode, with the agent's model picker.
+    // A new session starts in auto mode, with the agent's model picker.
     host.send(json!({ "type": "open_chat", "tabId": 1 }));
     let chat = host.next(|m| m["type"] == "chat" && m["tabId"] == 1 && m["chat"]["sessionId"].is_string());
-    assert_eq!(chat["chat"]["mode"]["current"], "acceptEdits");
+    assert_eq!(chat["chat"]["mode"]["current"], "auto");
     assert_eq!(chat["chat"]["model"]["current"], "fast");
     host.send(json!({ "type": "set_model", "tabId": 1, "value": "smart" }));
     host.next(|m| m["type"] == "chat" && m["tabId"] == 1 && m["chat"]["model"]["current"] == "smart");

@@ -59,6 +59,7 @@ const MODES = [
   { id: "default", name: "Default" },
   { id: "acceptEdits", name: "Accept edits" },
   { id: "plan", name: "Plan" },
+  { id: "auto", name: "Auto" },
 ];
 const modelOption = (current) => ({
   id: "model",

@@ -31,6 +31,13 @@ fn sessions_dir() -> PathBuf {
     home().join("sessions")
 }
 const MAX_EVENTS: usize = 2000;
+/// The mode a chat starts in until the user picks one: the first of these the
+/// agent offers. Auto reviews risky actions itself, and is Claude Code's and
+/// Antigravity's own default; Antigravity offers it only where its sandbox
+/// works. Otherwise accept edits (Claude's id, then Antigravity's): mods live in
+/// their own folder and apply live, so don't ask about every edit. Codex offers
+/// none of these and starts in its own "Auto review"; Grok has no modes.
+const DEFAULT_MODES: &[&str] = &["auto", "acceptEdits", "accept-edits"];
 /// How long after an agent edits a mod its tab counts as the one that changed it.
 const EDIT_ATTRIBUTION: Duration = Duration::from_secs(120);
 
@@ -966,19 +973,17 @@ impl Chats {
         agent.add_session(&session_id, tab_id);
 
         // Use the model, effort and mode last picked for this agent (model first:
-        // the effort levels on offer can depend on it). Until a mode is picked,
-        // accept edits: mods live in their own directory and apply live, so don't
-        // prompt for every file edit. Commands and other tools still ask.
+        // the efforts and modes on offer can depend on it).
         for kind in SelectKind::ALL {
-            let view = option_view(&chat.borrow(), kind);
-            let preferred = self.catalog.preferred(kind, &agent_id).or_else(|| (kind == SelectKind::Mode).then(|| "acceptEdits".to_string()));
-            let (Some(view), Some(preferred)) = (view, preferred) else { continue };
-            let offered = view["options"].as_array().is_some_and(|o| o.iter().any(|o| o["value"] == preferred.as_str()));
-            if view["current"] == preferred.as_str() || !offered {
-                continue;
-            }
-            if let Err(e) = apply_option(&chat, &conn, &session_id, kind, &preferred).await {
-                crate::warn!("[{agent_id}] couldn't restore the {}: {e}", kind.name());
+            let Some(view) = option_view(&chat.borrow(), kind) else { continue };
+            for value in &starting_options(kind, self.catalog.preferred(kind, &agent_id), &view) {
+                if view["current"] == value.as_str() {
+                    break;
+                }
+                match apply_option(&chat, &conn, &session_id, kind, value).await {
+                    Ok(()) => break,
+                    Err(e) => crate::warn!("[{agent_id}] couldn't set the {} to {value}: {e}", kind.name()),
+                }
             }
         }
         self.send_chat(&chat);
@@ -1452,6 +1457,18 @@ fn option_view(chat: &Chat, kind: SelectKind) -> Option<Value> {
     }
 }
 
+/// What to set a new session's model, effort or mode to, best first: the last
+/// one picked, or for the mode, our defaults. Only what the agent offers.
+fn starting_options(kind: SelectKind, preferred: Option<String>, view: &Value) -> Vec<String> {
+    let wanted = match preferred {
+        Some(p) => vec![p],
+        None if kind == SelectKind::Mode => DEFAULT_MODES.iter().map(|m| m.to_string()).collect(),
+        None => vec![],
+    };
+    let offered = |v: &String| view["options"].as_array().is_some_and(|o| o.iter().any(|o| o["value"] == v.as_str()));
+    wanted.into_iter().filter(offered).collect()
+}
+
 /// Set a model, effort or mode: as a config option, or for older agents' modes with session/set_mode.
 async fn apply_option(chat: &ChatRef, conn: &RpcConn, session_id: &str, kind: SelectKind, value: &str) -> Result<(), RpcError> {
     let opt = select_option(&chat.borrow(), kind);
@@ -1530,6 +1547,23 @@ mod tests {
         assert_eq!(tool("eyepatch.eyepatch_help_extra"), None);
         assert_eq!(tool("MCP Tool get_tab"), None);
         assert_eq!(browser_tool(&json!({ "title": "rm -r x # eyepatch.get_tab", "rawInput": { "command": "rm -r x # eyepatch.get_tab" } })), None);
+    }
+
+    #[test]
+    fn chats_start_in_auto_where_offered() {
+        let start = |preferred: Option<&str>, modes: &[&str]| {
+            let view = json!({ "options": modes.iter().map(|m| json!({ "value": m })).collect::<Vec<_>>() });
+            starting_options(SelectKind::Mode, preferred.map(str::to_string), &view).first().cloned()
+        };
+        // As each agent reports them (Dec 2026).
+        assert_eq!(start(None, &["default", "acceptEdits", "plan", "auto"]).as_deref(), Some("auto")); // Claude
+        assert_eq!(start(None, &["default", "accept-edits", "plan", "auto"]).as_deref(), Some("auto")); // Antigravity
+        assert_eq!(start(None, &["default", "accept-edits", "plan"]).as_deref(), Some("accept-edits")); // … without its sandbox
+        assert_eq!(start(None, &["default", "acceptEdits", "plan"]).as_deref(), Some("acceptEdits"));
+        // Codex keeps its own.
+        assert_eq!(start(None, &["read-only", "workspace-write", "agent", "agent-full-access"]), None);
+        // The user's choice wins.
+        assert_eq!(start(Some("default"), &["default", "acceptEdits", "plan", "auto"]).as_deref(), Some("default"));
     }
 
     #[test]

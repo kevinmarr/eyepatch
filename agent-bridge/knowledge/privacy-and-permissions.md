@@ -24,6 +24,12 @@ Your AI can read the page, take screenshots and check Eyepatch's help
 without asking. Depending on the agent and its mode, it may ask before it
 runs JavaScript in the page or opens another page in its own tab.
 
+If the agent offers a choice of modes, pick one from the mode menu below the
+message box. Claude and Gemini start in **Auto** when it's available: the
+agent decides which actions are safe and asks about the rest. Otherwise they
+start in **Accept edits**. To be asked more often, choose **Manual** in Claude
+or **Default** in Gemini. New chats remember your last choice for that agent.
+
 Choose **Allow** to approve one request. If you see **Allow for this chat**,
 choose it to stop being asked about that tool until you start a new chat.
 Other tools still ask. Some agents offer their own choices instead, such as
