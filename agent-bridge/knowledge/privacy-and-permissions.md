@@ -26,9 +26,8 @@ runs JavaScript in the page or opens another page in its own tab.
 
 If the agent offers a choice of modes, pick one from the mode menu below the
 message box. Claude, Gemini and Grok start in **Auto** when it's available:
-the agent decides which actions are safe. Claude and Gemini ask about the
-rest. Grok blocks them instead, so choose **Ask** if you'd rather approve
-each one. Wait for Grok to finish replying before you switch.
+the agent decides which actions are safe, and may block a risky one or ask
+you about it. Wait for Grok to finish replying before you change its mode.
 
 Gemini offers **Auto** only when Antigravity can use its sandbox on your
 computer and your account allows it. Otherwise it starts in **Accept edits**.

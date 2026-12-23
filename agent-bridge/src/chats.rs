@@ -61,14 +61,14 @@ const PROMPTED_TOOLS: &[&str] = &["run_js", "navigate"];
 const ALLOW_FOR_CHAT: &str = "eyepatch-allow-for-chat";
 
 /// The modes we offer for Grok, in ACP's shape (see AgentProcess::auto_mode_meta).
-/// In auto, Grok refuses what its review doesn't allow: it asks only in its own
-/// terminal app and clients it knows (as of 1.0.119).
+/// The descriptions are Claude's. In auto, Grok blocks what its review doesn't
+/// allow; as of 1.0.119 it never asks us instead.
 fn grok_modes(current: &str) -> Value {
     json!({
         "currentModeId": current,
         "availableModes": [
-            { "id": "default", "name": "Ask", "description": "Ask before edits, commands and other actions" },
-            { "id": "auto", "name": "Auto", "description": "Grok reviews each action and blocks risky ones" },
+            { "id": "default", "name": "Ask", "description": "Always ask before making changes" },
+            { "id": "auto", "name": "Auto", "description": "Grok handles permission decisions" },
         ],
     })
 }
