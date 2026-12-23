@@ -25,7 +25,11 @@ struct Host {
 
 impl Host {
     fn start(home: &Path) -> Host {
-        let agent = format!("node {}", Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake-agent.mjs").display());
+        Host::start_with(home, "")
+    }
+
+    fn start_with(home: &Path, agent_args: &str) -> Host {
+        let agent = format!("node {} {agent_args}", Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake-agent.mjs").display());
         let mut child = Command::new(env!("CARGO_BIN_EXE_eyepatch-agent-bridge"))
             .arg(ORIGIN)
             .env("EYEPATCH_HOME", home)
@@ -439,5 +443,62 @@ fn host_agent_scenarios() {
         assert!(Instant::now() < deadline, "didn't exit");
         std::thread::sleep(Duration::from_millis(50));
     }
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// Grok Build has no modes of its own over ACP: Agent Bridge offers Ask and Auto,
+/// and resumes the session to change it.
+#[test]
+fn grok_modes() {
+    let home = std::env::temp_dir().join(format!("eyepatch-grok-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(home.join("mods")).unwrap();
+    let mut host = Host::start_with(&home, "--grok");
+    host.next(|m| m["type"] == "bridge_info");
+    host.send(json!({ "type": "hello", "tabs": [1] }));
+    host.mods_pushed();
+    host.send(json!({ "type": "open_chat", "tabId": 1 }));
+    let mode = |host: &mut Host, mode: &str| {
+        host.next(|m| m["type"] == "chat" && m["chat"]["sessionId"].is_string() && m["chat"]["mode"]["current"] == mode)
+    };
+    let says = |host: &mut Host, text: &str, reply: &str| {
+        host.prompt(1, text);
+        let (events, _) = host.turn(1);
+        assert!(said(&events).contains(reply), "{text}: {}", said(&events));
+    };
+
+    // Auto to begin with. Changed before anything is said, it's still a new chat.
+    let chat = mode(&mut host, "auto");
+    let names: Vec<_> = chat["chat"]["mode"]["options"].as_array().unwrap().iter().map(|o| o["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Ask", "Auto"]);
+    host.inbox.clear();
+    host.send(json!({ "type": "set_mode", "tabId": 1, "value": "default" }));
+    mode(&mut host, "default");
+    says(&mut host, "auto", "Auto is off");
+
+    // Changed mid-chat: the same conversation goes on.
+    says(&mut host, "say hello", "hello");
+    host.inbox.clear();
+    host.send(json!({ "type": "set_mode", "tabId": 1, "value": "auto" }));
+    mode(&mut host, "auto");
+    says(&mut host, "recall", "You said: say hello");
+    says(&mut host, "auto", "Auto is on");
+
+    // Not in the middle of a turn.
+    host.prompt(1, "wait");
+    host.next(|m| m["type"] == "session_update" && m["update"].to_string().contains("Waiting"));
+    host.send(json!({ "type": "set_mode", "tabId": 1, "value": "default" }));
+    host.next(|m| m["type"] == "error" && m["message"].as_str().unwrap().contains("Couldn't change the mode"));
+    host.send(json!({ "type": "cancel", "tabId": 1 }));
+    assert_eq!(host.turn(1).1, "cancelled");
+    says(&mut host, "auto", "Auto is on");
+
+    // The choice is remembered for the next chat.
+    host.inbox.clear();
+    host.send(json!({ "type": "set_mode", "tabId": 1, "value": "default" }));
+    mode(&mut host, "default");
+    host.send(json!({ "type": "new_session", "tabId": 1 }));
+    says(&mut host, "auto", "Auto is off");
+    drop(host);
     let _ = std::fs::remove_dir_all(&home);
 }

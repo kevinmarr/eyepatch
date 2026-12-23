@@ -25,10 +25,15 @@ without asking. Depending on the agent and its mode, it may ask before it
 runs JavaScript in the page or opens another page in its own tab.
 
 If the agent offers a choice of modes, pick one from the mode menu below the
-message box. Claude and Gemini start in **Auto** when it's available: the
-agent decides which actions are safe and asks about the rest. Otherwise they
-start in **Accept edits**. To be asked more often, choose **Manual** in Claude
-or **Default** in Gemini. New chats remember your last choice for that agent.
+message box. Claude, Gemini and Grok start in **Auto** when it's available:
+the agent decides which actions are safe. Claude and Gemini ask about the
+rest. Grok blocks them instead, so choose **Ask** if you'd rather approve
+each one. Wait for Grok to finish replying before you switch.
+
+Gemini offers **Auto** only when Antigravity can use its sandbox on your
+computer and your account allows it. Otherwise it starts in **Accept edits**.
+To be asked more often, choose **Manual** in Claude, **Default** in Gemini or
+**Ask** in Grok. New chats remember your last choice for that agent.
 
 Choose **Allow** to approve one request. If you see **Allow for this chat**,
 choose it to stop being asked about that tool until you start a new chat.

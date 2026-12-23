@@ -23,6 +23,10 @@
 //   exit                      the agent process exits (crash) mid-turn
 // A cancel during any step ends the turn with stopReason "cancelled".
 //
+// With --grok it behaves like Grok Build: it reports no modes, takes one as
+// _meta.autoMode when a session starts, or resumes after session/close, and
+// "auto" says whether it's on.
+//
 // Named scenarios (the whole prompt is "scenario <name>"):
 //   tools   plan, then get_tab, query_selector_all and get_page_content
 //   mod     edits a mod and checks it in the workspace
@@ -113,7 +117,8 @@ const sessions = new Map();
 
 class Cancelled extends Error {}
 
-const VERBS = "call|say|think|plan|permission|agy_permission|ask|edit|mode|wait|recall|fail|exit";
+const GROK = process.argv.includes("--grok");
+const VERBS = "auto|call|say|think|plan|permission|agy_permission|ask|edit|mode|wait|recall|fail|exit";
 const VERB = new RegExp(`^(${VERBS})\\b`);
 /** Where one step ends and the next starts (a ";" inside a step, as in CSS, doesn't count). */
 const NEXT_STEP = new RegExp(`;\\s*(?=(?:${VERBS})\\b)`);
@@ -228,6 +233,9 @@ async function step(sessionId, s, line, vars) {
       say(sessionId, "Waiting…");
       await s.cancelled;
       throw new Cancelled();
+    case "auto":
+      say(sessionId, `Auto is ${s.auto ? "on" : "off"}`);
+      return true;
     case "recall":
       say(sessionId, `You said: ${s.prompts.at(-2) ?? "nothing yet"}`);
       return true;
@@ -278,12 +286,22 @@ async function handle(msg) {
   const { id, method, params } = msg;
   if (!method) return waiting.get(id)?.(msg); // a response to one of our requests
   if (method === "initialize") {
-    return out({ id, result: { protocolVersion: 1, agentCapabilities: {}, authMethods: [], agentInfo: { name: "fake", title: "Fake Agent" } } });
+    return out({ id, result: { protocolVersion: 1, agentCapabilities: GROK ? { sessionCapabilities: { resume: {}, close: {} }, _meta: { "x.ai/capabilities": {} } } : {}, authMethods: [], agentInfo: { name: "fake", title: "Fake Agent" } } });
   }
   if (method === "session/new") {
     const sessionId = newSession(params);
     const s = sessions.get(sessionId);
-    return out({ id, result: { sessionId, configOptions: [modelOption(s.model)], modes: { currentModeId: s.mode, availableModes: MODES } } });
+    s.auto = params._meta?.autoMode === true;
+    return out({ id, result: { sessionId, configOptions: [modelOption(s.model)], modes: GROK ? undefined : { currentModeId: s.mode, availableModes: MODES } } });
+  }
+  if (GROK && method === "session/close") {
+    sessions.get(params.sessionId).closed = true;
+    return out({ id, result: {} });
+  }
+  if (GROK && method === "session/resume") {
+    const s = sessions.get(params.sessionId);
+    if (s.closed) Object.assign(s, { auto: params._meta?.autoMode === true, closed: false });
+    return out({ id, result: { configOptions: [modelOption(s.model)] } });
   }
   if (method === "session/set_config_option") {
     const s = sessions.get(params.sessionId);
