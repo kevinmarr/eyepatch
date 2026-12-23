@@ -18,6 +18,18 @@ Eyepatch Agent Bridge runs the coding agent on your computer. The agent can
 send information to your AI provider under that provider's terms. Its working
 folder contains all your mods. Keep unrelated documents out of that folder.
 
+## Why does my AI ask before using a tool?
+
+Your AI can read the page, take screenshots and check Eyepatch's help
+without asking. Depending on the agent and its mode, it may ask before it
+runs JavaScript in the page or opens another page in its own tab.
+
+Choose **Allow** to approve one request. If you see **Allow for this chat**,
+choose it to stop being asked about that tool until you start a new chat.
+Other tools still ask. Some agents offer their own choices instead, such as
+**Always allow**. JavaScript runs in pages where you may be signed in, so
+check the code in the request if you're unsure.
+
 ## Why does Chrome say Eyepatch started debugging?
 
 Eyepatch can open the page in a separate tab to test a change. It uses

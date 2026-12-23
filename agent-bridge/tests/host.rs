@@ -338,6 +338,31 @@ fn host_agent_scenarios() {
     assert!(!events.iter().any(|e| e["type"] == "permission_request"));
     assert!(said(&events).contains("allowed"));
 
+    // Antigravity's generic MCP calls: reads don't ask, and since it has no "always"
+    // option, Agent Bridge offers to allow a tool for the chat, and remembers.
+    host.prompt(1, "agy_permission get_tab; say allowed");
+    let (events, _) = host.turn(1);
+    assert!(!events.iter().any(|e| e["type"] == "permission_request"));
+    assert!(said(&events).contains("allowed"));
+    let run_js = r#"agy_permission run_js {"code":"1 + 1"}; say allowed"#;
+    host.prompt(1, run_js);
+    let ask = host.next(|m| m["type"] == "permission_request" && m["tabId"] == 1);
+    assert_eq!(ask["toolCall"]["title"], "eyepatch.run_js");
+    assert_eq!(ask["toolCall"]["rawInput"]["code"], "1 + 1");
+    let names: Vec<_> = ask["options"].as_array().unwrap().iter().map(|o| o["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Allow", "Allow for this chat", "Reject"]);
+    host.send(json!({ "type": "permission_response", "id": ask["id"], "optionId": ask["options"][1]["optionId"] }));
+    assert!(said(&host.turn(1).0).contains("allowed"));
+    host.prompt(1, run_js);
+    let (events, _) = host.turn(1);
+    assert!(!events.iter().any(|e| e["type"] == "permission_request"));
+    assert!(said(&events).contains("allowed"));
+    // Only that tool.
+    host.prompt(1, r#"agy_permission navigate {"url":"https://example.com"}"#);
+    let ask = host.next(|m| m["type"] == "permission_request" && m["tabId"] == 1);
+    host.send(json!({ "type": "permission_response", "id": ask["id"], "optionId": "reject" }));
+    host.turn(1);
+
     // ask_user, then a mod edit with the answer: the edit reloads only this tab.
     host.prompt(1, "scenario ask");
     let q = host.next(|m| m["type"] == "question" && m["tabId"] == 1);
@@ -366,7 +391,7 @@ fn host_agent_scenarios() {
     host.send(json!({ "type": "cancel", "tabId": 1 }));
     assert_eq!(host.turn(1).1, "cancelled");
     // Stopping while it waits for permission withdraws the request.
-    host.prompt(1, "permission mcp__eyepatch__run_js");
+    host.prompt(1, "permission mcp__eyepatch__navigate");
     host.next(|m| m["type"] == "permission_request" && m["tabId"] == 1);
     host.send(json!({ "type": "cancel", "tabId": 1 }));
     let (events, stop) = host.turn(1);
@@ -394,6 +419,18 @@ fn host_agent_scenarios() {
     for tab in [1, 2] {
         let (events, _) = host.turn(tab);
         assert!(said(&events).contains(&format!("tab-{tab}")));
+    }
+
+    // Allowing run_js for tab 1's chat didn't allow it for tab 2's, or for tab 1's next one.
+    let old = chat["chat"]["sessionId"].clone();
+    host.inbox.clear();
+    host.send(json!({ "type": "new_session", "tabId": 1 }));
+    host.next(|m| m["type"] == "chat" && m["tabId"] == 1 && m["chat"]["sessionId"].is_string() && m["chat"]["sessionId"] != old);
+    for tab in [2, 1] {
+        host.prompt(tab, run_js);
+        let ask = host.next(|m| m["type"] == "permission_request" && m["tabId"] == tab);
+        host.send(json!({ "type": "permission_response", "id": ask["id"], "optionId": "reject" }));
+        host.turn(tab);
     }
 
     host.stdin.take();

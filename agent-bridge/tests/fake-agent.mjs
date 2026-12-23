@@ -11,6 +11,8 @@
 //   think <text>              send a thought chunk
 //   plan <a> | <b> | ...      send a plan, first entry in progress
 //   permission <title>        ask to use a tool; if not allowed, say so and stop
+//   agy_permission <tool> [json args]  the same for a browser tool, the way
+//                             Antigravity asks: a generic title, no "always"
 //   ask <question> | <a> | <b>  call ask_user and say the answer
 //   edit <file> <text>        write a file in the session's folder (the mods
 //                             folder), reported as an edit tool call with its location
@@ -110,7 +112,7 @@ const sessions = new Map();
 
 class Cancelled extends Error {}
 
-const VERBS = "call|say|think|plan|permission|ask|edit|mode|wait|recall|fail|exit";
+const VERBS = "call|say|think|plan|permission|agy_permission|ask|edit|mode|wait|recall|fail|exit";
 const VERB = new RegExp(`^(${VERBS})\\b`);
 /** Where one step ends and the next starts (a ";" inside a step, as in CSS, doesn't count). */
 const NEXT_STEP = new RegExp(`;\\s*(?=(?:${VERBS})\\b)`);
@@ -174,13 +176,19 @@ async function step(sessionId, s, line, vars) {
       update(sessionId, { sessionUpdate: "plan", entries });
       return true;
     }
+    case "agy_permission":
     case "permission": {
+      const agy = verb === "agy_permission";
       const toolCallId = `t${++toolCalls}`;
       const toolCall = { toolCallId, title: text, kind: "execute", status: "pending", rawInput: {} };
+      if (agy) {
+        const [, tool, args] = /^(\S+)\s*(.*)$/s.exec(text);
+        Object.assign(toolCall, { name: "call_mcp_tool", title: `MCP Tool ${tool}`, rawInput: { ServerName: "eyepatch", ToolName: tool, Arguments: JSON.parse(args || "{}") } });
+      }
       update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
       const options = [
         { optionId: "allow", name: "Allow", kind: "allow_once" },
-        { optionId: "always", name: "Always allow", kind: "allow_always" },
+        ...(agy ? [] : [{ optionId: "always", name: "Always allow", kind: "allow_always" }]),
         { optionId: "reject", name: "Reject", kind: "reject_once" },
       ];
       const res = await orCancel(s, request("session/request_permission", { sessionId, toolCall, options }));

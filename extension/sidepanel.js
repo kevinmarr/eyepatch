@@ -1335,7 +1335,7 @@ function settlePermission(id, option) {
   if (sec._questions) return settleQuestion(id, option ? [{ selected: [option.name] }] : null);
   sec.classList.add("settled");
   const allowed = option?.kind?.startsWith("allow");
-  const outcome = option ? `${icon(allowed ? "check" : "x", { size: 14 })}${esc(allowed ? (option.kind === "allow_always" ? "Always allowed" : "Allowed") : "Denied")}` : "Cancelled";
+  const outcome = option ? `${icon(allowed ? "check" : "x", { size: 14 })}${esc(allowed ? (option.kind !== "allow_always" ? "Allowed" : option.name === "Allow for this chat" ? "Allowed for this chat" : "Always allowed") : "Denied")}` : "Cancelled";
   sec.innerHTML = `<div class="tools"><div class="tool">${icon(sec._kind, { size: 15 })}<span class="label">${inline(sec._title)}</span><span class="meta">${outcome}</span></div></div>`;
 }
 

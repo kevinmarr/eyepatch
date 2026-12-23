@@ -34,15 +34,52 @@ const MAX_EVENTS: usize = 2000;
 /// How long after an agent edits a mod its tab counts as the one that changed it.
 const EDIT_ATTRIBUTION: Duration = Duration::from_secs(120);
 
-/// Eyepatch tools that run without asking (read-only, plus reloading the tab),
-/// as agents title them when asking permission: "mcp__eyepatch__get_tab"
-/// (Claude), "eyepatch.get_tab", …
-fn unprompted_browser_tool() -> &'static Regex {
+/// Eyepatch tools that run without asking: they only read, reload the agent's
+/// own tab, or show the user something to answer.
+const UNPROMPTED_TOOLS: &[&str] = &[
+    "eyepatch_help",
+    "get_tab",
+    "get_page_content",
+    "query_selector_all",
+    "screenshot",
+    "get_console_logs",
+    "reload_tab",
+    "ask_user",
+    "draft_feedback",
+];
+/// The other Eyepatch tools, which ask when the agent asks.
+const PROMPTED_TOOLS: &[&str] = &["run_js", "navigate"];
+
+/// Our answer to a permission request that allows the tool for the rest of the chat.
+const ALLOW_FOR_CHAT: &str = "eyepatch-allow-for-chat";
+
+/// The Eyepatch tool a call is for, from how agents title it:
+/// "mcp__eyepatch__get_tab" (Claude), "eyepatch.get_tab", …
+fn browser_tool(call: &Value) -> Option<&'static str> {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r"(?i)eyepatch[^a-z0-9]{1,3}(eyepatch_help|get_tab|get_page_content|query_selector_all|screenshot|get_console_logs|reload_tab)($|[^a-z0-9_])")
-            .unwrap()
-    })
+    // A shell command can mention our tools in its title without being one.
+    if !call["rawInput"]["command"].is_null() || !call["rawInput"]["cmd"].is_null() {
+        return None;
+    }
+    let re = RE.get_or_init(|| Regex::new(r"(?i)eyepatch[^a-z0-9]{1,3}([a-z_]+)($|[^a-z0-9_])").unwrap());
+    let title = call["title"].as_str()?;
+    let name = re.captures(title)?.get(1)?.as_str().to_ascii_lowercase();
+    UNPROMPTED_TOOLS.iter().chain(PROMPTED_TOOLS).find(|t| **t == name).copied()
+}
+
+/// Antigravity runs MCP tools through one generic tool: the title is "MCP Tool
+/// run_js", and rawInput holds { ServerName, ToolName, Arguments }. Give calls
+/// to our server the title and input other agents report.
+fn unwrap_mcp_call(call: &mut Value) {
+    let raw = &call["rawInput"];
+    if call["name"] != "call_mcp_tool" || raw["ServerName"] != "eyepatch" {
+        return;
+    }
+    let Some(tool) = raw["ToolName"].as_str() else { return };
+    let title = format!("eyepatch.{tool}");
+    let input = raw["Arguments"].clone();
+    call["title"] = json!(title);
+    call["rawInput"] = input;
 }
 
 fn now_ms() -> u64 {
@@ -91,6 +128,8 @@ struct Chat {
     browser_tools: Option<ToolRoute>,
     /// Shown in the tab's chat, replayed when its side panel opens.
     events: Vec<Value>,
+    /// Eyepatch tools the user allowed for the rest of this chat.
+    allowed_tools: HashSet<&'static str>,
     /// Mods this chat's agent edited, and when (for deciding which tabs to reload).
     edits: HashMap<String, Instant>,
     created_at: u64,
@@ -112,6 +151,8 @@ type ChatRef = Rc<RefCell<Chat>>;
 
 struct PendingPermission {
     tab_id: i64,
+    /// The Eyepatch tool it's for, if it's one of ours.
+    tool: Option<&'static str>,
     options: Value,
     tx: oneshot::Sender<Option<String>>,
 }
@@ -560,6 +601,7 @@ impl Chats {
             modes: None,
             browser_tools: None,
             events: vec![],
+            allowed_tools: HashSet::new(),
             edits: HashMap::new(),
             created_at: now_ms(),
             url: None,
@@ -667,6 +709,7 @@ impl Chats {
         c.config_options.clear();
         c.modes = None;
         c.events.clear();
+        c.allowed_tools.clear();
         c.edits.clear();
         c.created_at = now_ms();
         c.busy = false;
@@ -988,7 +1031,7 @@ impl Chats {
     }
 
     /// A session update from the agent, for the chat in `tab_id`.
-    pub fn on_update(&self, tab_id: i64, session_id: &str, update: Value) {
+    pub fn on_update(&self, tab_id: i64, session_id: &str, mut update: Value) {
         let Some(chat) = self.chats.borrow().get(&tab_id).cloned() else { return };
         if chat.borrow().session_id.as_deref() != Some(session_id) {
             return;
@@ -1007,6 +1050,7 @@ impl Chats {
             }
             // Remember which mods this chat's agent edits, so only its tab reloads.
             "tool_call" | "tool_call_update" => {
+                unwrap_mcp_call(&mut update);
                 let mut files: Vec<&Value> = update["locations"].as_array().map(|l| l.iter().map(|x| &x["path"]).collect()).unwrap_or_default();
                 files.push(&update["rawInput"]["file_path"]);
                 for f in files {
@@ -1156,23 +1200,31 @@ impl Chats {
     // ---------- permissions ----------
 
     /// The agent asks to use a tool. Resolves with the ACP answer.
-    pub async fn request_permission(&self, tab_id: i64, session_id: &str, params: Value, cancelled: impl Future<Output = ()>) -> Value {
+    pub async fn request_permission(&self, tab_id: i64, session_id: &str, mut params: Value, cancelled: impl Future<Output = ()>) -> Value {
         let cancelled_answer = json!({ "outcome": { "outcome": "cancelled" } });
         let Some(chat) = self.chats.borrow().get(&tab_id).cloned() else { return cancelled_answer };
         if !self.extension.connected() || (!session_id.is_empty() && chat.borrow().session_id.as_deref() != Some(session_id)) {
             return cancelled_answer;
         }
-        let title = params["toolCall"]["title"].as_str().unwrap_or("").to_string();
-        let options = params["options"].clone();
-        // Read-only browser tools and reload_tab don't need a prompt. run_js and navigate ask when the agent asks.
-        if unprompted_browser_tool().is_match(&title) {
-            if let Some(allow) = options.as_array().and_then(|o| o.iter().find(|o| o["kind"] == "allow_once")) {
-                return json!({ "outcome": { "outcome": "selected", "optionId": allow["optionId"] } });
+        unwrap_mcp_call(&mut params["toolCall"]);
+        let tool = browser_tool(&params["toolCall"]);
+        let mut options = params["options"].clone();
+        let find = |kind: &str| options.as_array().and_then(|o| o.iter().position(|o| o["kind"] == kind));
+        let (once, always) = (find("allow_once"), find("allow_always"));
+        let allow_once = once.map(|i| options[i]["optionId"].clone());
+        // run_js and navigate ask when the agent asks, until the user allows them for the chat.
+        if let (Some(tool), Some(allow)) = (tool, &allow_once) {
+            if UNPROMPTED_TOOLS.contains(&tool) || chat.borrow().allowed_tools.contains(tool) {
+                return json!({ "outcome": { "outcome": "selected", "optionId": allow } });
             }
+        }
+        // Some agents (Antigravity) only offer to allow a call once: remember the choice for them.
+        if let (Some(_), Some(i), None, Some(list)) = (tool, once, always, options.as_array_mut()) {
+            list.insert(i + 1, json!({ "optionId": ALLOW_FOR_CHAT, "name": "Allow for this chat", "kind": "allow_always" }));
         }
         let id = format!("p{}", self.next_permission_seq());
         let (tx, rx) = oneshot::channel();
-        self.permissions.borrow_mut().insert(id.clone(), PendingPermission { tab_id, options: options.clone(), tx });
+        self.permissions.borrow_mut().insert(id.clone(), PendingPermission { tab_id, tool, options: options.clone(), tx });
         self.emit(&chat, json!({ "type": "permission_request", "id": id, "toolCall": params["toolCall"], "options": options }));
         tokio::pin!(rx);
         let choice = tokio::select! {
@@ -1183,6 +1235,8 @@ impl Chats {
             }
         };
         match choice {
+            // The agent doesn't know our option: to it, each call is allowed once.
+            Some(id) if id == ALLOW_FOR_CHAT => json!({ "outcome": { "outcome": "selected", "optionId": allow_once } }),
             Some(option_id) => json!({ "outcome": { "outcome": "selected", "optionId": option_id } }),
             None => cancelled_answer,
         }
@@ -1201,8 +1255,20 @@ impl Chats {
         if let Some(chat) = chat {
             let shown = option.map(|o| json!({ "name": o["name"], "kind": o["kind"] })).unwrap_or(Value::Null);
             self.emit(&chat, json!({ "type": "permission_resolved", "id": id, "option": shown }));
+            if let (Some(tool), Some(ALLOW_FOR_CHAT)) = (p.tool, option_id.as_deref()) {
+                chat.borrow_mut().allowed_tools.insert(tool);
+            }
         }
+        let for_chat = option_id.as_deref() == Some(ALLOW_FOR_CHAT);
         let _ = p.tx.send(option_id);
+        // Calls to the same tool that were already waiting are allowed too.
+        if for_chat {
+            let same = |q: &PendingPermission| q.tab_id == p.tab_id && q.tool == p.tool;
+            let waiting: Vec<String> = self.permissions.borrow().iter().filter(|(_, q)| same(q)).map(|(id, _)| id.clone()).collect();
+            for id in waiting {
+                self.resolve_permission(&id, Some(ALLOW_FOR_CHAT.into()));
+            }
+        }
     }
 
     /// Cancel everything the chat's agent is waiting on the user for (permissions and questions).
@@ -1456,11 +1522,42 @@ mod tests {
 
     #[test]
     fn tool_titles() {
-        assert!(unprompted_browser_tool().is_match("mcp__eyepatch__get_tab"));
-        assert!(unprompted_browser_tool().is_match("eyepatch.screenshot"));
-        assert!(unprompted_browser_tool().is_match("mcp__eyepatch__eyepatch_help"));
-        assert!(!unprompted_browser_tool().is_match("eyepatch.eyepatch_help_extra"));
-        assert!(!unprompted_browser_tool().is_match("mcp__eyepatch__run_js"));
+        let tool = |title: &str| browser_tool(&json!({ "title": title, "rawInput": {} }));
+        assert_eq!(tool("mcp__eyepatch__get_tab"), Some("get_tab"));
+        assert_eq!(tool("eyepatch.screenshot"), Some("screenshot"));
+        assert_eq!(tool("mcp__eyepatch__eyepatch_help"), Some("eyepatch_help"));
+        assert_eq!(tool("mcp__eyepatch__run_js"), Some("run_js"));
+        assert_eq!(tool("eyepatch.eyepatch_help_extra"), None);
+        assert_eq!(tool("MCP Tool get_tab"), None);
+        assert_eq!(browser_tool(&json!({ "title": "rm -r x # eyepatch.get_tab", "rawInput": { "command": "rm -r x # eyepatch.get_tab" } })), None);
+    }
+
+    #[test]
+    fn every_browser_tool_is_prompted_or_not() {
+        let mut known: Vec<_> = UNPROMPTED_TOOLS.iter().chain(PROMPTED_TOOLS).map(|t| t.to_string()).collect();
+        let mut served = crate::browser_tools::names();
+        known.sort();
+        served.sort();
+        assert_eq!(known, served);
+    }
+
+    #[test]
+    fn antigravity_mcp_calls_are_unwrapped() {
+        // As Antigravity 1.6.2 sends it.
+        let call = |server: &str| {
+            json!({ "name": "call_mcp_tool", "kind": "execute", "title": "MCP Tool run_js",
+                "rawInput": { "ServerName": server, "ToolName": "run_js", "Arguments": { "code": "1+1" } } })
+        };
+        let mut ours = call("eyepatch");
+        unwrap_mcp_call(&mut ours);
+        assert_eq!(ours["title"], "eyepatch.run_js");
+        assert_eq!(ours["rawInput"], json!({ "code": "1+1" }));
+        assert_eq!(browser_tool(&ours), Some("run_js"));
+        // Another server's tool of the same name isn't ours.
+        let mut other = call("other");
+        unwrap_mcp_call(&mut other);
+        assert_eq!(other, call("other"));
+        assert_eq!(browser_tool(&other), None);
     }
 
     #[test]
