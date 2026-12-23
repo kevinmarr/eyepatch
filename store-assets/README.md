@@ -1,6 +1,6 @@
 # Chrome Web Store carousel
 
-Use [the description](listing.txt) for the listing’s long description. The extension manifest supplies the short summary. Upload the five 1280 × 800 PNGs in numeric order. The [launch video](video/README.md) and [promo tile](small-promo-tile.png) are separate listing assets.
+Upload the five 1280 × 800 PNGs in numeric order. The [launch video](video/README.md) and [promo tile](small-promo-tile.png) are separate listing assets.
 
 | Screenshot | Editable source |
 | --- | --- |
