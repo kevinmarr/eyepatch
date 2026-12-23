@@ -319,7 +319,19 @@ fn host_agent_scenarios() {
         assert!(text.contains(part), "{part} missing from {text}");
     }
 
-    // A tool that needs permission: rejected, then allowed.
+    // In auto mode the browser tools don't ask, but other tools do.
+    host.prompt(1, "permission mcp__eyepatch__run_js; permission mcp__eyepatch__navigate; say allowed");
+    let (events, _) = host.turn(1);
+    assert!(!events.iter().any(|e| e["type"] == "permission_request"));
+    assert!(said(&events).contains("allowed"));
+    host.prompt(1, "permission rm -r stuff");
+    let ask = host.next(|m| m["type"] == "permission_request" && m["tabId"] == 1);
+    host.send(json!({ "type": "permission_response", "id": ask["id"], "optionId": "reject" }));
+    host.turn(1);
+
+    // In a mode that asks first, run_js does: rejected, then allowed.
+    host.send(json!({ "type": "set_mode", "tabId": 1, "value": "default" }));
+    host.next(|m| m["type"] == "chat" && m["tabId"] == 1 && m["chat"]["mode"]["current"] == "default");
     host.prompt(1, "scenario guard");
     let ask = host.next(|m| m["type"] == "permission_request" && m["tabId"] == 1);
     assert!(ask["toolCall"]["title"].as_str().unwrap().contains("run_js"));

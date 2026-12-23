@@ -524,6 +524,10 @@ check("…until the turn ends", (await page.evaluate(() => window.marker).catch(
   check("chat: the agent's tool call reaches the page", /turn-one-done/.test(text) && /localhost:8123\/chat\.html/.test(text), text.slice(-500));
   await side.locator("#send:not([hidden])").waitFor({ timeout: 5000 }).catch(() => {});
 
+  // Eyepatch's tools ask only in a mode that asks first.
+  await side.locator("#mode").click();
+  await side.locator('#mode-menu [data-value="default"]').click();
+  await side.locator('#mode[title="Mode: Default"]').waitFor({ timeout: 5000 }).catch(() => {});
   await say('permission mcp__eyepatch__run_js; call run_js {"code":"document.title"}; say ran-it');
   const request = side.locator("section.request:not(.settled)");
   await request.waitFor({ timeout: 10000 }).catch(() => {});

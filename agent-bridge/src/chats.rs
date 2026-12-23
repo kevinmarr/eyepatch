@@ -54,8 +54,14 @@ const UNPROMPTED_TOOLS: &[&str] = &[
     "ask_user",
     "draft_feedback",
 ];
-/// The other Eyepatch tools, which ask when the agent asks.
+/// The other Eyepatch tools, which ask only in ASK_MODES. Elsewhere a prompt
+/// would protect little: the agent can save a mod that runs the same code. They
+/// go together, since run_js can open another page too.
 const PROMPTED_TOOLS: &[&str] = &["run_js", "navigate"];
+
+/// The modes to pick for being asked first: Claude's Manual, Antigravity's
+/// Default and Grok's Ask share an id; the other is Codex's Read-only.
+const ASK_MODES: &[&str] = &["default", "read-only"];
 
 /// Our answer to a permission request that allows the tool for the rest of the chat.
 const ALLOW_FOR_CHAT: &str = "eyepatch-allow-for-chat";
@@ -1284,9 +1290,11 @@ impl Chats {
         let find = |kind: &str| options.as_array().and_then(|o| o.iter().position(|o| o["kind"] == kind));
         let (once, always) = (find("allow_once"), find("allow_always"));
         let allow_once = once.map(|i| options[i]["optionId"].clone());
-        // run_js and navigate ask when the agent asks, until the user allows them for the chat.
+        // With no mode to go by, ask.
+        let mode = option_view(&chat.borrow(), SelectKind::Mode).and_then(|v| v["current"].as_str().map(str::to_string));
+        let asks = mode.is_none_or(|m| ASK_MODES.contains(&m.as_str()));
         if let (Some(tool), Some(allow)) = (tool, &allow_once) {
-            if UNPROMPTED_TOOLS.contains(&tool) || chat.borrow().allowed_tools.contains(tool) {
+            if !asks || UNPROMPTED_TOOLS.contains(&tool) || chat.borrow().allowed_tools.contains(tool) {
                 return json!({ "outcome": { "outcome": "selected", "optionId": allow } });
             }
         }

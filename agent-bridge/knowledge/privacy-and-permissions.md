@@ -20,25 +20,28 @@ folder contains all your mods. Keep unrelated documents out of that folder.
 
 ## Why does my AI ask before using a tool?
 
-Your AI can read the page, take screenshots and check Eyepatch's help
-without asking. Depending on the agent and its mode, it may ask before it
-runs JavaScript in the page or opens another page in its own tab.
+Your AI can read the page, take screenshots, run JavaScript in the page and
+open other pages in its own tab. It usually does this without asking, because
+it needs these tools to make and test mods. It may still ask before running
+commands on your computer or using other tools.
 
 If the agent offers a choice of modes, pick one from the mode menu below the
 message box. Claude, Gemini and Grok start in **Auto** when it's available:
 the agent decides which actions are safe, and may block a risky one or ask
-you about it. Wait for Grok to finish replying before you change its mode.
+you about it. Gemini offers **Auto** only when Antigravity can use its sandbox
+on your computer and your account allows it. Otherwise it starts in **Accept
+edits**. New chats remember your last choice for that agent.
 
-Gemini offers **Auto** only when Antigravity can use its sandbox on your
-computer and your account allows it. Otherwise it starts in **Accept edits**.
-To be asked more often, choose **Manual** in Claude, **Default** in Gemini or
-**Ask** in Grok. New chats remember your last choice for that agent.
+To be asked before your AI runs JavaScript or opens a page, choose **Manual**
+in Claude, **Read-only** in ChatGPT, **Default** in Gemini or **Ask** in Grok.
+Wait for Grok to finish replying before you change its mode. When it asks,
+choose **Allow** to approve one request, or **Allow for this chat** if you see
+it to stop being asked about that tool until you start a new chat. Some agents
+offer their own choices instead, such as **Always allow**.
 
-Choose **Allow** to approve one request. If you see **Allow for this chat**,
-choose it to stop being asked about that tool until you start a new chat.
-Other tools still ask. Some agents offer their own choices instead, such as
-**Always allow**. JavaScript runs in pages where you may be signed in, so
-check the code in the request if you're unsure.
+JavaScript and mods run in pages where you may be signed in, and a malicious
+page could try to mislead your AI. On sensitive sites, consider choosing a mode
+that asks first.
 
 ## Why does Chrome say Eyepatch started debugging?
 
