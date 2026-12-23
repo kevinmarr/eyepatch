@@ -43,6 +43,33 @@ JavaScript and mods run in pages where you may be signed in, and a malicious
 page could try to mislead your AI. On sensitive sites, consider choosing a mode
 that asks first.
 
+## Why does Eyepatch ask about another site?
+
+Each chat starts with the site you're on when you send a message. Eyepatch
+asks, in every mode, before the chat reaches another one:
+
+- **Let Claude use example.com?** Your AI opened a page there. **Allow** lasts
+  until you start a new chat.
+- **Let “Mod name” run on example.com?** Your AI wrote a mod for that site.
+  **Allow** lasts as long as the mod does, and also lets this chat use the site.
+- **Let “Mod name” get data from example.com?** The mod requests data from that
+  site, which can include your sign-in there.
+
+Subdomains count as the same site, as do some domains of one service, such as
+x.com and twitter.com. On shared hosting such as github.io, each person's pages
+are a separate site.
+
+If you choose **Deny**, a mod still runs on the sites it's allowed on. To allow
+it later, click the **three dots (⋯)** at the top right of the side panel,
+choose **Settings**, find the mod under **Mods** and choose **Allow on**.
+Eyepatch doesn't ask about mods you install or edit yourself, or the ones you
+had before it started asking.
+
+This limits which sites a misled AI can reach. It doesn't stop a page or mod
+from sending out what it can already see, and it doesn't cover commands your AI
+runs on your computer. If your AI changes a mod that's already allowed on a
+site, Eyepatch doesn't ask about that site again.
+
 ## Why does Chrome say Eyepatch started debugging?
 
 Eyepatch can open the page in a separate tab to test a change. It uses

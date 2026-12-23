@@ -5,6 +5,7 @@
 import { fillIcons, icon, mark } from "./icons.js";
 import { BACKUP_URL } from "./rating.js";
 import { esc } from "./markdown.js";
+import { siteNames } from "./sites.js";
 import {
   AgentFlow, DEMO, EXAMPLES, accountLine, bridgeStep, copyFrom, installName, installProgress, installedAgents,
   openExtensionSettings, openWithPanel, tile,
@@ -486,6 +487,9 @@ if (!DEMO) {
   chrome.permissions.onAdded.addListener(readPermissions);
   chrome.permissions.onRemoved.addListener(readPermissions);
 }
+/** The sites a mod asks for that it isn't allowed (see site-access.js). */
+const heldSites = (mod) => (mod.held && !mod.error ? [...new Set([...mod.held.run, ...mod.held.connect])] : []);
+
 const missingPermissions = (mod) => (mod.error ? [] : OPTIONAL.filter((o) => mod.grants?.includes(o.grant) && !permitted.has(o.permission)));
 
 /** Each mod's switch and faded look, from its state, without rebuilding the list. */
@@ -504,7 +508,8 @@ function modButtons(m, update) {
     (update?.version
       ? `<button type="button" class="btn" data-do="update"${updatingMod === m.id ? " disabled" : ""}>${updatingMod === m.id ? "Updating…" : `Update to ${esc(update.version)}`}</button>`
       : "") +
-    missingPermissions(m).map((o) => `<button type="button" class="btn" data-do="permit" data-permission="${o.permission}">${o.label}</button>`).join("");
+    missingPermissions(m).map((o) => `<button type="button" class="btn" data-do="permit" data-permission="${o.permission}">${o.label}</button>`).join("") +
+    (heldSites(m).length ? `<button type="button" class="btn" data-do="allow-sites">${m.held.run.length ? "Allow on" : "Allow data from"} ${esc(siteNames(heldSites(m)))}</button>` : "");
   return buttons && `<span class="mod-actions">${buttons}</span>`;
 }
 
@@ -724,6 +729,10 @@ $("mods").addEventListener("click", (e) => {
     if (DEMO) return console.log("request", permission);
     // Must be called right in the click.
     return chrome.permissions.request({ permissions: [permission] }).then(readPermissions, (err) => showModsStatus([err.message]));
+  }
+  if (what === "allow-sites") {
+    const mod = state.mods.find((m) => m.id === id);
+    return post({ type: "mod_allow_sites", id, sites: heldSites(mod) });
   }
   if (what === "ask-delete") confirming = `mod:${id}`;
   else if (what === "confirm-cancel") confirming = null;

@@ -123,7 +123,7 @@ const TRANSCRIPT = [
   ...(card ? [{ type: "turn_card", kind: card, at: at(73), id: "r1" }] : []),
 ];
 
-// The agent asking the user: ?demo&ask, ?demo&ask=one, ?demo&ask=perm.
+// The agent asking the user: ?demo&ask, ?demo&ask=one, ?demo&ask=perm, ?demo&ask=site.
 const ASK = params.get("ask");
 const PLACEMENT = {
   question: "Where should the reading time go?",
@@ -137,7 +137,12 @@ const ASKING = [
   { type: "user_message", at: at(0), text: "Show how long each post takes to read" },
   chunk("Reading time depends on words per minute and whether to count code blocks and images.", 2, "agent_thought_chunk"),
   ...tool("a1", "mcp__eyepatch__get_page_content", "other", 4),
-  ...(ASK === "perm"
+  ...(ASK === "site"
+    ? [
+        { type: "permission_request", at: at(8), id: "site:1", toolCall: { title: "Let Claude use google.com?", kind: "site", detail: "It can read and change pages there, including while you're signed in." }, options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }] },
+        { type: "permission_request", at: at(9), id: "site:2", toolCall: { title: "Let “Readable line length” run on every site?", kind: "site", detail: "It can read and change every page you open, including while you're signed in." }, options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }] },
+      ]
+    : ASK === "perm"
     ? [
         { type: "permission_request", at: at(8), id: "p9", toolCall: { title: "Which reading speed should I use?", content: [{ type: "content", content: { type: "text", text: "Most sites use 200–250 words per minute. Substack's own estimate uses 265." } }] }, options: [
           { optionId: "o1", name: "200 words per minute", kind: "allow_once" },
