@@ -53,7 +53,15 @@ asks, in every mode, before the chat reaches another one:
 - **Let “Mod name” run on example.com?** Your AI wrote a mod for that site.
   **Allow** lasts as long as the mod does, and also lets this chat use the site.
 - **Let “Mod name” get data from example.com?** The mod requests data from that
-  site, which can include your sign-in there.
+  site, which can include your sign-in there. A mod that may run on every site
+  still needs this to get data from others.
+- **Let Claude change “Mod name”?** Your AI edited a script that also runs on,
+  or gets data from, sites this chat isn't using. The version you had keeps
+  running until you choose **Allow**, which lasts until you start a new chat.
+  Eyepatch doesn't ask about changes to styles, which can't run code.
+
+If you didn't ask for what the question describes, choose **Deny**. A page may
+have misled your AI.
 
 Subdomains count as the same site, as do some domains of one service, such as
 x.com and twitter.com. On shared hosting such as github.io, each person's pages
@@ -61,14 +69,15 @@ are a separate site.
 
 If you choose **Deny**, a mod still runs on the sites it's allowed on. To allow
 it later, click the **three dots (⋯)** at the top right of the side panel,
-choose **Settings**, find the mod under **Mods** and choose **Allow on**.
+choose **Settings**, find the mod under **Mods** and choose **Allow on**,
+**Allow data from** or **Allow change**.
 Eyepatch doesn't ask about mods you install or edit yourself, or the ones you
 had before it started asking.
 
 This limits which sites a misled AI can reach. It doesn't stop a page or mod
 from sending out what it can already see, and it doesn't cover commands your AI
-runs on your computer. If your AI changes a mod that's already allowed on a
-site, Eyepatch doesn't ask about that site again.
+runs on your computer. If you allow a change to a script, it can do anything on
+the sites that script already reaches.
 
 ## Why does Chrome say Eyepatch started debugging?
 

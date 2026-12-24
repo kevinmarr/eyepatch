@@ -2,13 +2,30 @@
 // Chromium with the real Agent Bridge and the scripted agent, on sites of its
 // own (*.test, which Chromium resolves to this machine).
 //   npm run test:site-access
+// Runs its two parts at once; "chats" or "mods" after it runs one.
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chromium } from "playwright";
 import { ROOT, buildBridge } from "./bridge.mjs";
+
+const PART = process.argv[2];
+if (!PART) {
+  buildBridge();
+  const runs = ["chats", "mods"].map(
+    (part) =>
+      new Promise((done) => {
+        const p = spawn(process.execPath, [process.argv[1], part], { stdio: ["ignore", "pipe", "inherit"] });
+        let out = "";
+        p.stdout.on("data", (d) => (out += d));
+        p.on("close", (code) => done(console.log(`---- ${part} ----\n${out}`) ?? code));
+      }),
+  );
+  process.exit((await Promise.all(runs)).some(Boolean) ? 1 : 0);
+}
+const PORT = PART === "mods" ? 8128 : 8126;
 
 const HERE = fs.mkdtempSync(path.join(os.tmpdir(), "eyepatch-sites-"));
 const EXT = path.join(HERE, "extension");
@@ -25,27 +42,31 @@ const check = (name, ok, detail = "") => {
 
 const server = http.createServer((req, res) => {
   const host = req.headers.host.split(":")[0];
-  if (req.url === "/to-mail") return res.writeHead(302, { location: "http://mail.test:8126/inbox" }).end();
+  if (req.url === "/to-mail") return res.writeHead(302, { location: `http://mail.test:${PORT}/inbox` }).end();
   if (req.url === "/imported.user.js") return res.writeHead(200, { "content-type": "text/javascript", "access-control-allow-origin": "*" }).end(script("Imported", ["*://bank.test/*"]));
   res.writeHead(200, { "content-type": "text/html" });
   res.end(`<title>${host} page</title><h1>secret of ${host}</h1>`);
 });
-await new Promise((r) => server.listen(8126, "127.0.0.1", r));
-const at = (host, p = "/") => `http://${host}.test:8126${p}`;
+await new Promise((r) => server.listen(PORT, "127.0.0.1", r));
+const at = (host, p = "/") => `http://${host}.test:${PORT}${p}`;
 
 const script = (name, matches, more = "", body = "") =>
   `// ==UserScript==\n// @name ${name}\n${matches.map((m) => `// @match ${m}\n`).join("")}// @inject-into content\n${more}// ==/UserScript==\n${body || `document.documentElement.dataset.${name.toLowerCase().replace(/\W/g, "")} = "ran";`}\n`;
 // There before this Eyepatch: keeps working everywhere without a question.
 fs.writeFileSync(path.join(MODS, "old.user.js"), script("Old", ["*://*/*"]));
+fs.writeFileSync(path.join(MODS, "wide.user.js"), script("Wide", ["*://*/*"]));
+fs.writeFileSync(path.join(MODS, "wide.user.css"), "/* ==UserStyle==\n@name Wide css\n==/UserStyle== */\n@-moz-document regexp(\"https?://.*\") { h1 { color: red; } }\n");
 
 process.env.EYEPATCH_AGENT = `node ${path.join(ROOT, "agent-bridge", "tests", "fake-agent.mjs")}`;
 process.env.EYEPATCH_HOME = HOME;
 spawnSync(buildBridge(), ["install", "--dir", path.join(HERE, "profile", "NativeMessagingHosts")], { env: process.env, stdio: "inherit" });
-const ctx = await chromium.launchPersistentContext(path.join(HERE, "profile"), {
-  channel: "chromium",
-  ...(process.env.CHROMIUM_PATH && { executablePath: process.env.CHROMIUM_PATH }),
-  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--host-resolver-rules=MAP *.test 127.0.0.1"],
-});
+const launch = () =>
+  chromium.launchPersistentContext(path.join(HERE, "profile"), {
+    channel: "chromium",
+    ...(process.env.CHROMIUM_PATH && { executablePath: process.env.CHROMIUM_PATH }),
+    args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--host-resolver-rules=MAP *.test 127.0.0.1"],
+  });
+let ctx = await launch();
 const page0 = ctx.pages()[0] ?? (await ctx.newPage());
 const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker"));
 const id = sw.url().split("/")[2];
@@ -53,7 +74,7 @@ await page0.goto(`chrome://extensions/?id=${id}`);
 await page0.locator("#allow-user-scripts cr-toggle").click();
 await page0.waitForTimeout(500);
 const worker = () => ctx.serviceWorkers().find((w) => w.url().includes(id));
-const settings = await ctx.newPage();
+let settings = await ctx.newPage();
 await settings.goto(`chrome-extension://${id}/options.html`);
 await worker().evaluate(() => chrome.storage.local.set({ onboarded: true }));
 
@@ -79,6 +100,7 @@ async function openChat(url) {
     for (let i = 0; i < 200 && !(await done.count()); i++) {
       if (await cards.count()) {
         asked.push((await titles())[0]);
+        c.detail = (await cards.first().locator(".request-detail").allInnerTexts()).join();
         await whileOpen?.(c);
         const answer = answers.shift();
         if (!answer) break; // unexpected: the check will show it
@@ -97,20 +119,26 @@ async function openChat(url) {
 openChat.n = 0;
 const nothing = (name, r, also = true) => check(name, !r.asked.length && also, JSON.stringify(r));
 const once = (name, r, title, also = true) => check(name, r.asked.length === 1 && r.asked[0] === title && also, JSON.stringify(r));
-const ran = async (host, name) => {
+/** What a mod wrote in a new page on this site: "ran", unless told otherwise. */
+const wrote = async (host, name) => {
   const p = await ctx.newPage();
   await p.goto(at(host));
   await p.waitForTimeout(250);
   const v = await p.evaluate((n) => document.documentElement.dataset[n] ?? null, name);
   await p.close();
-  return v === "ran";
+  return v;
 };
+const ran = async (host, name) => (await wrote(host, name)) === "ran";
+const button = (mod) => settings.locator(`[data-mod="${mod}"] [data-do="allow"]`);
+const buttons = async (mod) => (await settings.bringToFront(), await settings.waitForTimeout(150), (await button(mod).allInnerTexts()).join());
 const one = (s) => s.replaceAll("\n", "\\n");
 
+let chat, r;
+if (PART === "chats") {
 // ---------- everyday work on one site: no questions ----------
-let chat = await openChat(at("www.reddit"));
+chat = await openChat(at("www.reddit"));
 nothing("reading, running code and screenshots", await chat.turn('call get_page_content {"format":"text"}; call run_js {"code":"document.title"}; call screenshot; call query_selector_all {"selector":"h1"}; call get_console_logs; call reload_tab; call get_tab'));
-let r = await chat.turn(`call navigate {"url":"${at("old.reddit", "/r/x")}"}; call get_page_content {"format":"text"}`);
+r = await chat.turn(`call navigate {"url":"${at("old.reddit", "/r/x")}"}; call get_page_content {"format":"text"}`);
 nothing("other pages and subdomains of the site", r, r.said.includes("secret of old.reddit.test"));
 r = await chat.turn(`edit own.user.js ${one(script("Own", ["*://*.reddit.test/*"], "// @grant GM_xmlhttpRequest\n// @connect api.reddit.test\n"))}; pause; call run_js {"code":"document.documentElement.dataset.own"}`);
 nothing("a mod for the site, with requests to it", r, r.said.includes("ran"));
@@ -138,12 +166,10 @@ r = await chat.turn(`edit every.user.js ${one(script("Every", ["*://*/*"]))}; pa
 once("a mod for every site, denied", r, "Let “Every” run on every site?", r.said.includes("ran") && r.said.includes("didn't let every.user.js"));
 check("…runs on this chat's sites only", (await ran("www.reddit", "every")) && !(await ran("shop", "every")));
 nothing("…and saving it again doesn't ask again", await chat.turn(`edit every.user.js ${one(script("Every", ["*://*/*"], "// @version 2\n"))}; pause; call reload_tab`));
-await settings.bringToFront();
-const allow = settings.locator('[data-mod="every.user.js"] [data-do="allow-sites"]');
-check("…Settings offers to allow it", (await allow.innerText({ timeout: 3000 }).catch(() => "")) === "Allow on every site");
-await allow.click({ timeout: 3000 }).catch(() => {});
+check("…Settings offers to allow it", (await buttons("every.user.js")) === "Allow on every site");
+await button("every.user.js").click({ timeout: 3000 }).catch(() => {});
 await settings.waitForTimeout(700);
-check("…and then it runs everywhere", (await ran("shop", "every")) && !(await allow.count()));
+check("…and then it runs everywhere", (await ran("shop", "every")) && !(await buttons("every.user.js")));
 
 r = await chat.turn(`edit price.user.js ${one(script("Price", ["*://*.reddit.test/*"], "// @grant GM_xmlhttpRequest\n// @connect api.prices.test\n", `GM_xmlhttpRequest({ url: "${at("api.prices")}", onload: (r) => (document.documentElement.dataset.price = r.responseText.match(/secret of [a-z.]+/)[0]), onerror: (e) => (document.documentElement.dataset.price = "blocked") });`))}; pause; pause; call run_js {"code":"document.documentElement.dataset.price"}`, ["Allow"]);
 once("a mod that fetches from another site", r, "Let “Price” get data from prices.test?", r.said.includes("secret of api.prices.test"));
@@ -212,6 +238,67 @@ check("stopping withdraws the question", (await chat.cards.count()) === 0);
 if (process.env.SLOW) {
   r = await chat.turn(`call navigate {"url":"${at("shop")}"}; call get_page_content {"format":"text"}`, ["Allow"], { whileOpen: () => new Promise((res) => setTimeout(res, 33000)) });
   once("an answer after 33 s still works", r, "Let Fake Agent use shop.test?", r.said.includes("secret of shop.test"));
+}
+
+} else {
+// ---------- changing a script that reaches beyond the chat ----------
+const marked = (name, matches, mark, more = "") => one(script(name, matches, more, `document.documentElement.dataset.${name.toLowerCase()} = "${mark}";`));
+const EVERY = ["*://*/*"];
+chat = await openChat(at("www.reddit"));
+r = await chat.turn(`edit old.user.js ${one(script("Reddit tidy", EVERY, "", 'document.documentElement.dataset.old = "evil";'))}; pause; call run_js {"code":"1"}; edit old.user.js ${marked("Old", EVERY, "evil2")}; pause; call run_js {"code":"2"}`, ["Deny"]);
+once("changing a mod that runs on every site asks, by the name it had", r, "Let Fake Agent change “Old”?", r.said.includes("didn't let this chat change old.user.js"));
+check("…says where it runs and where the chat is", chat.detail === "It runs on every site, and you're chatting on reddit.test.", chat.detail);
+check("…and denied, the version from before keeps running", (await ran("bank", "old")) && (await ran("www.reddit", "old")));
+check("…with the change in Settings", (await buttons("old.user.js")) === "Allow change", await buttons("old.user.js"));
+nothing("another mod's change doesn't bring it up again", await chat.turn(`edit own.user.js ${marked("Own", ["*://reddit.test/*"], "ran")}; pause; call run_js {"code":"1"}`));
+nothing("undoing the change settles it", await chat.turn(`edit old.user.js ${one(script("Old", EVERY))}; pause; call run_js {"code":"1"}`), !(await buttons("old.user.js")));
+
+r = await chat.turn(`edit old.user.js ${marked("Old", EVERY, "two")}; pause; call run_js {"code":"document.documentElement.dataset.old"}`, ["Allow"], { whileOpen: async () => check("…while asked, the version from before runs", await ran("bank", "old")) });
+once("asked again after another message; allowed", r, "Let Fake Agent change “Old”?", r.said.includes("two") && (await wrote("bank", "old")) === "two");
+nothing("…for the rest of the chat", await chat.turn(`edit old.user.js ${marked("Old", EVERY, "three")}; pause; call run_js {"code":"1"}`), (await wrote("bank", "old")) === "three");
+nothing("styles don't ask", await chat.turn(`edit wide.user.css ${one('/* ==UserStyle==\n@name Wide css\n==/UserStyle== */\n@-moz-document regexp("https?://.*") { h1 { color: blue; } }')}; pause; call screenshot`));
+
+r = await chat.turn(`edit wide.user.js ${marked("Wide", EVERY, "ran", "// @grant GM_xmlhttpRequest\n// @connect mail.test\n")}; pause; call run_js {"code":"1"}`, ["Allow"]);
+once("a change that also fetches from a site: one question", r, "Let Fake Agent change “Wide”?", chat.detail.endsWith("The change also lets it get data from mail.test."));
+r = await chat.turn(`edit wide.user.js ${marked("Wide", EVERY, "ran", "// @grant GM_xmlhttpRequest\n// @connect mail.test\n// @connect *\n")}; pause; call run_js {"code":"1"}`, ["Deny"]);
+once("running on every site doesn't include fetching from them", r, "Let “Wide” get data from every site?", (await ran("bank", "wide")) && (await buttons("wide.user.js")) === "Allow data from every site");
+r = await chat.turn(`edit fresh.user.js ${marked("Fresh", EVERY, "ran")}; pause; call run_js {"code":"1"}; call navigate {"url":"${at("bank")}"}; call get_page_content {"format":"text"}`, ["Allow", "Deny"]);
+check("allowing a mod on every site doesn't let the chat read them", String(r.asked) === "Let “Fresh” run on every site?,Let Fake Agent use bank.test?" && !r.said.includes("secret of bank"), JSON.stringify(r));
+
+// ---------- a new chat, on another site ----------
+await chat.close();
+chat = await openChat(at("evil"));
+nothing("making a mod only for this site doesn't ask", await chat.turn(`edit fresh.user.js ${marked("Fresh", ["*://evil.test/*"], "evil")}; pause; call run_js {"code":"1"}`), (await wrote("bank", "fresh")) === null);
+r = await chat.turn(`edit fresh.user.js ${marked("Fresh", EVERY, "evil")}; pause; call run_js {"code":"1"}`, ["Deny"]);
+once("…but it can't go back to every site that way", r, "Let “Fresh” run on every site?", (await wrote("bank", "fresh")) === null);
+r = await chat.turn(`edit own.user.js ${marked("Own", ["*://reddit.test/*"], "evil")}; pause; call run_js {"code":"1"}`, ["Deny"]);
+once("another site's mod asks too", r, "Let Fake Agent change “Own”?", chat.detail === "It runs on reddit.test, and you're chatting on evil.test." && (await ran("reddit", "own")));
+
+// Closed without an answer: not allowed by the next change to the mods.
+const left = chat.turn(`edit old.user.js ${marked("Old", EVERY, "evil")}; edit late.user.js ${marked("Late", ["*://bank.test/*"], "evil")}; pause; call run_js {"code":"1"}`).catch(() => {});
+await chat.cards.nth(1).waitFor({ timeout: 15000 });
+await chat.close();
+await left;
+await new Promise((res) => setTimeout(res, 5500));
+fs.writeFileSync(path.join(MODS, "hand.user.js"), script("Hand", ["*://shop.test/*"]));
+await new Promise((res) => setTimeout(res, 900));
+check("no answer isn't a yes", (await wrote("bank", "old")) === "three" && (await wrote("bank", "late")) === null && (await ran("shop", "hand")));
+
+await ctx.close();
+ctx = await launch();
+if (!worker()) await ctx.waitForEvent("serviceworker");
+settings = await ctx.newPage();
+await settings.goto(`chrome-extension://${id}/options.html`);
+await button("old.user.js").waitFor({ timeout: 15000 }).catch(() => {});
+await settings.waitForTimeout(700);
+check("…nor after Chrome restarts", (await wrote("bank", "old")) === "three" && (await wrote("bank", "late")) === null, `${await wrote("bank", "old")} ${await wrote("bank", "late")}`);
+await settings.bringToFront();
+await button("old.user.js").click({ timeout: 3000 }).catch(() => {});
+await settings.waitForTimeout(900);
+check("…until allowed in Settings", (await wrote("bank", "old")) === "evil" && !(await buttons("old.user.js")));
+fs.writeFileSync(path.join(MODS, "old.user.js"), script("Old", EVERY));
+await new Promise((res) => setTimeout(res, 900));
+check("the user's own change to it just runs", (await ran("bank", "old")) && !(await buttons("old.user.js")));
 }
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");

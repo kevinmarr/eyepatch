@@ -50,7 +50,7 @@ const full = {
     { id: "dark-mode.user.css", sites: ["news.ycombinator.com", "wikipedia.org", "craigslist.org", "old.reddit.com", "lobste.rs"], name: "Dark mode", description: "Dark colors on sites that don't have their own", enabled: true, matches: ["*://news.ycombinator.com/*"] },
     { id: "search-hide-ai.user.js", sites: ["google.com", "bing.com"], name: "Hide AI answers in search", description: "Removes the AI overview above results", enabled: true, matches: ["*://www.google.com/search*", "*://www.bing.com/search*"], held: { run: ["bing.com"], connect: [] } },
     { id: "readable-width.user.css", sites: [], name: "Readable line length", description: "Caps paragraphs at 70 characters wide", enabled: false, matches: ["*://*/*"] },
-    { id: "github-collapse-sidebar.user.js", sites: ["github.com"], name: "GitHub: collapse PR sidebar", description: "Hides the sidebar on pull requests until you hover", enabled: true, matches: ["https://github.com/*/pull/*"] },
+    { id: "github-collapse-sidebar.user.js", sites: ["github.com"], name: "GitHub: collapse PR sidebar", description: "Hides the sidebar on pull requests until you hover", enabled: true, heldChange: true, matches: ["https://github.com/*/pull/*"] },
     { id: "hn-hide-sidebar.user.js", name: "Hacker News: hide sidebar", error: "needs at least one @match or @include", enabled: true, matches: [] },
   ],
 };

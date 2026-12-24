@@ -125,8 +125,8 @@ export function sitesRunOn(mod) {
   return compact((mod.filter?.any ?? (mod.matches ?? []).map((value) => ({ type: "match", value }))).flatMap(sitesOfRule));
 }
 
-/** Everywhere a mod asks to run on or fetch from, for one the user trusts: a regex may match more than its guess. */
-export const sitesWanted = (mod) => (mod.filter?.any.some((r) => r.type === "regex") ? [EVERY_SITE] : compact([...sitesRunOn(mod), ...sitesConnected(mod)]));
+/** The sites a mod runs on, for one the user trusts: a regex may match more than its guess. */
+export const sitesTrusted = (mod) => (mod.filter?.any.some((r) => r.type === "regex") ? [EVERY_SITE] : sitesRunOn(mod));
 
 /** The sites a mod may fetch from with the user's logins (`@connect`). */
 export function sitesConnected(mod) {
@@ -154,29 +154,29 @@ function narrow(patterns, allowed) {
 }
 
 /**
- * The mod as it may run: only on, and fetching only from, the allowed sites.
- * `held` lists the sites it asks for that aren't, and `onlySites` the ones it
- * may run on (see modApplies).
+ * The mod as it may run: only on the sites in `allowed.run`, and fetching only
+ * from those in `allowed.connect`. `held` lists the sites it asks for that
+ * aren't, and `onlySites` the ones it may run on (see modApplies).
  */
 export function restrict(mod, allowed) {
-  const run = sitesRunOn(mod).filter((s) => !covers(allowed, s));
-  const connect = sitesConnected(mod).filter((s) => !covers(allowed, s));
-  if (covers(allowed, EVERY_SITE)) return mod;
-  // Always narrowed, not only when something's held: a regex can match more
-  // sites than its guess.
-  const connects = (mod.connects ?? []).flatMap((c) => {
-    if (c === "self") return [c];
-    const site = siteOfRuleHost(c);
-    if (covers(allowed, site)) return [c];
-    return site === EVERY_SITE ? allowed.filter((s) => s !== FILES).flatMap(domainsOf).map((s) => s.replace(/^\*\./, "")) : [];
-  });
-  return {
-    ...mod,
-    matches: narrow(mod.matches ?? [], allowed),
-    onlySites: allowed,
-    connects,
-    ...((run.length || connect.length) && { held: { run, connect } }),
-  };
+  const run = sitesRunOn(mod).filter((s) => !covers(allowed.run, s));
+  const connect = sitesConnected(mod).filter((s) => !covers(allowed.connect, s));
+  const out = { ...mod };
+  // Narrowed even when nothing's held: a regex can match more sites than its guess.
+  if (!covers(allowed.run, EVERY_SITE)) {
+    out.matches = narrow(mod.matches ?? [], allowed.run);
+    out.onlySites = allowed.run;
+  }
+  if (connect.length) {
+    out.connects = mod.connects.flatMap((c) => {
+      if (c === "self") return [c];
+      const site = siteOfRuleHost(c);
+      if (covers(allowed.connect, site)) return [c];
+      return site === EVERY_SITE ? allowed.connect.filter((s) => s !== FILES).flatMap(domainsOf).map((s) => s.replace(/^\*\./, "")) : [];
+    });
+  }
+  if (run.length || connect.length) out.held = { run, connect };
+  return out;
 }
 
 /** "a.com", "a.com and b.com", "a.com, b.com and 3 more sites", "every site". */

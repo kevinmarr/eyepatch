@@ -166,14 +166,16 @@ To refresh the GM reference, run
 ## Site access
 
 [site-access.js](extension/site-access.js) asks before a chat's agent, or a mod
-it writes, reaches a site other than the one the user wrote from. The answers
-are enforced and stored in the extension, since agents can write to the mods
-folder. [sites.js](extension/sites.js) defines a site, using the Public Suffix
-List. Refresh the list with `npm run update:suffixes` before a release.
+it writes, reaches a site other than the one the user wrote from. It also
+asks before a chat changes a script that reaches beyond that chat's sites, and
+runs the last allowed version meanwhile. The answers are enforced and stored in
+the extension, since agents can write to the mods folder.
+[sites.js](extension/sites.js) defines a site, using the Public Suffix List.
+Refresh the list with `npm run update:suffixes` before a release.
 
 Not covered: requests a page or script makes itself (`fetch`, images,
-navigation), the agent's shell, and changes to the code of a mod that's
-already allowed on a site.
+navigation), the agent's shell, and what a script change does once the user
+allows it.
 
 ## Updates
 

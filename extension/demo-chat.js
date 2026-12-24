@@ -140,6 +140,7 @@ const ASKING = [
   ...(ASK === "site"
     ? [
         { type: "permission_request", at: at(8), id: "site:1", toolCall: { title: "Let Claude use google.com?", kind: "site", detail: "It can read and change pages there, including while you're signed in." }, options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }] },
+        { type: "permission_request", at: at(9), id: "site:3", toolCall: { title: "Let Claude change “Price checker”?", kind: "site", detail: "It runs on every site, and you're chatting on substack.com." }, options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }] },
         { type: "permission_request", at: at(9), id: "site:2", toolCall: { title: "Let “Readable line length” run on every site?", kind: "site", detail: "It can read and change every page you open, including while you're signed in." }, options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }] },
       ]
     : ASK === "perm"
