@@ -11,6 +11,8 @@
 //   think <text>              send a thought chunk
 //   plan <a> | <b> | ...      send a plan, first entry in progress
 //   permission <title>        ask to use a tool; if not allowed, say so and stop
+//   agy_permission <tool> [json args]  the same for a browser tool, the way
+//                             Antigravity asks: a generic title, no "always"
 //   ask <question> | <a> | <b>  call ask_user and say the answer
 //   edit <file> <text>        write a file in the session's folder (the mods
 //                             folder), reported as an edit tool call with its location
@@ -20,6 +22,10 @@
 //   fail <message>            fail the prompt with a JSON-RPC error
 //   exit                      the agent process exits (crash) mid-turn
 // A cancel during any step ends the turn with stopReason "cancelled".
+//
+// With --grok it behaves like Grok Build: it reports no modes, takes one as
+// _meta.autoMode when a session starts, or resumes after session/close, and
+// "auto" says whether it's on.
 //
 // Named scenarios (the whole prompt is "scenario <name>"):
 //   tools   plan, then get_tab, query_selector_all and get_page_content
@@ -57,6 +63,7 @@ const MODES = [
   { id: "default", name: "Default" },
   { id: "acceptEdits", name: "Accept edits" },
   { id: "plan", name: "Plan" },
+  { id: "auto", name: "Auto" },
 ];
 const modelOption = (current) => ({
   id: "model",
@@ -110,7 +117,8 @@ const sessions = new Map();
 
 class Cancelled extends Error {}
 
-const VERBS = "call|say|think|plan|permission|ask|edit|mode|wait|recall|fail|exit";
+const GROK = process.argv.includes("--grok");
+const VERBS = "auto|call|say|think|plan|permission|agy_permission|ask|edit|mode|wait|pause|recall|fail|exit";
 const VERB = new RegExp(`^(${VERBS})\\b`);
 /** Where one step ends and the next starts (a ";" inside a step, as in CSS, doesn't count). */
 const NEXT_STEP = new RegExp(`;\\s*(?=(?:${VERBS})\\b)`);
@@ -174,13 +182,19 @@ async function step(sessionId, s, line, vars) {
       update(sessionId, { sessionUpdate: "plan", entries });
       return true;
     }
+    case "agy_permission":
     case "permission": {
+      const agy = verb === "agy_permission";
       const toolCallId = `t${++toolCalls}`;
       const toolCall = { toolCallId, title: text, kind: "execute", status: "pending", rawInput: {} };
+      if (agy) {
+        const [, tool, args] = /^(\S+)\s*(.*)$/s.exec(text);
+        Object.assign(toolCall, { name: "call_mcp_tool", title: `MCP Tool ${tool}`, rawInput: { ServerName: "eyepatch", ToolName: tool, Arguments: JSON.parse(args || "{}") } });
+      }
       update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
       const options = [
         { optionId: "allow", name: "Allow", kind: "allow_once" },
-        { optionId: "always", name: "Always allow", kind: "allow_always" },
+        ...(agy ? [] : [{ optionId: "always", name: "Always allow", kind: "allow_always" }]),
         { optionId: "reject", name: "Reject", kind: "reject_once" },
       ];
       const res = await orCancel(s, request("session/request_permission", { sessionId, toolCall, options }));
@@ -219,6 +233,12 @@ async function step(sessionId, s, line, vars) {
       say(sessionId, "Waiting…");
       await s.cancelled;
       throw new Cancelled();
+    case "pause": // time for Agent Bridge to notice an edit, as a real agent's next step takes
+      await new Promise((r) => setTimeout(r, Number(text) || 600));
+      return true;
+    case "auto":
+      say(sessionId, `Auto is ${s.auto ? "on" : "off"}`);
+      return true;
     case "recall":
       say(sessionId, `You said: ${s.prompts.at(-2) ?? "nothing yet"}`);
       return true;
@@ -269,12 +289,22 @@ async function handle(msg) {
   const { id, method, params } = msg;
   if (!method) return waiting.get(id)?.(msg); // a response to one of our requests
   if (method === "initialize") {
-    return out({ id, result: { protocolVersion: 1, agentCapabilities: {}, authMethods: [], agentInfo: { name: "fake", title: "Fake Agent" } } });
+    return out({ id, result: { protocolVersion: 1, agentCapabilities: GROK ? { sessionCapabilities: { resume: {}, close: {} }, _meta: { "x.ai/capabilities": {} } } : {}, authMethods: [], agentInfo: { name: "fake", title: "Fake Agent" } } });
   }
   if (method === "session/new") {
     const sessionId = newSession(params);
     const s = sessions.get(sessionId);
-    return out({ id, result: { sessionId, configOptions: [modelOption(s.model)], modes: { currentModeId: s.mode, availableModes: MODES } } });
+    s.auto = params._meta?.autoMode === true;
+    return out({ id, result: { sessionId, configOptions: [modelOption(s.model)], modes: GROK ? undefined : { currentModeId: s.mode, availableModes: MODES } } });
+  }
+  if (GROK && method === "session/close") {
+    sessions.get(params.sessionId).closed = true;
+    return out({ id, result: {} });
+  }
+  if (GROK && method === "session/resume") {
+    const s = sessions.get(params.sessionId);
+    if (s.closed) Object.assign(s, { auto: params._meta?.autoMode === true, closed: false });
+    return out({ id, result: { configOptions: [modelOption(s.model)] } });
   }
   if (method === "session/set_config_option") {
     const s = sessions.get(params.sessionId);

@@ -31,18 +31,87 @@ fn sessions_dir() -> PathBuf {
     home().join("sessions")
 }
 const MAX_EVENTS: usize = 2000;
+/// The mode a chat starts in until the user picks one: the first of these the
+/// agent offers. Auto reviews risky actions itself, and is Claude Code's and
+/// Antigravity's own default; Antigravity offers it only where its sandbox
+/// works. Otherwise accept edits (Claude's id, then Antigravity's): mods live in
+/// their own folder and apply live, so don't ask about every edit. Codex offers
+/// none of these and starts in its own "Auto review".
+const DEFAULT_MODES: &[&str] = &["auto", "acceptEdits", "accept-edits"];
 /// How long after an agent edits a mod its tab counts as the one that changed it.
 const EDIT_ATTRIBUTION: Duration = Duration::from_secs(120);
 
-/// Eyepatch tools that run without asking (read-only, plus reloading the tab),
-/// as agents title them when asking permission: "mcp__eyepatch__get_tab"
-/// (Claude), "eyepatch.get_tab", …
-fn unprompted_browser_tool() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r"(?i)eyepatch[^a-z0-9]{1,3}(eyepatch_help|get_tab|get_page_content|query_selector_all|screenshot|get_console_logs|reload_tab)($|[^a-z0-9_])")
-            .unwrap()
+/// Eyepatch tools that run without asking: they only read, reload the agent's
+/// own tab, or show the user something to answer.
+const UNPROMPTED_TOOLS: &[&str] = &[
+    "eyepatch_help",
+    "get_tab",
+    "get_page_content",
+    "query_selector_all",
+    "screenshot",
+    "get_console_logs",
+    "reload_tab",
+    "ask_user",
+    "draft_feedback",
+];
+/// The other Eyepatch tools, which ask only in ASK_MODES. Elsewhere a prompt
+/// would protect little: the agent can save a mod that runs the same code. They
+/// go together, since run_js can open another page too.
+const PROMPTED_TOOLS: &[&str] = &["run_js", "navigate"];
+
+/// The modes to pick for being asked first: Claude's Manual, Antigravity's
+/// Default and Grok's Ask share an id; the other is Codex's Read-only.
+const ASK_MODES: &[&str] = &["default", "read-only"];
+
+/// Our answer to a permission request that allows the tool for the rest of the chat.
+const ALLOW_FOR_CHAT: &str = "eyepatch-allow-for-chat";
+
+/// The modes we offer for Grok, in ACP's shape (see AgentProcess::auto_mode_meta).
+/// The descriptions are Claude's. In auto, Grok blocks what its review doesn't
+/// allow; as of 1.0.119 it never asks us instead.
+fn grok_modes(current: &str) -> Value {
+    json!({
+        "currentModeId": current,
+        "availableModes": [
+            { "id": "default", "name": "Ask", "description": "Always ask before making changes" },
+            { "id": "auto", "name": "Auto", "description": "Grok handles permission decisions" },
+        ],
     })
+}
+
+/// The Eyepatch tool a call is for, from how agents title it:
+/// "mcp__eyepatch__get_tab" (Claude), "eyepatch.get_tab", …
+fn browser_tool(call: &Value) -> Option<&'static str> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    // A shell command can mention our tools in its title without being one.
+    if !call["rawInput"]["command"].is_null() || !call["rawInput"]["cmd"].is_null() {
+        return None;
+    }
+    let re = RE.get_or_init(|| Regex::new(r"(?i)eyepatch[^a-z0-9]{1,3}([a-z_]+)($|[^a-z0-9_])").unwrap());
+    let title = call["title"].as_str()?;
+    let name = re.captures(title)?.get(1)?.as_str().to_ascii_lowercase();
+    UNPROMPTED_TOOLS.iter().chain(PROMPTED_TOOLS).find(|t| **t == name).copied()
+}
+
+/// Some agents run MCP tools through one generic tool. Antigravity's is titled
+/// "MCP Tool run_js", with { ServerName, ToolName, Arguments } as its input;
+/// Grok's "use_tool", with { tool_name: "eyepatch__run_js", tool_input }. Give
+/// calls to our server the title and input other agents report.
+fn unwrap_mcp_call(call: &mut Value) {
+    let raw = &call["rawInput"];
+    // The generic tool is named outside the input, which the model writes.
+    let (tool, input) = if call["name"] == "call_mcp_tool" && raw["ServerName"] == "eyepatch" {
+        (raw["ToolName"].as_str(), &raw["Arguments"])
+    } else if call["_meta"]["x.ai/tool"]["name"] == "use_tool" {
+        (raw["tool_name"].as_str().and_then(|t| t.strip_prefix("eyepatch__")), &raw["tool_input"])
+    } else {
+        return;
+    };
+    let Some(tool) = tool else { return };
+    let title = format!("eyepatch.{tool}");
+    let input = input.clone();
+    call["title"] = json!(title);
+    call["rawInput"] = input;
 }
 
 fn now_ms() -> u64 {
@@ -91,6 +160,8 @@ struct Chat {
     browser_tools: Option<ToolRoute>,
     /// Shown in the tab's chat, replayed when its side panel opens.
     events: Vec<Value>,
+    /// Eyepatch tools the user allowed for the rest of this chat.
+    allowed_tools: HashSet<&'static str>,
     /// Mods this chat's agent edited, and when (for deciding which tabs to reload).
     edits: HashMap<String, Instant>,
     created_at: u64,
@@ -112,6 +183,8 @@ type ChatRef = Rc<RefCell<Chat>>;
 
 struct PendingPermission {
     tab_id: i64,
+    /// The Eyepatch tool it's for, if it's one of ours.
+    tool: Option<&'static str>,
     options: Value,
     tx: oneshot::Sender<Option<String>>,
 }
@@ -148,7 +221,11 @@ fn attr(s: &str) -> String {
 }
 
 /// Session params plus the agent guide as the system prompt, for agents that take one.
-fn with_guide(agent: &AgentProcess, mut params: Value) -> Value {
+/// For Grok, plus the mode.
+fn session_params(agent: &AgentProcess, mode: &str, mut params: Value) -> Value {
+    if agent.auto_mode_meta() {
+        params["_meta"] = json!({ "autoMode": mode == "auto" });
+    }
     if agent.system_prompt() {
         params["systemPrompt"] = json!({ "mode": "append", "content": [{ "type": "text", "text": agent_guide(agent.images()) }] });
     }
@@ -560,6 +637,7 @@ impl Chats {
             modes: None,
             browser_tools: None,
             events: vec![],
+            allowed_tools: HashSet::new(),
             edits: HashMap::new(),
             created_at: now_ms(),
             url: None,
@@ -667,6 +745,7 @@ impl Chats {
         c.config_options.clear();
         c.modes = None;
         c.events.clear();
+        c.allowed_tools.clear();
         c.edits.clear();
         c.created_at = now_ms();
         c.busy = false;
@@ -880,16 +959,19 @@ impl Chats {
         // which connects back to Agent Bridge.
         let (server, route) = self.tool_server.register(self.browser_call(tab_id));
 
+        // Only Grok takes its mode here; the others' is set below.
+        let mode = self.catalog.preferred(SelectKind::Mode, &agent_id).unwrap_or_else(|| "auto".into());
+
         let reopen = chat.borrow_mut().reopen.take();
         let mut res = None;
         let mut reopened = false;
         let attempt = async {
             if let Some(saved) = &reopen {
-                res = self.reopen_session(&chat, &agent, saved, &server).await?;
+                res = self.reopen_session(&chat, &agent, saved, &mode, &server).await?;
                 reopened = res.is_some();
             }
             if res.is_none() {
-                let params = with_guide(&agent, json!({ "cwd": mods_dir(), "mcpServers": [server] }));
+                let params = session_params(&agent, &mode, json!({ "cwd": mods_dir(), "mcpServers": [server] }));
                 res = Some(conn.request("session/new", params).await?);
             }
             Ok::<(), RpcError>(())
@@ -917,25 +999,26 @@ impl Chats {
             c.browser_tools = Some(route);
             c.config_options = res["configOptions"].as_array().cloned().unwrap_or_default();
             c.modes = res.get("modes").cloned().filter(|m| m.is_object());
+            if agent.auto_mode_meta() {
+                c.modes = Some(grok_modes(&mode));
+            }
             // A reopened session already has the guide, one way or the other.
             c.guide_pending = !reopened && !agent.system_prompt();
         }
         agent.add_session(&session_id, tab_id);
 
         // Use the model, effort and mode last picked for this agent (model first:
-        // the effort levels on offer can depend on it). Until a mode is picked,
-        // accept edits: mods live in their own directory and apply live, so don't
-        // prompt for every file edit. Commands and other tools still ask.
+        // the efforts and modes on offer can depend on it).
         for kind in SelectKind::ALL {
-            let view = option_view(&chat.borrow(), kind);
-            let preferred = self.catalog.preferred(kind, &agent_id).or_else(|| (kind == SelectKind::Mode).then(|| "acceptEdits".to_string()));
-            let (Some(view), Some(preferred)) = (view, preferred) else { continue };
-            let offered = view["options"].as_array().is_some_and(|o| o.iter().any(|o| o["value"] == preferred.as_str()));
-            if view["current"] == preferred.as_str() || !offered {
-                continue;
-            }
-            if let Err(e) = apply_option(&chat, &conn, &session_id, kind, &preferred).await {
-                crate::warn!("[{agent_id}] couldn't restore the {}: {e}", kind.name());
+            let Some(view) = option_view(&chat.borrow(), kind) else { continue };
+            for value in &starting_options(kind, self.catalog.preferred(kind, &agent_id), &view) {
+                if view["current"] == value.as_str() {
+                    break;
+                }
+                match apply_option(&chat, &conn, &session_id, kind, value).await {
+                    Ok(()) => break,
+                    Err(e) => crate::warn!("[{agent_id}] couldn't set the {} to {value}: {e}", kind.name()),
+                }
             }
         }
         self.send_chat(&chat);
@@ -950,6 +1033,7 @@ impl Chats {
         chat: &ChatRef,
         agent: &Rc<AgentProcess>,
         saved: &(String, Option<String>),
+        mode: &str,
         server: &Value,
     ) -> Result<Option<Value>, RpcError> {
         let starts_over = |why: String| {
@@ -966,7 +1050,13 @@ impl Chats {
             return Ok(None);
         };
         let Some(conn) = agent.conn() else { return Ok(None) };
-        let params = with_guide(agent, json!({ "sessionId": session_id, "cwd": mods_dir(), "mcpServers": [server] }));
+        let params = session_params(agent, mode, json!({ "sessionId": session_id, "cwd": mods_dir(), "mcpServers": [server] }));
+        // Grok ignores the mode for a session that's still open.
+        if agent.auto_mode_meta() {
+            if let Err(e) = conn.request("session/close", json!({ "sessionId": session_id })).await {
+                crate::info!("[{}] nothing to close before reopening {session_id}: {e}", agent.id);
+            }
+        }
         // session/load replays the conversation as updates; the session isn't
         // registered yet, so they're dropped (the chat already shows it).
         let method = if how == Reopen::Resume { "session/resume" } else { "session/load" };
@@ -988,7 +1078,7 @@ impl Chats {
     }
 
     /// A session update from the agent, for the chat in `tab_id`.
-    pub fn on_update(&self, tab_id: i64, session_id: &str, update: Value) {
+    pub fn on_update(&self, tab_id: i64, session_id: &str, mut update: Value) {
         let Some(chat) = self.chats.borrow().get(&tab_id).cloned() else { return };
         if chat.borrow().session_id.as_deref() != Some(session_id) {
             return;
@@ -1000,13 +1090,15 @@ impl Chats {
             }
             // The agent changed mode itself (e.g. leaving plan mode once its plan is approved).
             "current_mode_update" => {
-                if let Some(modes) = chat.borrow_mut().modes.as_mut() {
+                let ours = self.agent_for(&chat).is_some_and(|a| a.auto_mode_meta());
+                if let Some(modes) = chat.borrow_mut().modes.as_mut().filter(|_| !ours) {
                     modes["currentModeId"] = update["currentModeId"].clone();
                 }
                 return self.send_chat(&chat);
             }
             // Remember which mods this chat's agent edits, so only its tab reloads.
             "tool_call" | "tool_call_update" => {
+                unwrap_mcp_call(&mut update);
                 let mut files: Vec<&Value> = update["locations"].as_array().map(|l| l.iter().map(|x| &x["path"]).collect()).unwrap_or_default();
                 files.push(&update["rawInput"]["file_path"]);
                 for f in files {
@@ -1142,6 +1234,9 @@ impl Chats {
             if option_view(&chat.borrow(), kind).is_none() {
                 return Ok(());
             }
+            if kind == SelectKind::Mode && agent.auto_mode_meta() {
+                return self.set_grok_mode(&chat, &agent, &conn, &session_id, value).await;
+            }
             apply_option(&chat, &conn, &session_id, kind, value).await?;
             self.catalog.set_preferred(kind, &agent.id, value);
             Ok(())
@@ -1153,26 +1248,63 @@ impl Chats {
         self.send_chat(&chat);
     }
 
+    /// Grok takes a mode only when a session starts or resumes, so resume this
+    /// one in the new mode.
+    async fn set_grok_mode(&self, chat: &ChatRef, agent: &Rc<AgentProcess>, conn: &RpcConn, session_id: &str, value: &str) -> Result<(), Failure> {
+        if chat.borrow().busy {
+            return Err(format!("stop {} or wait for it to finish first.", agent.name()).as_str().into());
+        }
+        let picked = |kind| option_view(&chat.borrow(), kind).and_then(|v| v["current"].as_str().map(str::to_string));
+        let (model, effort) = (picked(SelectKind::Model), picked(SelectKind::Effort));
+        self.catalog.set_preferred(SelectKind::Mode, &agent.id, value);
+        {
+            let mut c = chat.borrow_mut();
+            c.session_id = None;
+            // Nothing was said yet: a new session does, and gets the guide.
+            c.reopen = (!c.guide_pending).then(|| (session_id.to_string(), Some(agent.id.clone())));
+        }
+        agent.remove_session(session_id);
+        let session = self.ensure_session(chat).await?;
+        // This chat's own model and effort, not the ones last picked in another.
+        for (kind, value) in [(SelectKind::Model, model), (SelectKind::Effort, effort)] {
+            let now = option_view(&chat.borrow(), kind).and_then(|v| v["current"].as_str().map(str::to_string));
+            if let Some(value) = value.filter(|v| now.as_ref() != Some(v)) {
+                apply_option(chat, conn, &session, kind, &value).await?;
+            }
+        }
+        Ok(())
+    }
+
     // ---------- permissions ----------
 
     /// The agent asks to use a tool. Resolves with the ACP answer.
-    pub async fn request_permission(&self, tab_id: i64, session_id: &str, params: Value, cancelled: impl Future<Output = ()>) -> Value {
+    pub async fn request_permission(&self, tab_id: i64, session_id: &str, mut params: Value, cancelled: impl Future<Output = ()>) -> Value {
         let cancelled_answer = json!({ "outcome": { "outcome": "cancelled" } });
         let Some(chat) = self.chats.borrow().get(&tab_id).cloned() else { return cancelled_answer };
         if !self.extension.connected() || (!session_id.is_empty() && chat.borrow().session_id.as_deref() != Some(session_id)) {
             return cancelled_answer;
         }
-        let title = params["toolCall"]["title"].as_str().unwrap_or("").to_string();
-        let options = params["options"].clone();
-        // Read-only browser tools and reload_tab don't need a prompt. run_js and navigate ask when the agent asks.
-        if unprompted_browser_tool().is_match(&title) {
-            if let Some(allow) = options.as_array().and_then(|o| o.iter().find(|o| o["kind"] == "allow_once")) {
-                return json!({ "outcome": { "outcome": "selected", "optionId": allow["optionId"] } });
+        unwrap_mcp_call(&mut params["toolCall"]);
+        let tool = browser_tool(&params["toolCall"]);
+        let mut options = params["options"].clone();
+        let find = |kind: &str| options.as_array().and_then(|o| o.iter().position(|o| o["kind"] == kind));
+        let (once, always) = (find("allow_once"), find("allow_always"));
+        let allow_once = once.map(|i| options[i]["optionId"].clone());
+        // With no mode to go by, ask.
+        let mode = option_view(&chat.borrow(), SelectKind::Mode).and_then(|v| v["current"].as_str().map(str::to_string));
+        let asks = mode.is_none_or(|m| ASK_MODES.contains(&m.as_str()));
+        if let (Some(tool), Some(allow)) = (tool, &allow_once) {
+            if !asks || UNPROMPTED_TOOLS.contains(&tool) || chat.borrow().allowed_tools.contains(tool) {
+                return json!({ "outcome": { "outcome": "selected", "optionId": allow } });
             }
+        }
+        // Some agents (Antigravity) only offer to allow a call once: remember the choice for them.
+        if let (Some(_), Some(i), None, Some(list)) = (tool, once, always, options.as_array_mut()) {
+            list.insert(i + 1, json!({ "optionId": ALLOW_FOR_CHAT, "name": "Allow for this chat", "kind": "allow_always" }));
         }
         let id = format!("p{}", self.next_permission_seq());
         let (tx, rx) = oneshot::channel();
-        self.permissions.borrow_mut().insert(id.clone(), PendingPermission { tab_id, options: options.clone(), tx });
+        self.permissions.borrow_mut().insert(id.clone(), PendingPermission { tab_id, tool, options: options.clone(), tx });
         self.emit(&chat, json!({ "type": "permission_request", "id": id, "toolCall": params["toolCall"], "options": options }));
         tokio::pin!(rx);
         let choice = tokio::select! {
@@ -1183,6 +1315,8 @@ impl Chats {
             }
         };
         match choice {
+            // The agent doesn't know our option: to it, each call is allowed once.
+            Some(id) if id == ALLOW_FOR_CHAT => json!({ "outcome": { "outcome": "selected", "optionId": allow_once } }),
             Some(option_id) => json!({ "outcome": { "outcome": "selected", "optionId": option_id } }),
             None => cancelled_answer,
         }
@@ -1201,8 +1335,20 @@ impl Chats {
         if let Some(chat) = chat {
             let shown = option.map(|o| json!({ "name": o["name"], "kind": o["kind"] })).unwrap_or(Value::Null);
             self.emit(&chat, json!({ "type": "permission_resolved", "id": id, "option": shown }));
+            if let (Some(tool), Some(ALLOW_FOR_CHAT)) = (p.tool, option_id.as_deref()) {
+                chat.borrow_mut().allowed_tools.insert(tool);
+            }
         }
+        let for_chat = option_id.as_deref() == Some(ALLOW_FOR_CHAT);
         let _ = p.tx.send(option_id);
+        // Calls to the same tool that were already waiting are allowed too.
+        if for_chat {
+            let same = |q: &PendingPermission| q.tab_id == p.tab_id && q.tool == p.tool;
+            let waiting: Vec<String> = self.permissions.borrow().iter().filter(|(_, q)| same(q)).map(|(id, _)| id.clone()).collect();
+            for id in waiting {
+                self.resolve_permission(&id, Some(ALLOW_FOR_CHAT.into()));
+            }
+        }
     }
 
     /// Cancel everything the chat's agent is waiting on the user for (permissions and questions).
@@ -1386,6 +1532,18 @@ fn option_view(chat: &Chat, kind: SelectKind) -> Option<Value> {
     }
 }
 
+/// What to set a new session's model, effort or mode to, best first: the last
+/// one picked, or for the mode, our defaults. Only what the agent offers.
+fn starting_options(kind: SelectKind, preferred: Option<String>, view: &Value) -> Vec<String> {
+    let wanted = match preferred {
+        Some(p) => vec![p],
+        None if kind == SelectKind::Mode => DEFAULT_MODES.iter().map(|m| m.to_string()).collect(),
+        None => vec![],
+    };
+    let offered = |v: &String| view["options"].as_array().is_some_and(|o| o.iter().any(|o| o["value"] == v.as_str()));
+    wanted.into_iter().filter(offered).collect()
+}
+
 /// Set a model, effort or mode: as a config option, or for older agents' modes with session/set_mode.
 async fn apply_option(chat: &ChatRef, conn: &RpcConn, session_id: &str, kind: SelectKind, value: &str) -> Result<(), RpcError> {
     let opt = select_option(&chat.borrow(), kind);
@@ -1456,11 +1614,77 @@ mod tests {
 
     #[test]
     fn tool_titles() {
-        assert!(unprompted_browser_tool().is_match("mcp__eyepatch__get_tab"));
-        assert!(unprompted_browser_tool().is_match("eyepatch.screenshot"));
-        assert!(unprompted_browser_tool().is_match("mcp__eyepatch__eyepatch_help"));
-        assert!(!unprompted_browser_tool().is_match("eyepatch.eyepatch_help_extra"));
-        assert!(!unprompted_browser_tool().is_match("mcp__eyepatch__run_js"));
+        let tool = |title: &str| browser_tool(&json!({ "title": title, "rawInput": {} }));
+        assert_eq!(tool("mcp__eyepatch__get_tab"), Some("get_tab"));
+        assert_eq!(tool("eyepatch.screenshot"), Some("screenshot"));
+        assert_eq!(tool("mcp__eyepatch__eyepatch_help"), Some("eyepatch_help"));
+        assert_eq!(tool("mcp__eyepatch__run_js"), Some("run_js"));
+        assert_eq!(tool("eyepatch.eyepatch_help_extra"), None);
+        assert_eq!(tool("MCP Tool get_tab"), None);
+        assert_eq!(browser_tool(&json!({ "title": "rm -r x # eyepatch.get_tab", "rawInput": { "command": "rm -r x # eyepatch.get_tab" } })), None);
+    }
+
+    #[test]
+    fn chats_start_in_auto_where_offered() {
+        let start = |preferred: Option<&str>, modes: &[&str]| {
+            let view = json!({ "options": modes.iter().map(|m| json!({ "value": m })).collect::<Vec<_>>() });
+            starting_options(SelectKind::Mode, preferred.map(str::to_string), &view).first().cloned()
+        };
+        // As each agent reports them (Dec 2026).
+        assert_eq!(start(None, &["default", "acceptEdits", "plan", "auto"]).as_deref(), Some("auto")); // Claude
+        assert_eq!(start(None, &["default", "accept-edits", "plan", "auto"]).as_deref(), Some("auto")); // Antigravity
+        assert_eq!(start(None, &["default", "accept-edits", "plan"]).as_deref(), Some("accept-edits")); // … without its sandbox
+        assert_eq!(start(None, &["default", "acceptEdits", "plan"]).as_deref(), Some("acceptEdits"));
+        // Codex keeps its own.
+        assert_eq!(start(None, &["read-only", "workspace-write", "agent", "agent-full-access"]), None);
+        // The user's choice wins.
+        assert_eq!(start(Some("default"), &["default", "acceptEdits", "plan", "auto"]).as_deref(), Some("default"));
+    }
+
+    #[test]
+    fn every_browser_tool_is_prompted_or_not() {
+        let mut known: Vec<_> = UNPROMPTED_TOOLS.iter().chain(PROMPTED_TOOLS).map(|t| t.to_string()).collect();
+        let mut served = crate::browser_tools::names();
+        known.sort();
+        served.sort();
+        assert_eq!(known, served);
+    }
+
+    #[test]
+    fn antigravity_mcp_calls_are_unwrapped() {
+        // As Antigravity 1.6.2 sends it.
+        let call = |server: &str| {
+            json!({ "name": "call_mcp_tool", "kind": "execute", "title": "MCP Tool run_js",
+                "rawInput": { "ServerName": server, "ToolName": "run_js", "Arguments": { "code": "1+1" } } })
+        };
+        let mut ours = call("eyepatch");
+        unwrap_mcp_call(&mut ours);
+        assert_eq!(ours["title"], "eyepatch.run_js");
+        assert_eq!(ours["rawInput"], json!({ "code": "1+1" }));
+        assert_eq!(browser_tool(&ours), Some("run_js"));
+        // Another server's tool of the same name isn't ours.
+        let mut other = call("other");
+        unwrap_mcp_call(&mut other);
+        assert_eq!(other, call("other"));
+        assert_eq!(browser_tool(&other), None);
+    }
+
+    #[test]
+    fn grok_mcp_calls_are_unwrapped() {
+        // As Grok Build 1.0.119 sends it.
+        let call = |tool: &str, name: &str| {
+            json!({ "title": tool, "kind": "other", "_meta": { "x.ai/tool": { "name": name } },
+                "rawInput": { "variant": "UseTool", "tool_name": tool, "tool_input": { "code": "1+1" } } })
+        };
+        let mut ours = call("eyepatch__run_js", "use_tool");
+        unwrap_mcp_call(&mut ours);
+        assert_eq!(ours["title"], "eyepatch.run_js");
+        assert_eq!(ours["rawInput"], json!({ "code": "1+1" }));
+        for mut other in [call("other__run_js", "use_tool"), call("eyepatch__run_js", "shell")] {
+            let before = other.clone();
+            unwrap_mcp_call(&mut other);
+            assert_eq!(other, before);
+        }
     }
 
     #[test]

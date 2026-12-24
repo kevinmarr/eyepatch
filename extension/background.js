@@ -1,7 +1,8 @@
 import { createGmHost } from "./gm.js";
 import { modApplies } from "./match.js";
 import * as rating from "./rating.js";
-import { isQuestionRequest, toolTitle } from "./tool-names.js";
+import { createSiteAccess } from "./site-access.js";
+import { browserTool, isQuestionRequest, toolTitle } from "./tool-names.js";
 import { cssCode, removeCssCode, reportCode, scriptsFor, usesStorage, worldIdOf } from "./userscripts.js";
 
 // Eyepatch service worker: owns the connection to Agent Bridge (the local
@@ -38,6 +39,7 @@ const transcripts = new Map(); // tab id -> chat events, replayed when its panel
 const urlAtMessage = new Map(); // tab id -> the tab's URL when its latest message was sent
 let modErrors = {}; // mod id -> registration error
 let lastMods = new Map(); // mod id -> mod, to tell CSS-only changes apart
+let sentMods = []; // the mods as Agent Bridge sent them, before site-access.js narrows them
 let modList = []; // every mod, without its code (for the side panel and Options page)
 let modsSynced = Promise.resolve(); // the latest apply_mods, done once its changes show in open tabs
 const turnMods = new Map(); // tab id -> ids of mods its agent changed in the current turn
@@ -51,6 +53,13 @@ let modUpdates = null; // newer versions of mods from the web, from Agent Bridge
 let modsFolder = null; // { path, display, custom, missing }: where the mods are, from Agent Bridge
 let tokenFor = () => undefined; // mod id -> its GM API token (see gm.js)
 const gm = createGmHost({ onMenusChanged: (tabId) => broadcastState(tabId), onValuesChanged: updateModValues });
+const activeCalls = new Map(); // tab id -> ids of the browser calls its agent is waiting for
+const siteAccess = createSiteAccess({
+  post: (tabId, event) => record(tabId, event),
+  waiting: (tabId) => activeCalls.get(tabId)?.forEach((id) => send({ type: "tool_waiting", id })),
+  agentName: (tabId) => chats.get(tabId)?.agent ?? "the agent",
+  resync: (ids, tabId, sites) => applyMods(null, ids, { reloadTabs: tabId == null ? null : [tabId], sites }),
+});
 const panels = new Map(); // tab id -> Set of ports (that tab's side panel)
 const optionsPages = new Set(); // ports of open Options pages (setup and agents)
 
@@ -79,6 +88,8 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   send({ type: "close_chat", tabId });
   forgetModsRan(tabId);
   gm.forgetTab(tabId);
+  siteAccess.forget(tabId);
+  activeCalls.delete(tabId);
   chats.delete(tabId);
   queues.delete(tabId);
   sendingQueued.delete(tabId);
@@ -348,6 +359,7 @@ async function firstRun() {
   if (!connected) return chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") });
   await chrome.storage.local.set({ onboarded: true });
   if (!userScriptsAvailable()) chrome.runtime.openOptionsPage();
+  else checkUserScripts(); // allowed since the mods came, with no page open to notice
 }
 
 chrome.contextMenus.onClicked.addListener(({ menuItemId }) => {
@@ -361,6 +373,7 @@ async function onBridgeMessage(msg) {
     case "chat": {
       const wasBusy = chats.get(msg.tabId)?.busy;
       chats.set(msg.tabId, msg.chat);
+      siteAccess.setBusy(msg.tabId, Boolean(msg.chat.busy));
       if (wasBusy && !msg.chat.busy) workspaceTurnEnded(msg.tabId).catch((e) => console.error("[eyepatch] workspace:", e));
       if (msg.chat.busy) sendingQueued.delete(msg.tabId);
       updateBadge(msg.tabId);
@@ -369,7 +382,8 @@ async function onBridgeMessage(msg) {
       return sendQueued(msg.tabId);
     }
     case "transcript":
-      transcripts.set(msg.tabId, msg.events);
+      // (Agent Bridge doesn't know about site requests.)
+      transcripts.set(msg.tabId, [...msg.events, ...siteAccess.pending(msg.tabId)]);
       return initPanels(msg.tabId);
     case "session_update":
     case "turn_end":
@@ -430,8 +444,10 @@ function record(tabId, event) {
   if (event.type === "turn_end") afterTurn(tabId, event.stopReason).catch((e) => console.error("[eyepatch] rating:", e));
 }
 
-async function sendPrompt(tabId, { text, images, elements }) {
+/** `from`: the page a queued message was written on, if the tab may have moved since. */
+async function sendPrompt(tabId, { text, images, elements, from }) {
   const tab = await chrome.tabs.get(tabId).catch(() => null);
+  siteAccess.messageFrom(tabId, from ?? tab?.url);
   urlAtMessage.set(tabId, tab?.url ?? null);
   const layout = tab && (await pageLayout(tabId));
   send({ type: "prompt", tabId, text, images, elements, page: tab && { tabId, url: tab.url, title: tab.title, ...layout } });
@@ -581,6 +597,7 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onMessage.addListener((msg) => {
     if (msg.type === "color_scheme") return setToolbarIcon(msg.dark);
     if (msg.type === "mod_delete") gm.forget(msg.id);
+    if (msg.type === "mod_allow") return siteAccess.allowMod(msg.id, msg.part);
     if (["agent_install", "agent_remove", "agents_refresh", "auth_start", "auth_input", "auth_cancel", "auth_recheck", "mod_set_enabled", "mod_set_vars", "mod_delete", "mod_open", "mod_import", "mod_update", "mods_folder_choose", "mods_folder_default", "mods_folder_open"].includes(msg.type)) send(msg);
   });
 });
@@ -612,8 +629,9 @@ chrome.runtime.onConnect.addListener((port) => {
           break;
         }
         // The agent is working: send it when the turn ends.
+        const from = (await chrome.tabs.get(tabId).catch(() => null))?.url;
         if (!queues.has(tabId)) queues.set(tabId, []);
-        queues.get(tabId).push({ id: crypto.randomUUID(), text, images, elements });
+        queues.get(tabId).push({ id: crypto.randomUUID(), text, images, elements, from });
         broadcastState(tabId);
         break;
       }
@@ -641,20 +659,27 @@ chrome.runtime.onConnect.addListener((port) => {
       case "new_session":
         queues.delete(tabId);
         turnOutcomes.delete(tabId);
+        siteAccess.forget(tabId);
         send({ type: "new_session", tabId });
         break;
       case "set_model":
       case "set_effort":
       case "set_mode":
-      case "agent_select":
       case "history_list":
+        send({ ...msg, tabId });
+        break;
+      case "agent_select":
+        if (msg.id !== chats.get(tabId)?.agentId) siteAccess.forget(tabId);
         send({ ...msg, tabId });
         break;
       case "history_restore": {
         // Already open in another tab: go there instead.
         const other = [...chats].find(([id, c]) => id !== tabId && c.sessionId === msg.sessionId)?.[0];
         if (other != null) focusConversation(other);
-        else send({ ...msg, tabId });
+        else {
+          siteAccess.forget(tabId);
+          send({ ...msg, tabId });
+        }
         break;
       }
       case "mod_set_enabled":
@@ -673,9 +698,18 @@ chrome.runtime.onConnect.addListener((port) => {
       case "pick_cancel":
         cancelPick(tabId);
         break;
-      case "permission_response":
+      case "permission_response": {
+        if (msg.id.startsWith("site:")) {
+          siteAccess.answer(msg.id, msg.optionId);
+          break;
+        }
+        // Allowing the agent to open a page allows its site: don't ask twice.
+        const asked = transcripts.get(tabId)?.find((e) => e.type === "permission_request" && e.id === msg.id);
+        const url = browserTool(asked?.toolCall?.title)?.name === "navigate" && asked.toolCall.rawInput?.url;
+        if (url && asked.options.find((o) => o.optionId === msg.optionId)?.kind.startsWith("allow")) siteAccess.opened(tabId, url);
         send({ type: "permission_response", id: msg.id, optionId: msg.optionId });
         break;
+      }
       case "question_response":
         send({ type: "question_response", id: msg.id, answers: msg.answers });
         break;
@@ -890,8 +924,9 @@ setInterval(() => (panels.size || optionsPages.size) && checkUserScripts(), 1000
 const USER_SCRIPTS_HELP =
   'User scripts are disabled. Open chrome://extensions, click "Details" on Eyepatch and turn on "Allow User Scripts".';
 
-async function inPage(tabId, func, args) {
-  const [res] = await chrome.scripting.executeScript({ target: { tabId }, func, args });
+/** `target`: a tab id, or an injection target. */
+async function inPage(target, func, args) {
+  const [res] = await chrome.scripting.executeScript({ target: typeof target === "number" ? { tabId: target } : target, func, args });
   return res?.result;
 }
 
@@ -1179,8 +1214,34 @@ async function workspaceTurnEnded(chatTabId) {
 /**
  * The tab a tool acts on: the workspace, or with `tab: "user"`, the user's.
  * Woken if Chrome froze it, and a workspace laid out at the user's size.
+ * Asks the user first if it's on a site this chat may not use yet; then
+ * `tab.target` is the document that was checked, so that nothing runs in one
+ * the tab has moved on to since.
  */
 async function toolTab(chatTabId, which) {
+  return allowedTab(chatTabId, await rawToolTab(chatTabId, which));
+}
+
+async function allowedTab(chatTabId, tab) {
+  for (let tries = 0; tries < 5; tries++) {
+    await siteAccess.check(chatTabId, tab.url);
+    tab = await targetTab(tab.id);
+    if (!/^(https?|file|blob):/.test(tab.url)) return { ...tab, target: { tabId: tab.id } };
+    let doc;
+    try {
+      [doc] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => location.href, injectImmediately: true });
+    } catch (e) {
+      // Pages no extension may run scripts in (the Web Store, an error page):
+      // the tool can still take a screenshot, or says why it can't.
+      if (/cannot be scripted|cannot access|error page/i.test(e.message)) return { ...tab, target: { tabId: tab.id } };
+    }
+    if (doc?.documentId && siteAccess.mayUse(chatTabId, doc.result)) return { ...tab, target: { tabId: tab.id, documentIds: [doc.documentId] } };
+    tab = { ...tab, url: doc?.result ?? tab.url };
+  }
+  throw new Error("The page keeps moving to other sites.");
+}
+
+async function rawToolTab(chatTabId, which) {
   const tab = await targetTab(which === "user" ? chatTabId : await workspaceTab(chatTabId));
   if (tab.frozen) {
     await wake(tab);
@@ -1216,6 +1277,21 @@ async function matchViewport(workspaceId, chatTabId) {
   });
 }
 
+async function capture(tab, { tab: which, widths }) {
+  if (which === "user" && widths?.length) throw new Error("widths only work in the workspace: they'd resize the user's tab. Leave out tab.");
+  // In front: capture what's on screen, with no debugger (and so no bar).
+  // Otherwise, or at other widths, through the debugger, which can capture
+  // a tab nobody is looking at.
+  if (widths?.length || !tab.active) return { shots: await debuggerScreenshots(tab, widths?.length ? widths : [null]) };
+  // (Chrome can refuse, e.g. for a minimized window.)
+  const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" }).catch(() => null);
+  if (!dataUrl) return { shots: await debuggerScreenshots(tab, [null]) };
+  // Capture is in device pixels (2x on Retina). Scale to CSS pixels so image
+  // coordinates match getBoundingClientRect, capped at the model's image size.
+  const cssWidth = (await inPage(tab.target, () => window.innerWidth).catch(() => null)) ?? tab.width;
+  return { ...(await fitScreenshot(await (await fetch(dataUrl)).blob(), cssWidth)), viewportWidth: cssWidth };
+}
+
 const tools = {
   // Only Agent Bridge can request this after the user accepts the preview.
   // Keep the form separate from the agent's workspace and the original tab.
@@ -1240,23 +1316,24 @@ const tools = {
     const before = urlAtMessage.get(tabId) ?? null;
     const w = workspaces.get(tabId);
     const ws = w?.tabId != null && (await chrome.tabs.get(w.tabId).catch(() => null));
+    // Of a page on a site this chat may not use, only the site.
+    const shown = (t) => (siteAccess.mayUse(tabId, t.url) ? { url: t.url, title: t.title } : { url: `${new URL(t.url).origin}/…`, title: "(this chat hasn't been allowed to use this site)" });
     return {
       user: {
-        url: tab.url,
-        title: tab.title,
+        ...shown(tab),
         status: tab.status,
         urlAtMessage: before,
         navigatedSinceMessage: before != null && pageKey(tab.url) !== pageKey(before),
         userIsViewingIt: tab.active,
       },
-      workspace: ws ? { url: ws.url, title: ws.title, status: ws.status } : "not open yet: the first tool call that uses it opens it at urlAtMessage",
+      workspace: ws ? { ...shown(ws), status: ws.status } : "not open yet: the first tool call that uses it opens it at urlAtMessage",
     };
   },
 
   async get_page_content({ tabId, tab: which, selector, format = "html", maxChars = 30000 }) {
     const tab = await toolTab(tabId, which);
     return inPage(
-      tab.id,
+      tab.target,
       (selector, format, maxChars) => {
         const el = selector ? document.querySelector(selector) : document.body;
         if (!el) return { error: `No element matches ${selector}` };
@@ -1287,7 +1364,7 @@ const tools = {
   async query_selector_all({ tabId, tab: which, selector, limit = 20 }) {
     const tab = await toolTab(tabId, which);
     return inPage(
-      tab.id,
+      tab.target,
       (selector, limit) => {
         const all = [...document.querySelectorAll(selector)];
         return {
@@ -1318,7 +1395,7 @@ const tools = {
     if (!userScriptsAvailable()) throw new Error(USER_SCRIPTS_HELP);
     const tab = await toolTab(tabId, which);
     const [res] = await chrome.userScripts.execute({
-      target: { tabId: tab.id },
+      target: tab.target,
       js: [{ code }],
       world: world === "main" ? "MAIN" : "USER_SCRIPT",
     });
@@ -1326,20 +1403,12 @@ const tools = {
     return res?.result === undefined ? "undefined" : res.result;
   },
 
-  async screenshot({ tabId, tab: which, widths }) {
-    if (which === "user" && widths?.length) throw new Error("widths only work in the workspace: they'd resize the user's tab. Leave out tab.");
-    const tab = await toolTab(tabId, which);
-    // In front: capture what's on screen, with no debugger (and so no bar).
-    // Otherwise, or at other widths, through the debugger, which can capture
-    // a tab nobody is looking at.
-    if (widths?.length || !tab.active) return { shots: await debuggerScreenshots(tab, widths?.length ? widths : [null]) };
-    // (Chrome can refuse, e.g. for a minimized window.)
-    const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" }).catch(() => null);
-    if (!dataUrl) return { shots: await debuggerScreenshots(tab, [null]) };
-    // Capture is in device pixels (2x on Retina). Scale to CSS pixels so image
-    // coordinates match getBoundingClientRect, capped at the model's image size.
-    const cssWidth = (await inPage(tab.id, () => window.innerWidth).catch(() => null)) ?? tab.width;
-    return { ...(await fitScreenshot(await (await fetch(dataUrl)).blob(), cssWidth)), viewportWidth: cssWidth };
+  async screenshot(params) {
+    const tab = await toolTab(params.tabId, params.tab);
+    const shot = await capture(tab, params);
+    // The page may have changed before the capture.
+    await siteAccess.check(params.tabId, (await targetTab(tab.id)).url);
+    return shot;
   },
 
   async get_console_logs({ tabId, tab: which, limit = 50, levels }) {
@@ -1349,10 +1418,10 @@ const tools = {
     const entries = [];
     let installed = false;
     for (const world of captureWorlds(tab.url)) {
-      const [res] = await chrome.userScripts.execute({ target: { tabId: tab.id }, js: [{ code: read }], ...world });
+      const [res] = await chrome.userScripts.execute({ target: tab.target, js: [{ code: read }], ...world });
       if (Array.isArray(res?.result)) entries.push(...res.result);
       else {
-        await chrome.userScripts.execute({ target: { tabId: tab.id }, js: [{ code: captureCode(world) }], ...world, injectImmediately: true });
+        await chrome.userScripts.execute({ target: tab.target, js: [{ code: captureCode(world) }], ...world, injectImmediately: true });
         installed = true;
       }
     }
@@ -1367,10 +1436,10 @@ const tools = {
     };
   },
 
-  async apply_mods({ mods, changed, reloadTabs }) {
+  async apply_mods({ mods, changed, byUser, reloadTabs }) {
     // The tabs whose agent made these changes; a hand edit has none.
     for (const tabId of reloadTabs ?? []) for (const id of changed ?? []) turnMods.get(tabId)?.add(id);
-    await (modsSynced = syncMods(mods, changed ?? [], reloadTabs ?? null));
+    await applyMods(mods, changed ?? [], { byUser: byUser ?? [], reloadTabs: reloadTabs ?? null });
     return { errors: modErrors };
   },
 
@@ -1388,9 +1457,17 @@ const tools = {
       throw new Error(`Not a URL: ${url}`);
     }
     if (target.protocol !== "http:" && target.protocol !== "https:") throw new Error("Only http and https pages can be opened.");
-    const tab = await toolTab(tabId);
+    // Asks about where it lands, once, rather than about each redirect on the
+    // way. (Asking before it loads would protect nothing: a page the agent
+    // may use can open the same address.)
+    const tab = await rawToolTab(tabId);
     await loadAndWait(tab.id, () => chrome.tabs.update(tab.id, { url: target.href }));
-    const now = await chrome.tabs.get(tab.id);
+    const now = await allowedTab(tabId, await targetTab(tab.id)).catch(async (e) => {
+      // Not allowed: back to the page the chat is about.
+      const back = urlAtMessage.get(tabId) ?? tab.url;
+      if (tab.id !== tabId && siteAccess.mayUse(tabId, back)) await loadAndWait(tab.id, () => chrome.tabs.update(tab.id, { url: back }));
+      throw e;
+    });
     // On a page Eyepatch has no workspace for, the agent moved the user's tab
     // on purpose: later results shouldn't warn that it navigated.
     if (now.id === tabId) urlAtMessage.set(tab.id, now.url);
@@ -1403,16 +1480,28 @@ const aboutUserTab = (method, params) =>
   params?.tab === "user" || (params?.tabId != null && !workspaces.has(params.tabId) && !["apply_mods", "get_tab", "ask_user", "open_feedback"].includes(method));
 
 async function runTool({ id, method, params }) {
+  const tabId = params?.tabId;
+  const forAgent = tabId != null && method !== "open_feedback";
+  if (forAgent) {
+    if (!activeCalls.has(tabId)) activeCalls.set(tabId, new Set());
+    activeCalls.get(tabId).add(id);
+  }
   try {
     const fn = tools[method];
     if (!fn) throw new Error(`Unknown browser method ${method}`);
+    if (forAgent) {
+      await siteAccess.modsAnswered(tabId);
+    }
     const result = await fn(params ?? {});
-    const warning = aboutUserTab(method, params) ? await navigationWarning(params?.tabId) : undefined;
+    const moved = aboutUserTab(method, params) ? await navigationWarning(tabId) : undefined;
+    const warning = [forAgent && siteAccess.takeNote(tabId), moved].filter(Boolean).join("\n") || undefined;
     send({ type: "tool_result", id, result, warning });
   } catch (e) {
     // Navigation often explains the failure (e.g. the tab is now on chrome://).
     const warning = aboutUserTab(method, params) ? await navigationWarning(params?.tabId).catch(() => undefined) : undefined;
     send({ type: "tool_result", id, error: [warning, String(e?.message ?? e)].filter(Boolean).join("\n") });
+  } finally {
+    activeCalls.get(tabId)?.delete(id);
   }
 }
 
@@ -1510,9 +1599,17 @@ async function tabsMatching(mod) {
 /**
  * Register mods as user scripts and apply changes to open tabs: CSS hot-swaps
  * everywhere; other changes reload `reloadTabs` (the tabs whose agent made
- * them), or every matching tab when that's null.
+ * them), or every matching tab when that's null. `byUser` are the changed
+ * mods the user installed or updated. `sites`: only those were just allowed,
+ * so only tabs on them need to change.
  */
-async function syncMods(mods, changed, reloadTabs = null) {
+function applyMods(mods, changed, options = {}) {
+  // One at a time. No mods given: the latest, again.
+  return (modsSynced = modsSynced.catch(() => {}).then(() => syncMods((sentMods = mods ?? sentMods), changed, options)));
+}
+
+async function syncMods(mods, changed, { byUser = [], reloadTabs = null, sites = null }) {
+  mods = await siteAccess.gate(mods, { changed, byUser, reloadTabs });
   modList = mods.map(({ js, sections, requires, resources, info, ...m }) => m);
   // Registered here if they're on, so checkUserScripts needn't ask for the
   // mods again (that would reload every tab they run in).
@@ -1571,7 +1668,11 @@ async function syncMods(mods, changed, reloadTabs = null) {
       const targets = reloadTabs && [...reloadTabs, ...reloadTabs.map((t) => workspaces.get(t)?.tabId).filter((t) => t != null)];
       for (const m of [before, after]) {
         if (!m?.matches?.length) continue;
-        for (const t of await tabsMatching(m)) if (!targets || targets.includes(t.id)) toReload.add(t.id);
+        for (const t of await tabsMatching(m)) {
+          if (targets && !targets.includes(t.id)) continue;
+          if (sites && before && modApplies(before, t.url) && String(before.connects) === String(after?.connects)) continue;
+          toReload.add(t.id);
+        }
       }
     }
   }

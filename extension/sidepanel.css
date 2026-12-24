@@ -19,6 +19,7 @@ body { overflow: hidden; }
 .mode-menu .menu-item .check { margin-top: var(--sp-2); }
 .composer-bar .mode-btn { flex: none; }
 .mode-btn .icon { color: var(--text-faint); }
+.request-detail { margin: 0; color: var(--text-muted); }
 .request .plan-text { max-height: 320px; overflow-y: auto; }
 /* After the page pill (eyepatch.css), the effort label gives way, then the mode's name. */
 @container (max-width: 390px) { .model-btn .effort-label { display: none; } }

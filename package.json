@@ -17,6 +17,9 @@
     "test:gm": "node scripts/gm/test-gm.mjs",
     "test:update": "node scripts/test-update.mjs",
     "test:rating": "node scripts/test-rating.mjs",
+    "test:sites": "node scripts/test-sites.mjs",
+    "test:site-access": "node scripts/test-site-access.mjs",
+    "update:suffixes": "node scripts/update-public-suffixes.mjs",
     "package:extension": "node scripts/package-extension.mjs"
   },
   "devDependencies": {

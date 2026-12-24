@@ -5,6 +5,7 @@
 import { fillIcons, icon, mark } from "./icons.js";
 import { BACKUP_URL } from "./rating.js";
 import { esc } from "./markdown.js";
+import { siteNames } from "./sites.js";
 import {
   AgentFlow, DEMO, EXAMPLES, accountLine, bridgeStep, copyFrom, installName, installProgress, installedAgents,
   openExtensionSettings, openWithPanel, tile,
@@ -486,6 +487,16 @@ if (!DEMO) {
   chrome.permissions.onAdded.addListener(readPermissions);
   chrome.permissions.onRemoved.addListener(readPermissions);
 }
+/** What a mod waits to be allowed (see site-access.js): [part, button]. */
+const heldParts = (mod) =>
+  mod.error
+    ? []
+    : [
+        mod.heldChange && ["code", "Allow change"],
+        mod.held?.run.length && ["run", `Allow on ${siteNames(mod.held.run)}`],
+        mod.held?.connect.length && ["connect", `Allow data from ${siteNames(mod.held.connect)}`],
+      ].filter(Boolean);
+
 const missingPermissions = (mod) => (mod.error ? [] : OPTIONAL.filter((o) => mod.grants?.includes(o.grant) && !permitted.has(o.permission)));
 
 /** Each mod's switch and faded look, from its state, without rebuilding the list. */
@@ -504,7 +515,8 @@ function modButtons(m, update) {
     (update?.version
       ? `<button type="button" class="btn" data-do="update"${updatingMod === m.id ? " disabled" : ""}>${updatingMod === m.id ? "Updating…" : `Update to ${esc(update.version)}`}</button>`
       : "") +
-    missingPermissions(m).map((o) => `<button type="button" class="btn" data-do="permit" data-permission="${o.permission}">${o.label}</button>`).join("");
+    missingPermissions(m).map((o) => `<button type="button" class="btn" data-do="permit" data-permission="${o.permission}">${o.label}</button>`).join("") +
+    heldParts(m).map(([part, label]) => `<button type="button" class="btn" data-do="allow" data-part="${part}">${esc(label)}</button>`).join("");
   return buttons && `<span class="mod-actions">${buttons}</span>`;
 }
 
@@ -725,6 +737,7 @@ $("mods").addEventListener("click", (e) => {
     // Must be called right in the click.
     return chrome.permissions.request({ permissions: [permission] }).then(readPermissions, (err) => showModsStatus([err.message]));
   }
+  if (what === "allow") return post({ type: "mod_allow", id, part: e.target.closest("[data-part]").dataset.part });
   if (what === "ask-delete") confirming = `mod:${id}`;
   else if (what === "confirm-cancel") confirming = null;
   else if (what === "delete") {

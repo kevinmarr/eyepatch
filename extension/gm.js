@@ -4,6 +4,7 @@
 // is running and @grants the function.
 
 import { modApplies } from "./match.js";
+import { covers, siteOfHost } from "./sites.js";
 import { worldIdOf } from "./userscripts.js";
 
 /**
@@ -37,8 +38,8 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
     const next = new Map();
     for (const m of list) {
       if (m.error || !m.enabled || m.kind !== "js") continue;
-      const { id, name, enabled, grants, connects, matches, excludeMatches, filter } = m;
-      next.set(id, { id, name, enabled, grants: grants ?? [], connects: connects ?? [], matches, excludeMatches, filter, token: mods.get(id)?.token ?? randomToken(), channel: mods.get(id)?.channel ?? randomToken() });
+      const { id, name, enabled, grants, connects, matches, excludeMatches, filter, onlySites, held } = m;
+      next.set(id, { id, name, enabled, grants: grants ?? [], connects: connects ?? [], matches, excludeMatches, filter, onlySites, held, token: mods.get(id)?.token ?? randomToken(), channel: mods.get(id)?.channel ?? randomToken() });
     }
     mods = next;
     await chrome.storage.local.set({ gmMods: Object.fromEntries(mods) }).catch(() => {});
@@ -415,10 +416,10 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
     await needPermission("cookies", "GM_cookie");
     const url = details.url ? new URL(details.url, pageUrl) : new URL(pageUrl);
     if (!/^https?:$/.test(url.protocol)) throw new Error(`only http and https cookies, not ${url.protocol}`);
-    if (!connectAllowed(mod, url, pageUrl)) throw new Error(`blocked: add "// @connect ${url.hostname}" to the script's header`);
+    if (!connectAllowed(mod, url, pageUrl)) throw new Error(notAllowed(mod, url.hostname));
     if (details.domain) {
       const d = String(details.domain).replace(/^\./, "").toLowerCase();
-      if (!connectAllowed(mod, new URL(`${url.protocol}//${d}/`), pageUrl)) throw new Error(`blocked: add "// @connect ${d}" to the script's header`);
+      if (!connectAllowed(mod, new URL(`${url.protocol}//${d}/`), pageUrl)) throw new Error(notAllowed(mod, d));
     }
     const pick = (c) => Object.fromEntries(COOKIE_FIELDS.filter((k) => k in c).map((k) => [k, c[k]]));
     switch (op) {
@@ -490,7 +491,7 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
         else {
           const u = new URL(req.url);
           if (!/^https?:$/.test(u.protocol)) throw new Error(`only http and https URLs, not ${u.protocol}`);
-          if (!connectAllowed(mod, u, port.sender?.url)) throw new Error(`blocked: add "// @connect ${u.hostname}" to the script's header`);
+          if (!connectAllowed(mod, u, port.sender?.url)) throw new Error(notAllowed(mod, u.hostname));
           url = u.href;
         }
         const headers = Object.entries(req.headers ?? {}).map(([name, value]) => ({ name, value: String(value) }));
@@ -541,6 +542,12 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
       const d = c.replace(/^\*\./, "");
       return host === d || host.endsWith("." + d);
     });
+  }
+
+  /** Why a request to a host was blocked, and what to do about it. */
+  function notAllowed(mod, host, how = "") {
+    if (covers(mod.held?.connect ?? [], siteOfHost(host))) return `blocked: ${how}${host}, which the user hasn't allowed this mod to use`;
+    return `blocked: ${how && `${how}${host}; `}add "// @connect ${host}" to the script's header`;
   }
 
   const fromBase64 = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -649,7 +656,7 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
         const req = msg.request;
         const url = new URL(req.url);
         if (!/^https?:$/.test(url.protocol)) throw new Error(`only http and https URLs, not ${url.protocol}`);
-        if (!connectAllowed(mod, url, port.sender?.url)) throw new Error(`blocked: add "// @connect ${url.hostname}" to the script's header`);
+        if (!connectAllowed(mod, url, port.sender?.url)) throw new Error(notAllowed(mod, url.hostname));
         const headers = new Headers();
         const ruled = [];
         for (const [k, v] of Object.entries(req.headers ?? {})) {
@@ -679,7 +686,7 @@ export function createGmHost({ onMenusChanged, onValuesChanged }) {
         // Redirects are followed by fetch; a script can't read a response
         // from a site its @connect doesn't allow.
         const finalUrl = new URL(res.url || url);
-        if (!connectAllowed(mod, finalUrl, port.sender?.url)) throw new Error(`blocked: redirected to ${finalUrl.hostname}; add "// @connect ${finalUrl.hostname}" to the script's header`);
+        if (!connectAllowed(mod, finalUrl, port.sender?.url)) throw new Error(notAllowed(mod, finalUrl.hostname, "redirected to "));
         const headerText = [...res.headers].map(([k, v]) => `${k}: ${v}`).join("\r\n");
         post({ type: "headers", status: res.status, statusText: res.statusText, headers: headerText, finalUrl: res.url });
         const bytes = new Uint8Array(await res.arrayBuffer());

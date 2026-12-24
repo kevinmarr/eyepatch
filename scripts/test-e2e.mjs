@@ -32,7 +32,7 @@ const HERE = fs.mkdtempSync(path.join(os.tmpdir(), "eyepatch-e2e-"));
 // (module-scoped) on globalThis.__eyepatchTest, so the test can call them.
 const EXT = path.join(HERE, "extension");
 fs.cpSync(path.join(ROOT, "extension"), EXT, { recursive: true });
-fs.appendFileSync(path.join(EXT, "background.js"), "\nglobalThis.__eyepatchTest = { tools, pageLayout, chats, syncMods, mods: () => [...lastMods.values()], workspaces, pendingReloads, workspaceTurnEnded };\n");
+fs.appendFileSync(path.join(EXT, "background.js"), "\nglobalThis.__eyepatchTest = { tools, pageLayout, chats, syncMods, siteAccess, mods: () => [...lastMods.values()], workspaces, pendingReloads, workspaceTurnEnded };\n");
 const HOME = path.join(HERE, "home");
 const MODS = path.join(HOME, "mods");
 fs.mkdirSync(MODS, { recursive: true });
@@ -333,6 +333,8 @@ await updPage.close();
 const layoutPage = await ctx.newPage();
 await layoutPage.goto("http://localhost:8123/layout.html");
 const layoutTab = await worker().evaluate(() => chrome.tabs.query({ url: "http://localhost/layout.html" }).then((t) => t[0].id));
+// (As a message from it does.)
+await worker().evaluate((t) => __eyepatchTest.siteAccess.messageFrom(t, "http://localhost:8123/layout.html"), layoutTab);
 // Another tab after it, so it isn't the last one (where a new tab goes anyway).
 const afterLayout = await ctx.newPage();
 await worker().evaluate((t) => chrome.tabs.update(t, { active: true }), layoutTab);
@@ -428,9 +430,10 @@ await page.evaluate(() => (window.marker = 3));
 const deferred = await worker().evaluate(async (t) => {
   const T = __eyepatchTest;
   T.chats.set(t, { busy: true });
+  T.siteAccess.messageFrom(t, "http://127.0.0.1:8123/page.html");
   await T.tools.run_js({ tabId: t, code: "document.documentElement.dataset.mark = 'ws'" });
   const wsId = T.workspaces.get(t).tabId;
-  await T.syncMods(T.mods(), ["page.user.js"], [t]);
+  await T.syncMods(T.mods(), ["page.user.js"], { reloadTabs: [t] });
   const [res] = await chrome.scripting.executeScript({ target: { tabId: wsId }, func: () => document.documentElement.dataset.mark ?? "reloaded" });
   return { workspace: res.result, pending: T.pendingReloads.has(t) };
 }, tabId);
@@ -524,6 +527,10 @@ check("…until the turn ends", (await page.evaluate(() => window.marker).catch(
   check("chat: the agent's tool call reaches the page", /turn-one-done/.test(text) && /localhost:8123\/chat\.html/.test(text), text.slice(-500));
   await side.locator("#send:not([hidden])").waitFor({ timeout: 5000 }).catch(() => {});
 
+  // Eyepatch's tools ask only in a mode that asks first.
+  await side.locator("#mode").click();
+  await side.locator('#mode-menu [data-value="default"]').click();
+  await side.locator('#mode[title="Mode: Default"]').waitFor({ timeout: 5000 }).catch(() => {});
   await say('permission mcp__eyepatch__run_js; call run_js {"code":"document.title"}; say ran-it');
   const request = side.locator("section.request:not(.settled)");
   await request.waitFor({ timeout: 10000 }).catch(() => {});

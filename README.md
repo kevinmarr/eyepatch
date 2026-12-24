@@ -136,6 +136,8 @@ Run `npx playwright install chromium` once before the browser suites.
 | --- | --- |
 | `npm test` | Rust unit tests and native messaging with a fake agent. Requires Node. |
 | `npm run test:e2e` | Chromium with a temporary profile, the real host and a scripted agent. Covers mods, browser tools and chat. |
+| `npm run test:sites` | What counts as a site, and how a mod is narrowed to the sites it's allowed. |
+| `npm run test:site-access` | When Eyepatch asks before reaching another site, and when it must not, in Chromium. |
 | `npm run test:rating` | Review and backup prompt scheduling. |
 | `npm run test:gm` | Userscript behavior against [recorded Violentmonkey results](scripts/gm/reference.json) and [intentional differences](scripts/gm/expected-differences.json). |
 | `npm run test:update` | Older, current and newer hosts against a local release server. |
@@ -160,6 +162,20 @@ For browser debugging, see [eyepatch-browser-testing](.agents/skills/eyepatch-br
 The end-to-end suite accepts `CHROMIUM_PATH`, `HEADED=1` and `RECORD=out.mp4`.
 To refresh the GM reference, run
 `npm run test:gm -- --reference <unpacked-Violentmonkey-MV3-directory>`.
+
+## Site access
+
+[site-access.js](extension/site-access.js) asks before a chat's agent, or a mod
+it writes, reaches a site other than the one the user wrote from. It also
+asks before a chat changes a script that reaches beyond that chat's sites, and
+runs the last allowed version meanwhile. The answers are enforced and stored in
+the extension, since agents can write to the mods folder.
+[sites.js](extension/sites.js) defines a site, using the Public Suffix List.
+Refresh the list with `npm run update:suffixes` before a release.
+
+Not covered: requests a page or script makes itself (`fetch`, images,
+navigation), the agent's shell, and what a script change does once the user
+allows it.
 
 ## Updates
 

@@ -25,7 +25,11 @@ struct Host {
 
 impl Host {
     fn start(home: &Path) -> Host {
-        let agent = format!("node {}", Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake-agent.mjs").display());
+        Host::start_with(home, "")
+    }
+
+    fn start_with(home: &Path, agent_args: &str) -> Host {
+        let agent = format!("node {} {agent_args}", Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake-agent.mjs").display());
         let mut child = Command::new(env!("CARGO_BIN_EXE_eyepatch-agent-bridge"))
             .arg(ORIGIN)
             .env("EYEPATCH_HOME", home)
@@ -280,10 +284,10 @@ fn host_agent_scenarios() {
     host.send(json!({ "type": "hello", "tabs": [1, 2] }));
     host.mods_pushed();
 
-    // A new session starts in accept-edits mode, with the agent's model picker.
+    // A new session starts in auto mode, with the agent's model picker.
     host.send(json!({ "type": "open_chat", "tabId": 1 }));
     let chat = host.next(|m| m["type"] == "chat" && m["tabId"] == 1 && m["chat"]["sessionId"].is_string());
-    assert_eq!(chat["chat"]["mode"]["current"], "acceptEdits");
+    assert_eq!(chat["chat"]["mode"]["current"], "auto");
     assert_eq!(chat["chat"]["model"]["current"], "fast");
     host.send(json!({ "type": "set_model", "tabId": 1, "value": "smart" }));
     host.next(|m| m["type"] == "chat" && m["tabId"] == 1 && m["chat"]["model"]["current"] == "smart");
@@ -315,7 +319,19 @@ fn host_agent_scenarios() {
         assert!(text.contains(part), "{part} missing from {text}");
     }
 
-    // A tool that needs permission: rejected, then allowed.
+    // In auto mode the browser tools don't ask, but other tools do.
+    host.prompt(1, "permission mcp__eyepatch__run_js; permission mcp__eyepatch__navigate; say allowed");
+    let (events, _) = host.turn(1);
+    assert!(!events.iter().any(|e| e["type"] == "permission_request"));
+    assert!(said(&events).contains("allowed"));
+    host.prompt(1, "permission rm -r stuff");
+    let ask = host.next(|m| m["type"] == "permission_request" && m["tabId"] == 1);
+    host.send(json!({ "type": "permission_response", "id": ask["id"], "optionId": "reject" }));
+    host.turn(1);
+
+    // In a mode that asks first, run_js does: rejected, then allowed.
+    host.send(json!({ "type": "set_mode", "tabId": 1, "value": "default" }));
+    host.next(|m| m["type"] == "chat" && m["tabId"] == 1 && m["chat"]["mode"]["current"] == "default");
     host.prompt(1, "scenario guard");
     let ask = host.next(|m| m["type"] == "permission_request" && m["tabId"] == 1);
     assert!(ask["toolCall"]["title"].as_str().unwrap().contains("run_js"));
@@ -337,6 +353,31 @@ fn host_agent_scenarios() {
     let (events, _) = host.turn(1);
     assert!(!events.iter().any(|e| e["type"] == "permission_request"));
     assert!(said(&events).contains("allowed"));
+
+    // Antigravity's generic MCP calls: reads don't ask, and since it has no "always"
+    // option, Agent Bridge offers to allow a tool for the chat, and remembers.
+    host.prompt(1, "agy_permission get_tab; say allowed");
+    let (events, _) = host.turn(1);
+    assert!(!events.iter().any(|e| e["type"] == "permission_request"));
+    assert!(said(&events).contains("allowed"));
+    let run_js = r#"agy_permission run_js {"code":"1 + 1"}; say allowed"#;
+    host.prompt(1, run_js);
+    let ask = host.next(|m| m["type"] == "permission_request" && m["tabId"] == 1);
+    assert_eq!(ask["toolCall"]["title"], "eyepatch.run_js");
+    assert_eq!(ask["toolCall"]["rawInput"]["code"], "1 + 1");
+    let names: Vec<_> = ask["options"].as_array().unwrap().iter().map(|o| o["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Allow", "Allow for this chat", "Reject"]);
+    host.send(json!({ "type": "permission_response", "id": ask["id"], "optionId": ask["options"][1]["optionId"] }));
+    assert!(said(&host.turn(1).0).contains("allowed"));
+    host.prompt(1, run_js);
+    let (events, _) = host.turn(1);
+    assert!(!events.iter().any(|e| e["type"] == "permission_request"));
+    assert!(said(&events).contains("allowed"));
+    // Only that tool.
+    host.prompt(1, r#"agy_permission navigate {"url":"https://example.com"}"#);
+    let ask = host.next(|m| m["type"] == "permission_request" && m["tabId"] == 1);
+    host.send(json!({ "type": "permission_response", "id": ask["id"], "optionId": "reject" }));
+    host.turn(1);
 
     // ask_user, then a mod edit with the answer: the edit reloads only this tab.
     host.prompt(1, "scenario ask");
@@ -366,7 +407,7 @@ fn host_agent_scenarios() {
     host.send(json!({ "type": "cancel", "tabId": 1 }));
     assert_eq!(host.turn(1).1, "cancelled");
     // Stopping while it waits for permission withdraws the request.
-    host.prompt(1, "permission mcp__eyepatch__run_js");
+    host.prompt(1, "permission mcp__eyepatch__navigate");
     host.next(|m| m["type"] == "permission_request" && m["tabId"] == 1);
     host.send(json!({ "type": "cancel", "tabId": 1 }));
     let (events, stop) = host.turn(1);
@@ -396,11 +437,80 @@ fn host_agent_scenarios() {
         assert!(said(&events).contains(&format!("tab-{tab}")));
     }
 
+    // Allowing run_js for tab 1's chat didn't allow it for tab 2's, or for tab 1's next one.
+    let old = chat["chat"]["sessionId"].clone();
+    host.inbox.clear();
+    host.send(json!({ "type": "new_session", "tabId": 1 }));
+    host.next(|m| m["type"] == "chat" && m["tabId"] == 1 && m["chat"]["sessionId"].is_string() && m["chat"]["sessionId"] != old);
+    for tab in [2, 1] {
+        host.prompt(tab, run_js);
+        let ask = host.next(|m| m["type"] == "permission_request" && m["tabId"] == tab);
+        host.send(json!({ "type": "permission_response", "id": ask["id"], "optionId": "reject" }));
+        host.turn(tab);
+    }
+
     host.stdin.take();
     let deadline = Instant::now() + Duration::from_secs(10);
     while host.child.try_wait().unwrap().is_none() {
         assert!(Instant::now() < deadline, "didn't exit");
         std::thread::sleep(Duration::from_millis(50));
     }
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// Grok Build has no modes of its own over ACP: Agent Bridge offers Ask and Auto,
+/// and resumes the session to change it.
+#[test]
+fn grok_modes() {
+    let home = std::env::temp_dir().join(format!("eyepatch-grok-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(home.join("mods")).unwrap();
+    let mut host = Host::start_with(&home, "--grok");
+    host.next(|m| m["type"] == "bridge_info");
+    host.send(json!({ "type": "hello", "tabs": [1] }));
+    host.mods_pushed();
+    host.send(json!({ "type": "open_chat", "tabId": 1 }));
+    let mode = |host: &mut Host, mode: &str| {
+        host.next(|m| m["type"] == "chat" && m["chat"]["sessionId"].is_string() && m["chat"]["mode"]["current"] == mode)
+    };
+    let says = |host: &mut Host, text: &str, reply: &str| {
+        host.prompt(1, text);
+        let (events, _) = host.turn(1);
+        assert!(said(&events).contains(reply), "{text}: {}", said(&events));
+    };
+
+    // Auto to begin with. Changed before anything is said, it's still a new chat.
+    let chat = mode(&mut host, "auto");
+    let names: Vec<_> = chat["chat"]["mode"]["options"].as_array().unwrap().iter().map(|o| o["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Ask", "Auto"]);
+    host.inbox.clear();
+    host.send(json!({ "type": "set_mode", "tabId": 1, "value": "default" }));
+    mode(&mut host, "default");
+    says(&mut host, "auto", "Auto is off");
+
+    // Changed mid-chat: the same conversation goes on.
+    says(&mut host, "say hello", "hello");
+    host.inbox.clear();
+    host.send(json!({ "type": "set_mode", "tabId": 1, "value": "auto" }));
+    mode(&mut host, "auto");
+    says(&mut host, "recall", "You said: say hello");
+    says(&mut host, "auto", "Auto is on");
+
+    // Not in the middle of a turn.
+    host.prompt(1, "wait");
+    host.next(|m| m["type"] == "session_update" && m["update"].to_string().contains("Waiting"));
+    host.send(json!({ "type": "set_mode", "tabId": 1, "value": "default" }));
+    host.next(|m| m["type"] == "error" && m["message"].as_str().unwrap().contains("Couldn't change the mode"));
+    host.send(json!({ "type": "cancel", "tabId": 1 }));
+    assert_eq!(host.turn(1).1, "cancelled");
+    says(&mut host, "auto", "Auto is on");
+
+    // The choice is remembered for the next chat.
+    host.inbox.clear();
+    host.send(json!({ "type": "set_mode", "tabId": 1, "value": "default" }));
+    mode(&mut host, "default");
+    host.send(json!({ "type": "new_session", "tabId": 1 }));
+    says(&mut host, "auto", "Auto is off");
+    drop(host);
     let _ = std::fs::remove_dir_all(&home);
 }

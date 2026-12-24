@@ -2,9 +2,10 @@
 //! extension through `extension` (which the caller connects).
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -35,7 +36,9 @@ impl Bridge {
 
 /// Send the mods to the extension. CSS changes hot-swap in every open tab.
 /// JS changes reload `reload_tabs`, or every matching tab when that's None.
-fn push_mods(extension: &Rc<Extension>, changed: Vec<String>, reload_tabs: Option<Vec<i64>>) {
+/// `by_user` are the changed mods the user installed, updated or moved here, not
+/// an agent: the extension doesn't ask about the sites they use.
+fn push_mods(extension: &Rc<Extension>, changed: Vec<String>, by_user: Vec<String>, reload_tabs: Option<Vec<i64>>) {
     if !extension.connected() {
         return;
     }
@@ -46,7 +49,7 @@ fn push_mods(extension: &Rc<Extension>, changed: Vec<String>, reload_tabs: Optio
         let _hold = hold;
         let result: Result<(), String> = async {
             let mods = load_mods(true).await?;
-            let params = json!({ "mods": mods, "changed": changed, "reloadTabs": reload_tabs });
+            let params = json!({ "mods": mods, "changed": changed, "byUser": by_user, "reloadTabs": reload_tabs });
             let r = extension.call("apply_mods", params, Some(Duration::from_secs(45)), true).await?;
             for (id, err) in r.result["errors"].as_object().into_iter().flatten() {
                 crate::warn!("[mods] {id}: {}", err.as_str().unwrap_or_default());
@@ -81,6 +84,8 @@ thread_local! {
     static WATCHER: RefCell<Option<ModsWatcher>> = const { RefCell::new(None) };
     /// Bumped whenever the folder being watched changes, which ends a wait for a missing one.
     static WATCHING: Cell<u64> = const { Cell::new(0) };
+    /// Mods the user just installed or updated, and when, until the watcher reports them.
+    static BY_USER: RefCell<HashMap<String, Instant>> = RefCell::default();
 }
 
 /// Watch the mods folder, instead of whichever one was watched. Every few
@@ -110,7 +115,8 @@ fn watch_folder(extension: &Rc<Extension>, chats: &Rc<Chats>) {
                     continue;
                 }
                 watch_folder(&ext, &ch);
-                push_all_mods(&ext);
+                // (An agent could have moved the folder: not the user, as far as we know.)
+                push_all_mods(&ext, false);
                 send_updates(&ext);
                 send_folder(&ext);
                 return;
@@ -127,18 +133,22 @@ fn watch_folder(extension: &Rc<Extension>, chats: &Rc<Chats>) {
         // An agent's edit reloads only its own tab, not other tabs on the same
         // site (which may have their own chats going). A hand edit reloads all.
         let editors = ch.tabs_that_edited(&ids);
-        push_mods(&ext, ids, (!editors.is_empty()).then_some(editors));
+        let by_user = BY_USER.with_borrow_mut(|mods| {
+            ids.iter().filter(|id| mods.remove(*id).is_some_and(|at| at.elapsed() < Duration::from_secs(60))).cloned().collect()
+        });
+        push_mods(&ext, ids, by_user, (!editors.is_empty()).then_some(editors));
         send_updates(&ext); // an edited mod stops getting updates
     });
     WATCHER.set(watcher);
 }
 
 /// Send the mods, every one of them changed (a folder came back or another was chosen).
-fn push_all_mods(extension: &Rc<Extension>) {
+fn push_all_mods(extension: &Rc<Extension>, by_user: bool) {
     let ext = extension.clone();
     tokio::task::spawn_local(async move {
         if let Ok(mods) = load_mods(false).await {
-            push_mods(&ext, mods.into_iter().map(|m| m.id).collect(), None);
+            let ids: Vec<String> = mods.into_iter().map(|m| m.id).collect();
+            push_mods(&ext, ids.clone(), if by_user { ids } else { vec![] }, None);
         }
     });
 }
@@ -155,8 +165,8 @@ async fn use_folder(ext: &Rc<Extension>, chats: &Rc<Chats>, to: Option<PathBuf>)
         }
     };
     match result {
-        Ok(changed) => push_mods(ext, changed, None),
-        Err(_) => push_all_mods(ext),
+        Ok(changed) => push_mods(ext, changed.clone(), changed, None),
+        Err(_) => push_all_mods(ext, true),
     }
     send_updates(ext);
     send_folder(ext);
@@ -170,7 +180,7 @@ fn on_hello(extension: &Rc<Extension>, chats: &Rc<Chats>) {
         crate::mods_folder::prepare();
         watch_folder(extension, chats);
     }
-    push_mods(extension, vec![], None);
+    push_mods(extension, vec![], vec![], None);
     send_updates(extension);
     send_folder(extension);
 }
@@ -239,7 +249,7 @@ fn on_message(extension: &Rc<Extension>, chats: &Rc<Chats>, msg: &Value) {
             });
         }
         // User scripts were just allowed: register every mod and reload the tabs it applies to.
-        "sync_mods" => push_all_mods(extension),
+        "sync_mods" => push_all_mods(extension, false),
         // Settings' "Change…": the system's folder dialog, then that folder,
         // with the mods moved into it.
         "mods_folder_choose" => {
@@ -260,14 +270,14 @@ fn on_message(extension: &Rc<Extension>, chats: &Rc<Chats>, msg: &Value) {
         // From the side panel or Options page. The on/off state isn't in the
         // mod's file, so apply it here; the mods watcher applies the rest.
         "mod_set_enabled" => match set_mod_enabled(&id, msg["enabled"] == true) {
-            Ok(()) => push_mods(extension, vec![id], None),
+            Ok(()) => push_mods(extension, vec![id], vec![], None),
             Err(e) => fail(&id, e),
         },
         // UserCSS @var values from Settings; styles hot-swap.
         "mod_set_vars" => {
             let values = serde_json::from_value(msg["values"].clone()).ok();
             match set_mod_vars(&id, values) {
-                Ok(()) => push_mods(extension, vec![id], None),
+                Ok(()) => push_mods(extension, vec![id], vec![], None),
                 Err(e) => fail(&id, e),
             }
         }
@@ -285,9 +295,11 @@ fn on_message(extension: &Rc<Extension>, chats: &Rc<Chats>, msg: &Value) {
         }
         "mod_update" => {
             tokio::task::spawn_local(async move {
+                BY_USER.with_borrow_mut(|mods| mods.insert(id.clone(), Instant::now()));
                 match apply_update(&id).await {
                     Ok(()) => send_updates(&ext),
                     Err(e) => {
+                        BY_USER.with_borrow_mut(|mods| mods.remove(&id));
                         crate::error!("[mods] updating {id}: {e}");
                         ext.send(json!({ "type": "options_event", "event": { "type": "mod_update_failed", "id": id, "error": e } }));
                     }
@@ -309,6 +321,7 @@ fn on_message(extension: &Rc<Extension>, chats: &Rc<Chats>, msg: &Value) {
             let url = msg["url"].as_str().map(str::to_string);
             match import_mod(&s("fileName"), &content) {
                 Ok(id) => {
+                    BY_USER.with_borrow_mut(|mods| mods.insert(id.clone(), Instant::now()));
                     tokio::task::spawn_local(async move {
                         // Installed from a URL: updates can come from there (see updates.rs).
                         let _ = record_installed(&id, &content, url.as_deref()).await;
