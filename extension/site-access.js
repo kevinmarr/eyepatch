@@ -1,4 +1,4 @@
-import { covers, EVERY_SITE, restrict, siteNames, sitesConnected, siteOf, sitesRunOn, sitesTrusted } from "./sites.js";
+import { covers, EVERY_SITE, restrict, siteNames, sitesConnected, siteOf, sitesRunOn, sitesTrusted, stylesLoad } from "./sites.js";
 
 // Asking before a chat reaches another site (see sites.js for what a site is).
 //
@@ -11,7 +11,9 @@ import { covers, EVERY_SITE, restrict, siteNames, sitesConnected, siteOf, sitesR
 // - A script that reaches beyond a chat's sites may only be changed by that
 //   chat once the user allows it. Until then the version from before keeps
 //   running: otherwise a page that misleads an agent could get into every
-//   site one of the user's mods runs on. (Styles can't run code.)
+//   site one of the user's mods runs on.
+// - Styles may run and be changed anywhere: they can't run code. Except ones
+//   that load something, which can give away what's on a page.
 //
 // Mods the user installs or edits themselves aren't asked about. The answers
 // are kept here and in the extension's storage, not in the mods folder, which
@@ -28,10 +30,13 @@ const JUST_ENDED_MS = 5000; // an edit can reach us a moment after its turn
 const none = () => ({ run: [], connect: [] });
 const add = (map, key, value) => (map.has(key) ? map.get(key).add(value) : map.set(key, new Set([value])));
 
-/** Identifies what a script does, wherever it runs. Null for styles. */
-async function codeOf({ kind, js, requires, resources, grants, world, runAt, allFrames }) {
-  if (kind === "css") return null;
-  const bytes = new TextEncoder().encode(JSON.stringify([js, requires, resources, [...(grants ?? [])].sort(), world, runAt, allFrames]));
+const PLAIN_STYLE = "style"; // the code of every style that loads nothing
+
+/** Identifies what a mod does, wherever it runs. */
+async function codeOf(mod) {
+  const { kind, sections, js, requires, resources, grants, world, runAt, allFrames } = mod;
+  if (kind === "css" && !stylesLoad(mod)) return PLAIN_STYLE;
+  const bytes = new TextEncoder().encode(JSON.stringify([js ?? sections, requires, resources, [...(grants ?? [])].sort(), world, runAt, allFrames]));
   return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))));
 }
 
@@ -158,8 +163,8 @@ export function createSiteAccess({ post, waiting, agentName, resync }) {
       const r = (records[mod.id] ??= { run: [], connect: [], held: none(), denied: none(), code: null, heldCode: null });
       if (mod.error) return mod; // doesn't run
       const by = first ? [] : authors(mod.id, { changed, byUser, reloadTabs });
-      const trusted = first || byUser.includes(mod.id);
       const code = codes.get(mod.id);
+      const trusted = first || byUser.includes(mod.id) || code === PLAIN_STYLE;
       const want = { run: sitesRunOn(mod), connect: sitesConnected(mod) };
       const isNew = (part) => (s) => !covers(r[part], s);
       const heldBefore = { ...r.held, code: r.heldCode };
@@ -206,7 +211,7 @@ export function createSiteAccess({ post, waiting, agentName, resync }) {
         const isChange = (reloadTabs?.length && changed.includes(mod.id)) || (need.code && heldBefore.code !== code) || PARTS.some((p) => need[p].some((s) => !heldBefore[p].includes(s)));
         const tabId = open?.tabId ?? by[0];
         const saidNo = need.code && refusedMods.get(tabId)?.has(mod.id);
-        if (needs && !saidNo && (open || (by.length && isChange))) askForMod(tabId, running ?? mod, need, r);
+        if (needs && !saidNo && (open || (by.length && isChange))) askForMod(tabId, running ?? mod, need, r, mod.kind === "css");
       }
       if (codeOk) return restrict(mod, r);
       // The version the user allowed keeps running, on and off as they like.
@@ -217,17 +222,16 @@ export function createSiteAccess({ post, waiting, agentName, resync }) {
     return out;
   }
 
-  /** Remembers a script as it is now, to keep it running while a change to it waits. */
+  /** Remembers a mod as it is now, to keep it running while a change to it waits. */
   function keepVersion(mod) {
-    if (mod.kind === "css") return;
     const json = JSON.stringify(mod);
     if (versions.get(mod.id) === json) return;
     versions.set(mod.id, json);
     chrome.storage.local.set({ [VERSION + mod.id]: json }).catch((e) => console.error("[eyepatch] keeping a mod's version:", e));
   }
 
-  /** `mod`: as it runs now, so a change can't rename it in the question. */
-  function askForMod(tabId, mod, need, r) {
+  /** `mod`: as it runs now, so a change can't rename it in the question. `style`: one that loads something. */
+  function askForMod(tabId, mod, need, r, style) {
     // (The name is the agent's text: kept short, on one line and without markup.)
     const name = `“${mod.name.replace(/[\s`*_[\]<>“”"\\]+/g, " ").trim().slice(0, 40)}”`;
     const { run, connect } = need;
@@ -239,12 +243,14 @@ export function createSiteAccess({ post, waiting, agentName, resync }) {
       title = `Let ${agentName(tabId)} change ${name}?`;
       detail = [
         now.some((s) => s.length) && `It ${reaches("runs on", now[0], "gets data from", now[1])}${lastSite.has(tabId) ? `, and you're chatting on ${siteNames([lastSite.get(tabId)])}` : ""}.`,
+        style && "The change loads files from the web, which can reveal what's on those pages.",
         (run.length || connect.length) && `The change also lets it ${reaches("run on", run, "get data from", connect)}.`,
       ];
     } else {
       title = `Let ${name} ${reaches("run on", run, "get data from", connect)}?`;
       detail = [
-        run.length && `It can read and change ${run.includes(EVERY_SITE) ? "every page you open" : "pages there"}, including while you're signed in.`,
+        style && "It loads files from the web, which can reveal what's on your pages.",
+        !style && run.length && `It can read and change ${run.includes(EVERY_SITE) ? "every page you open" : "pages there"}, including while you're signed in.`,
         connect.length && (connect.includes(EVERY_SITE) ? "It can read sites you're signed in to, even without opening them." : "Its requests can include your sign-in there."),
       ];
     }

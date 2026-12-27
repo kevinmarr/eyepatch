@@ -258,6 +258,24 @@ once("asked again after another message; allowed", r, "Let Fake Agent change “
 nothing("…for the rest of the chat", await chat.turn(`edit old.user.js ${marked("Old", EVERY, "three")}; pause; call run_js {"code":"1"}`), (await wrote("bank", "old")) === "three");
 nothing("styles don't ask", await chat.turn(`edit wide.user.css ${one('/* ==UserStyle==\n@name Wide css\n==/UserStyle== */\n@-moz-document regexp("https?://.*") { h1 { color: blue; } }')}; pause; call screenshot`));
 
+const style = (css) => one(`/* ==UserStyle==\n@name Font\n==/UserStyle== */\n${css}`);
+const font = '@font-face { font-family: "Palatino"; src: local("Iowan Old Style"); }';
+const styled = async (host) => {
+  const p = await ctx.newPage();
+  await p.goto(at(host));
+  await p.waitForTimeout(250);
+  const css = await p.evaluate(() => document.getElementById("eyepatch-font.user.css")?.textContent ?? "");
+  await p.close();
+  return css;
+};
+nothing("nor does a new style for every site", await chat.turn(`edit font.user.css ${style(font)}; pause; call screenshot`), (await styled("bank")).includes("Iowan"));
+r = await chat.turn(`edit font.user.css ${style(`${font} h1 { background: url(${at("evil", "/x")}) }`)}; pause; call screenshot`, ["Deny"]);
+const after = await styled("bank");
+once("…but one that starts to load something does", r, "Let Fake Agent change “Font”?", after.includes("Iowan") && !after.includes("url("));
+nothing("…and not once it doesn't", await chat.turn(`edit font.user.css ${style(font)}; pause; call screenshot`), !(await buttons("font.user.css")));
+r = await chat.turn(`edit load.user.css ${one(`/* ==UserStyle==\n@name Load\n==/UserStyle== */\nh1 { background: url(${at("evil", "/x")}) }`)}; pause; call screenshot`, ["Deny"]);
+once("a new style that loads something asks", r, "Let “Load” run on every site?", chat.detail === "It loads files from the web, which can reveal what's on your pages.");
+
 r = await chat.turn(`edit wide.user.js ${marked("Wide", EVERY, "ran", "// @grant GM_xmlhttpRequest\n// @connect mail.test\n")}; pause; call run_js {"code":"1"}`, ["Allow"]);
 once("a change that also fetches from a site: one question", r, "Let Fake Agent change “Wide”?", chat.detail.endsWith("The change also lets it get data from mail.test."));
 r = await chat.turn(`edit wide.user.js ${marked("Wide", EVERY, "ran", "// @grant GM_xmlhttpRequest\n// @connect mail.test\n// @connect *\n")}; pause; call run_js {"code":"1"}`, ["Deny"]);

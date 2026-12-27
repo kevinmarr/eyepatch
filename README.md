@@ -168,7 +168,8 @@ To refresh the GM reference, run
 [site-access.js](extension/site-access.js) asks before a chat's agent, or a mod
 it writes, reaches a site other than the one the user wrote from. It also
 asks before a chat changes a script that reaches beyond that chat's sites, and
-runs the last allowed version meanwhile. The answers are enforced and stored in
+runs the last allowed version meanwhile. Styles are exempt unless they load
+something. The answers are enforced and stored in
 the extension, since agents can write to the mods folder.
 [sites.js](extension/sites.js) defines a site, using the Public Suffix List.
 Refresh the list with `npm run update:suffixes` before a release.

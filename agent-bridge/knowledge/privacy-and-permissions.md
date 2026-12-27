@@ -58,7 +58,9 @@ asks, in every mode, before the chat reaches another one:
 - **Let Claude change “Mod name”?** Your AI edited a script that also runs on,
   or gets data from, sites this chat isn't using. The version you had keeps
   running until you choose **Allow**, which lasts until you start a new chat.
-  Eyepatch doesn't ask about changes to styles, which can't run code.
+
+Eyepatch doesn't ask the last three about styles, which can't run code, unless
+the style loads files from the web. That can reveal what's on a page.
 
 If you didn't ask for what the question describes, choose **Deny**. A page may
 have misled your AI.

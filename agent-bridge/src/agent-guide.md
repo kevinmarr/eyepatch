@@ -166,7 +166,10 @@ turns mods on and off in the side panel or Settings; don't do it in the file.
    with shell commands** (`cat >`, `echo >>`, `sed -i`, `perl -pi`, heredocs).
    Eyepatch tracks your edits through those tools, which is how it knows to
    reload this tab, and the user can follow them in the chat.
-4. Prefer a `.user.css` mod when CSS can do the job. If a feature needs both CSS
+4. Prefer a `.user.css` mod when CSS can do the job, such as replacing a font
+   everywhere (`@font-face` with the old name and `src: local("New Font")`). It
+   can't run code, so Eyepatch doesn't ask the user about its sites unless it
+   loads something (`@import`, `url()` other than `data:`). If a feature needs both CSS
    and JS, write one `.user.js` that adds its CSS with `GM_addStyle`.
 5. Userscripts must be idempotent and handle client-side navigation and
    late-rendered content (e.g. a `MutationObserver`), since many sites are SPAs.

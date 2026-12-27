@@ -3,7 +3,7 @@
 //   npm run test:sites
 import assert from "node:assert/strict";
 import { modApplies } from "../extension/match.js";
-import { covers, restrict, siteNames, siteOf, sitesConnected, sitesRunOn, sitesTrusted } from "../extension/sites.js";
+import { covers, restrict, siteNames, siteOf, sitesConnected, sitesRunOn, sitesTrusted, stylesLoad } from "../extension/sites.js";
 
 for (const [url, site] of [
   ["https://old.reddit.com/r/x", "reddit.com"],
@@ -86,6 +86,28 @@ assert.deepEqual(restrict(all, both(["*"])), all);
 // Running everywhere doesn't mean fetching from everywhere.
 mod = restrict(js(["*://*/*"], { ...xhr, connects: ["*"] }), { run: ["*"], connect: ["a.com"] });
 assert.deepEqual([mod.matches, mod.connects, mod.held], [["*://*/*"], ["a.com"], { run: [], connect: ["*"] }]);
+
+const loads = (css) => stylesLoad({ sections: [{ css: "h1 { color: red }" }, { css }] });
+for (const css of [
+  '@font-face { font-family: "Palatino"; src: local("Iowan Old Style"), local("IowanOldStyle-Roman") }',
+  "a { background: url(data:image/png;base64,AA==); mask: url( 'data:image/svg+xml,x' ); filter: url(#blur) }",
+  "@namespace url(http://www.w3.org/1999/xhtml); a::after { content: \"\\201C curl(\" }",
+])
+  assert(!loads(css), css);
+for (const css of [
+  "a { background: url(https://b.com/x) }",
+  "a { background: URL( '//b.com/x' ) }",
+  "a { background: \\75 rl(https://b.com/x) }",
+  "a { background: u\\72l(https://b.com/x) }",
+  "@\\69mport 'https://b.com/x';",
+  '@import "https://b.com/x";',
+  'a { background: -webkit-image-set("https://b.com/x" 1x) }',
+  'a { content: "/*"; background: url(https://b.com/x); content: "*/" }',
+  "a { background: url(data:,) , url(https://b.com/x) }",
+  "@namespace url(http://www.w3.org/x); a { background: url(https://b.com/x) }",
+  '@font-face { font-family: a; src: url("https://b.com/x") }',
+])
+  assert(loads(css), css);
 
 assert.equal(siteNames(["a.com"]), "a.com");
 assert.equal(siteNames(["a.com", "b.com", "c.com"]), "a.com, b.com and c.com");

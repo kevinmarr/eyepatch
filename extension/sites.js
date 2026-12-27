@@ -134,6 +134,22 @@ export function sitesConnected(mod) {
   return compact((mod.connects ?? []).filter((c) => c !== "self").map(siteOfRuleHost));
 }
 
+/**
+ * Whether a style loads anything, which can tell a server what's on the page
+ * (`input[value^="a"] { background: url(…) }`). Errs towards yes: comments
+ * count, since finding where one ends takes a whole CSS parser.
+ */
+export function stylesLoad(mod) {
+  return (mod.sections ?? []).some(({ css }) => {
+    // Escapes can spell any of it: \75 rl(…).
+    const text = css
+      .replace(/\\(?:([0-9a-f]{1,6})\s?|([^\n]))/gi, (_, hex, c) => (hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff)) : c))
+      .replace(/@namespace\s+[\w-]*\s*(url\(\s*)?["']?http:\/\/www\.w3\.org\/[\w/.-]*["']?\s*\)?\s*;/gi, "");
+    // url() of data, or of something in the page, loads nothing.
+    return /@import|image-set\(|\bimage\(|\bsrc\(|\burl\((?!\s*["']?\s*(?:data:|#))/i.test(text);
+  });
+}
+
 /** Match-pattern hosts for a site. */
 const patternHost = (site) => (site.startsWith("*") || isAddress(site) || !site.includes(".") ? site : `*.${site}`);
 
