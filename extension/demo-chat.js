@@ -18,7 +18,7 @@ const state = {
   auth: null,
   model: { current: "sonnet-5-5", options: MODELS },
   mode: {
-    current: "acceptEdits",
+    current: "auto",
     options: [
       ["default", "Manual", "Always ask before making changes"],
       ["acceptEdits", "Accept edits", "Automatically accept all file edits"],

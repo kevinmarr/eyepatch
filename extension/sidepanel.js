@@ -1318,7 +1318,8 @@ function renderPermission(e) {
   const code = requestCode(e.toolCall);
   // Leaving plan mode: the request carries the plan to approve.
   const plan = typeof e.toolCall?.rawInput?.plan === "string" ? e.toolCall.rawInput.plan : null;
-  const body = plan ? `<div class="md plan-text">${markdown(plan)}</div>` : code ? codeBlock(code.code, code.lang) : "";
+  const note = e.note ? `<p class="request-detail">${esc(e.note)}</p>` : "";
+  const body = note + (plan ? `<div class="md plan-text">${markdown(plan)}</div>` : code ? codeBlock(code.code, code.lang) : "");
   const sec = actionRequest(e.id, "Permission request", title, kind, body, e.options, (opt) => {
     port.postMessage({ type: "permission_response", id: e.id, optionId: opt.optionId });
     settlePermission(e.id, opt);
@@ -1335,7 +1336,7 @@ function settlePermission(id, option) {
   if (sec._questions) return settleQuestion(id, option ? [{ selected: [option.name] }] : null);
   sec.classList.add("settled");
   const allowed = option?.kind?.startsWith("allow");
-  const outcome = option ? `${icon(allowed ? "check" : "x", { size: 14 })}${esc(allowed ? (option.kind === "allow_always" ? "Always allowed" : "Allowed") : "Denied")}` : "Cancelled";
+  const outcome = option ? `${icon(allowed ? "check" : "x", { size: 14 })}${esc(allowed ? (option.kind !== "allow_always" ? "Allowed" : option.name === "Allow for this chat" ? "Allowed for this chat" : "Always allowed") : "Denied")}` : "Cancelled";
   sec.innerHTML = `<div class="tools"><div class="tool">${icon(sec._kind, { size: 15 })}<span class="label">${inline(sec._title)}</span><span class="meta">${outcome}</span></div></div>`;
 }
 

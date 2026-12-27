@@ -17,6 +17,8 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Sorted (topic, article) pairs from knowledge/, embedded by build.rs.
 const HELP: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/help.rs"));
 
+/// The tools' annotations are honest hints for the agent's own approval rules:
+/// Antigravity's Auto mode, for one, runs readOnlyHint tools without asking.
 fn tools() -> Value {
     let topics: Vec<_> = HELP.iter().map(|(topic, _)| *topic).collect();
     let empty = json!({ "type": "object", "properties": {} });
@@ -34,6 +36,7 @@ fn tools() -> Value {
         {
             "name": "draft_feedback",
             "description": "After the user agrees to draft Eyepatch feedback, preview a plain-text report in chat. The user can cancel or open the editable form. Never submits. Omit private details, URLs, credentials and transcripts.",
+            "annotations": { "readOnlyHint": true, "openWorldHint": false },
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -45,11 +48,13 @@ fn tools() -> Value {
         {
             "name": "get_tab",
             "description": "Get both tabs: the user's (the one this conversation belongs to: its URL and title now, its URL when the user's message was sent, whether it has navigated since, whether the user is viewing it) and your workspace's (URL and title, if it's open).",
+            "annotations": { "readOnlyHint": true },
             "inputSchema": empty,
         },
         {
             "name": "get_page_content",
             "description": "Read the tab's DOM. Returns visible text or outerHTML of the element matching `selector` (default: document.body). Long output is truncated to maxChars.",
+            "annotations": { "readOnlyHint": true },
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -63,6 +68,7 @@ fn tools() -> Value {
         {
             "name": "query_selector_all",
             "description": "List elements in the tab matching a CSS selector: tag, id, classes, a text snippet and an outerHTML snippet for each. Use it to find stable selectors before writing a mod.",
+            "annotations": { "readOnlyHint": true },
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -76,6 +82,7 @@ fn tools() -> Value {
         {
             "name": "run_js",
             "description": "Run JavaScript in the tab and return the value of the last expression (JSON-serialized). world 'isolated' (default) sees the DOM only; 'main' also sees the page's own JS globals. Use for inspecting and for trying out a change before saving it as a mod. Effects are not persisted.",
+            "annotations": { "readOnlyHint": false, "destructiveHint": true },
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -89,6 +96,7 @@ fn tools() -> Value {
         {
             "name": "screenshot",
             "description": "Capture the tab's viewport as a PNG, scaled to CSS pixels (so image coordinates match getBoundingClientRect / elementFromPoint unless a scale factor is reported). With `widths` (1 to 8 of them, each 240-3840; workspace only), capture it once at each of those viewport widths instead, the way DevTools' device toolbar does: media queries and resize handlers see that width, so it shows the layouts the page has at other widths (another column, a sidebar that's hidden at the user's width, a mobile menu).",
+            "annotations": { "readOnlyHint": true },
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -106,6 +114,7 @@ fn tools() -> Value {
         {
             "name": "get_console_logs",
             "description": "Read console output and uncaught errors from the tab: messages from the page itself (world 'page') and from mods (world 'mods'). Capture starts when each page in this tab begins loading (messages logged in the first moments of a load can be missed).",
+            "annotations": { "readOnlyHint": true },
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -122,6 +131,7 @@ fn tools() -> Value {
         {
             "name": "navigate",
             "description": "Load another http(s) URL in your workspace and wait for it to finish loading; returns the final URL and title. Use it to check a mod on other sites or pages it applies to. The workspace stays on the new page. The user's tab doesn't move.",
+            "annotations": { "readOnlyHint": false, "destructiveHint": false },
             "inputSchema": {
                 "type": "object",
                 "properties": { "url": { "type": "string", "description": "Absolute http(s) URL" } },
@@ -131,11 +141,13 @@ fn tools() -> Value {
         {
             "name": "reload_tab",
             "description": "Reload your workspace (e.g. to see a JS mod run from a clean page). The user's tab isn't reloaded.",
+            "annotations": { "readOnlyHint": false, "destructiveHint": false },
             "inputSchema": empty,
         },
         {
             "name": "ask_user",
             "description": "Ask the user one to four multiple-choice questions in the side panel and wait for the answers. Use it when you need a decision only the user can make (which of several approaches, which element they meant, what to do in a case they didn't mention) instead of asking in your reply. Each question has 2-6 options; the user can also type an answer of their own, or skip. Use this rather than any built-in tool for asking the user questions.",
+            "annotations": { "readOnlyHint": true, "openWorldHint": false },
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -170,6 +182,11 @@ fn tools() -> Value {
             },
         },
     ])
+}
+
+#[cfg(test)]
+pub fn names() -> Vec<String> {
+    tools().as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect()
 }
 
 /// Check arguments against a tool's input schema, filling in defaults. Only

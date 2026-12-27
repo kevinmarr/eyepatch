@@ -35,6 +35,7 @@ pub struct AgentProcess {
     images: Cell<bool>,
     /// Whether sessions take a system prompt (ACP `sessionCapabilities.systemPrompt`).
     system_prompt: Cell<bool>,
+    auto_mode_meta: Cell<bool>,
     pub auth: Rc<Auth>,
     child: RefCell<Option<Running>>,
     /// Bumped for each process started, so a stale one's exit is ignored.
@@ -92,6 +93,7 @@ impl AgentProcess {
                 reopen: Cell::new(None),
                 images: Cell::new(false),
                 system_prompt: Cell::new(false),
+                auto_mode_meta: Cell::new(false),
                 auth,
                 child: RefCell::new(None),
                 generation: Cell::new(0),
@@ -122,6 +124,12 @@ impl AgentProcess {
 
     pub fn images(&self) -> bool {
         self.images.get()
+    }
+
+    /// Grok Build: reports no modes, but takes one as `_meta.autoMode` when a
+    /// session starts or resumes, so Eyepatch offers the choice itself.
+    pub fn auto_mode_meta(&self) -> bool {
+        self.auto_mode_meta.get()
     }
 
     pub fn system_prompt(&self) -> bool {
@@ -279,6 +287,7 @@ impl AgentProcess {
             None
         });
         self.images.set(caps["promptCapabilities"]["image"] == true);
+        self.auto_mode_meta.set(truthy(&caps["_meta"]["x.ai/capabilities"]));
         self.system_prompt.set(truthy(&caps["sessionCapabilities"]["systemPrompt"]));
         self.ready.set(true);
         crate::info!("[{}] ready: {} (protocol v{})", self.id, self.name(), init["protocolVersion"]);
