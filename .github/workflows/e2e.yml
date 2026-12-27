@@ -56,3 +56,5 @@ jobs:
       - run: npx playwright install --with-deps chromium
       # Builds Agent Bridge itself (debug), then runs the test.
       - run: npm run test:e2e
+      - run: npm run test:sites
+      - run: npm run test:site-access

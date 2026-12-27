@@ -29,7 +29,11 @@ pub struct CallResult {
     pub warning: Option<String>,
 }
 
-type Pending = oneshot::Sender<Result<CallResult, String>>;
+struct Pending {
+    tx: oneshot::Sender<Result<CallResult, String>>,
+    /// The extension is waiting for the user to answer something first, which has no time limit.
+    waiting: bool,
+}
 
 pub struct Extension {
     conn: RefCell<Option<(u64, Rc<Connection>)>>,
@@ -140,13 +144,14 @@ impl Extension {
         let id = format!("c{}", self.seq.get() + 1);
         self.seq.set(self.seq.get() + 1);
         let (tx, rx) = oneshot::channel();
-        self.pending.borrow_mut().insert(id.clone(), tx);
+        self.pending.borrow_mut().insert(id.clone(), Pending { tx, waiting: false });
         self.send(json!({ "type": "tool_call", "id": id, "method": method, "params": params }));
-        let answer = async { rx.await.unwrap_or_else(|_| Err("Extension disconnected".into())) };
+        let mut answer = std::pin::pin!(async { rx.await.unwrap_or_else(|_| Err("Extension disconnected".into())) });
         match timeout {
             None => answer.await,
-            Some(t) => match tokio::time::timeout(t, answer).await {
+            Some(t) => match tokio::time::timeout(t, answer.as_mut()).await {
                 Ok(r) => r,
+                Err(_) if self.pending.borrow().get(&id).is_some_and(|p| p.waiting) => answer.await,
                 Err(_) => {
                     self.pending.borrow_mut().remove(&id);
                     Err(format!("Browser call {method} timed out"))
@@ -158,7 +163,7 @@ impl Extension {
     fn handle(&self, msg: Value) {
         if msg["type"] == "tool_result" {
             let id = msg["id"].as_str().unwrap_or_default();
-            let Some(tx) = self.pending.borrow_mut().remove(id) else { return };
+            let Some(Pending { tx, .. }) = self.pending.borrow_mut().remove(id) else { return };
             let result = match msg.get("error").and_then(Value::as_str) {
                 Some(e) if !e.is_empty() => Err(e.to_string()),
                 _ => Ok(CallResult {
@@ -167,6 +172,12 @@ impl Extension {
                 }),
             };
             let _ = tx.send(result);
+            return;
+        }
+        if msg["type"] == "tool_waiting" {
+            if let Some(p) = self.pending.borrow_mut().get_mut(msg["id"].as_str().unwrap_or_default()) {
+                p.waiting = true;
+            }
             return;
         }
         let _ = self.events.send(Event::Message(msg));

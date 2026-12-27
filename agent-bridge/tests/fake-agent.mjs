@@ -118,7 +118,7 @@ const sessions = new Map();
 class Cancelled extends Error {}
 
 const GROK = process.argv.includes("--grok");
-const VERBS = "auto|call|say|think|plan|permission|agy_permission|ask|edit|mode|wait|recall|fail|exit";
+const VERBS = "auto|call|say|think|plan|permission|agy_permission|ask|edit|mode|wait|pause|recall|fail|exit";
 const VERB = new RegExp(`^(${VERBS})\\b`);
 /** Where one step ends and the next starts (a ";" inside a step, as in CSS, doesn't count). */
 const NEXT_STEP = new RegExp(`;\\s*(?=(?:${VERBS})\\b)`);
@@ -233,6 +233,9 @@ async function step(sessionId, s, line, vars) {
       say(sessionId, "Waiting…");
       await s.cancelled;
       throw new Cancelled();
+    case "pause": // time for Agent Bridge to notice an edit, as a real agent's next step takes
+      await new Promise((r) => setTimeout(r, Number(text) || 600));
+      return true;
     case "auto":
       say(sessionId, `Auto is ${s.auto ? "on" : "off"}`);
       return true;

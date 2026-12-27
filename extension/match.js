@@ -1,3 +1,5 @@
+import { isOn } from "./sites.js";
+
 // Which pages a mod applies to. Same logic as agent-bridge/src/matching.rs (see
 // there for the rule types).
 
@@ -65,6 +67,8 @@ export function filterApplies(filter, url) {
 }
 
 export function modApplies(mod, url) {
+  // Not allowed on every site it asks for (see site-access.js).
+  if (mod.onlySites && !isOn(mod.onlySites, url)) return false;
   if (mod.filter) return filterApplies(mod.filter, url);
   return (
     mod.matches.some((p) => matchesPattern(p, url)) &&
