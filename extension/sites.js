@@ -1,4 +1,5 @@
 import { GOOGLE_DOMAINS, PUBLIC_SUFFIXES } from "./public-suffixes.js";
+import { regexHosts } from "./regex-hosts.js";
 
 // Which sites a chat's agent, and the mods it writes, may reach. A page can
 // try to mislead the agent, and the agent acts with the user's logins, so it
@@ -112,16 +113,8 @@ function sitesOfRule(rule) {
       // A prefix that ends in its host ("https://exam") matches other hosts too.
       return [rule.type === "prefix" && !m[3] ? EVERY_SITE : siteOfRuleHost(m[2])];
     }
-    case "regex": {
-      // Only a guess, for what to ask about: the mod is registered on the
-      // allowed sites alone, whatever its regex matches.
-      const src = rule.source.replace(/\\([./])/g, "$1");
-      // The first host in each URL it has.
-      return (src.includes("//") ? src.split("//").slice(1) : [src]).map((url) => {
-        const host = /^localhost\b|[a-z0-9-]+(?:\.[a-z0-9-]+)+/i.exec(url)?.[0];
-        return host ? siteOfHost(host) : EVERY_SITE;
-      });
-    }
+    case "regex":
+      return regexHosts(rule.source)?.map((h) => (h === FILES ? FILES : siteOfRuleHost(h))) ?? [EVERY_SITE];
   }
   return [EVERY_SITE];
 }
@@ -133,7 +126,7 @@ export function sitesRunOn(mod) {
   return compact((mod.filter?.any ?? (mod.matches ?? []).map((value) => ({ type: "match", value }))).flatMap(sitesOfRule));
 }
 
-/** The sites a mod runs on, for one the user trusts: a regex may match more than its guess. */
+/** The sites a mod runs on, for one the user trusts: a regex may match more than it names. */
 export const sitesTrusted = (mod) => (mod.filter?.any.some((r) => r.type === "regex") ? [EVERY_SITE] : sitesRunOn(mod));
 
 /** `@connect` covers subdomains: "com" is every .com site. */
@@ -189,7 +182,7 @@ export function restrict(mod, allowed) {
   const run = sitesRunOn(mod).filter((s) => !covers(allowed.run, s));
   const connect = sitesConnected(mod).filter((s) => !covers(allowed.connect, s));
   const out = { ...mod };
-  // Narrowed even when nothing's held: a regex can match more sites than its guess.
+  // Narrowed even when nothing's held: a regex can match more than the sites it names.
   if (!covers(allowed.run, EVERY_SITE)) {
     out.matches = narrow(mod.matches ?? [], allowed.run);
     out.onlySites = allowed.run;

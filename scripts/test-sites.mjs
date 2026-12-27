@@ -49,14 +49,32 @@ for (const [mod, sites] of [
   [rules([re("^https?:\\/\\/(www\\.)?reddit\\.com\\/r\\/")]), ["reddit.com"]],
   [rules([re("https://a\\.com/.*|https://b\\.org/.*")]), ["a.com", "b.org"]],
   [rules([re("http://localhost:3000/.*")]), ["localhost"]],
-  [rules([re("https://(a|b)/x")]), ["*"]],
+  [rules([re("https://(a|b)/x")]), ["a", "b"]],
+  [rules([re("^https?://([a-z0-9-]+\\.)*wikipedia\\.org/wiki/(?!Special:).*")]), ["wikipedia.org"]],
+  [rules([re("^https?:\\/\\/(?:.+\\.)?github\\.com\\/[^/]+\\/pull\\/\\d+")]), ["github.com"]],
+  [rules([re("youtube.com/(watch|shorts)")]), ["youtube.com"]],
+  [rules([re("^https?://www\\.google\\.(com|co\\.uk|de)(:\\d+)?/search")]), ["google.com"]],
+  [rules([re("^file:///.*\\.html$")]), ["file:"]],
+  // More than the hosts it names: those too, or every site if they can't be told.
+  [rules([re("example\\.com|.*\\.shop")]), ["example.com", "*.shop"]],
+  [rules([re("^https?://.*\\.com/")]), ["*.com"]],
+  [rules([re("^https://a\\.com/|^https://[^/]*shop[^/]*/")]), ["*"]],
+  [rules([re("^https://a\\.com/|/wp-admin/")]), ["*"]],
+  [rules([re("^https://reddit\\.co[a-z]*/")]), ["*"]],
+  [rules([re("^https://(www|m)[.]a\\.com[:/]")]), ["a.com"]],
+  [rules([re("^https://a\\.[a-c]om/")]), ["*"]],
+  [rules([re("^https://a\\.com[.]evil\\.org/")]), ["evil.org"]],
+  [rules([re("^https://(a\\.com|\\x62\\.org)/")]), ["*"]],
+  [rules([re("^https://a\\.com/(" + "(a|b)".repeat(12) + ")")]), ["*"]],
+  [rules([re("(")]), ["*"]],
+  [rules([re("(".repeat(5000) + "a" + ")".repeat(5000))]), ["*"]],
 ])
   assert.deepEqual(sitesRunOn(mod), sites, JSON.stringify(mod));
 
 const xhr = { grants: ["xmlhttpRequest"] };
 assert.deepEqual(sitesConnected(js([], { ...xhr, connects: ["self", "api.a.com", "a.com", "localhost"] })), ["a.com", "localhost"]);
 assert.deepEqual(sitesConnected(js([], { grants: [], connects: ["a.com"] })), [], "@connect without a grant that uses it");
-assert.deepEqual(sitesTrusted(rules([re("https://a\\.com/")])), ["*"], "a trusted regex isn't narrowed to a guess");
+assert.deepEqual(sitesTrusted(rules([re("https://a\\.com/")])), ["*"], "a trusted regex isn't narrowed to what it names");
 
 assert.deepEqual(sitesConnected(js([], { ...xhr, connects: ["com", "*.co.uk", "*", "www.a.com"] })), ["*"]);
 assert.deepEqual(sitesConnected(js([], { ...xhr, connects: ["com", "*.co.uk", "www.a.com", "127.0.0.1"] })), ["*.com", "*.co.uk", "a.com", "localhost"]);
@@ -81,9 +99,14 @@ assert.deepEqual([mod.matches, mod.held], [["https://a.com/*"], { run: ["b.com"]
 // All of them: nothing held, no other pattern touched.
 mod = restrict(js(["https://a.com/x*"], { ...xhr, connects: ["api.a.com"] }), both(["a.com"]));
 assert.deepEqual([mod.matches, mod.connects, mod.held], [["https://a.com/x*"], ["api.a.com"], undefined]);
-// A regex that matches more than its guess stays on the allowed site.
-mod = restrict(rules([re("a\\.com|evil")]), both(["a.com"]));
+// A regex that matches a named host in odd places stays on the allowed site.
+mod = restrict(rules([re("a\\.com")]), both(["a.com"]));
 assert(modApplies(mod, "https://a.com/") && !modApplies(mod, "https://evil.org/a.com"));
+// Allowed all it asks for, it runs everywhere it matches.
+const mixed = rules([re("example\\.com|.*\\.shop")]);
+mod = restrict(mixed, { run: sitesRunOn(mixed), connect: [] });
+assert(modApplies(mod, "https://example.com/") && modApplies(mod, "https://a.shop/") && !modApplies(mod, "https://b.com/") && !mod.held);
+mod = restrict(rules([re("a\\.com")]), both(["a.com"]));
 assert.deepEqual(mod.matches, ["*://*.a.com/*"]);
 // None: it runs nowhere.
 assert.deepEqual(restrict(js(["https://a.com/*"]), both([])).matches, []);

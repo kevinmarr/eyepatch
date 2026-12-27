@@ -171,7 +171,7 @@ await button("every.user.js").click({ timeout: 3000 }).catch(() => {});
 await settings.waitForTimeout(700);
 check("…and then it runs everywhere", (await ran("shop", "every")) && !(await buttons("every.user.js")));
 
-r = await chat.turn(`edit price.user.js ${one(script("Price", ["*://*.reddit.test/*"], "// @grant GM_xmlhttpRequest\n// @connect api.prices.test\n", `GM_xmlhttpRequest({ url: "${at("api.prices")}", onload: (r) => (document.documentElement.dataset.price = r.responseText.match(/secret of [a-z.]+/)[0]), onerror: (e) => (document.documentElement.dataset.price = "blocked") });`))}; pause; pause; call run_js {"code":"document.documentElement.dataset.price"}`, ["Allow"]);
+r = await chat.turn(`edit price.user.js ${one(script("Price", ["*://*.reddit.test/*"], "// @grant GM_xmlhttpRequest\n// @connect api.prices.test\n", `GM_xmlhttpRequest({ url: "${at("api.prices")}", onload: (r) => (document.documentElement.dataset.price = r.responseText.match(/secret of [a-z.]+/)[0]), onerror: (e) => (document.documentElement.dataset.price = "blocked") });`))}; pause; pause; call run_js {"code":"new Promise((done) => { const look = (n) => document.documentElement.dataset.price || !n ? done(document.documentElement.dataset.price) : setTimeout(look, 100, n - 1), start = look(30) })"}`, ["Allow"]);
 once("a mod that fetches from another site", r, "Let “Price” get data from prices.test?", r.said.includes("secret of api.prices.test"));
 
 // Written with a shell command: nobody reports an edit.
@@ -289,6 +289,8 @@ const uk = `http://eyepatch-shop.co.uk:${PORT}/`;
 r = await chat.turn(`edit brits.user.js ${marked("Brits", ["*://*.uk/*"], "ran")}; pause; call run_js {"code":"1"}; call navigate {"url":"${uk}"}; call get_page_content {"format":"text"}`, ["Allow", "Deny"]);
 check("nor does one on every .uk site", String(r.asked) === "Let “Brits” run on every .uk site?,Let Fake Agent use eyepatch-shop.co.uk?" && !r.said.includes("secret of eyepatch-shop"), JSON.stringify(r));
 check("…which runs on those", (await wrote(uk, "brits")) === "ran");
+r = await chat.turn(`edit mixed.user.js ${one(script("Mixed", [], "// @include /^http://(www\\.)?reddit\\.test[:/]|^http://.*\\.uk[:/]/\n"))}; pause; call run_js {"code":"1"}`, ["Allow"]);
+once("a regex asks about all it matches, and then runs there", r, "Let “Mixed” run on every .uk site?", (await ran("www.reddit", "mixed")) && (await ran(uk, "mixed")) && !(await ran("bank", "mixed")));
 const many = ["a", "b", "c", "bank"].map((h) => `*://${h}.test/*`);
 r = await chat.turn(`edit many.user.js ${marked("Many", many, "ran")}; pause; call run_js {"code":"1"}; call navigate {"url":"${at("bank")}"}`, ["Allow", "Deny"]);
 check("nor one on more sites than the question names", String(r.asked) === "Let “Many” run on a.test, b.test and 2 more sites?,Let Fake Agent use bank.test?" && (await ran("bank", "many")), JSON.stringify(r));
