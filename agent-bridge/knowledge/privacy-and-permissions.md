@@ -28,7 +28,7 @@ commands on your computer or using other tools.
 If the agent offers a choice of modes, pick one from the mode menu below the
 message box. Claude, Gemini and Grok start in **Auto** when it's available:
 the agent decides which actions are safe, and may block a risky one or ask
-you about it. If you see **Claude's safety review would like your approval**,
+you about it. If you see **Claude's safety review needs your approval**,
 the review has blocked several actions. Check that Claude is still doing what
 you asked before you choose **Yes**. Gemini offers **Auto** only when Antigravity can use its sandbox
 on your computer and your account allows it. Otherwise it starts in **Accept
