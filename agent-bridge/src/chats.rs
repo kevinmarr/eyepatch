@@ -1335,7 +1335,7 @@ impl Chats {
         let mut event = json!({ "type": "permission_request", "id": id, "toolCall": params["toolCall"], "options": options });
         if blocked {
             // (Its reason doesn't reach us.)
-            event["note"] = json!("Claude's safety review has been blocking what it tries to do.");
+            event["note"] = json!("Claude's safety review would like your approval");
         }
         self.emit(&chat, event);
         tokio::pin!(rx);
