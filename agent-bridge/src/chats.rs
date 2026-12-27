@@ -63,6 +63,28 @@ const PROMPTED_TOOLS: &[&str] = &["run_js", "navigate"];
 /// Default and Grok's Ask share an id; the other is Codex's Read-only.
 const ASK_MODES: &[&str] = &["default", "read-only"];
 
+/// Whether an agent asks because its own safety review keeps blocking what it
+/// tries: Claude's Auto, after 3 blocks in a row or 20 in all. Allowing any
+/// call, even one that only reads, turns the review back on, so a yes has to
+/// come from the user. (Codex's and Grok's reviews refuse and never ask;
+/// Antigravity asks about MCP tools whatever they do.)
+///
+/// Where that review can't run, as behind some gateways, Claude asks about
+/// every call instead, offering No first and nothing lasting. That's no verdict
+/// on the call. As of its adapter's 0.119.2, only the options tell the two apart.
+fn blocked_by_review(agent_id: Option<&str>, mode: Option<&str>, options: &Value) -> bool {
+    let kinds: Vec<_> = options.as_array().into_iter().flatten().map(|o| o["kind"].as_str().unwrap_or_default()).collect();
+    let cannot_check = kinds.first().is_some_and(|k| k.starts_with("reject")) && !kinds.contains(&"allow_always");
+    agent_id == Some("claude-acp") && mode == Some("auto") && !cannot_check
+}
+
+/// Whether to allow an Eyepatch tool without asking the user.
+fn allows_unasked(mode: Option<&str>, tool: &str, allowed_for_chat: bool) -> bool {
+    // With no mode to go by, ask.
+    let asks = mode.is_none_or(|m| ASK_MODES.contains(&m));
+    !asks || UNPROMPTED_TOOLS.contains(&tool) || allowed_for_chat
+}
+
 /// Our answer to a permission request that allows the tool for the rest of the chat.
 const ALLOW_FOR_CHAT: &str = "eyepatch-allow-for-chat";
 
@@ -1290,22 +1312,32 @@ impl Chats {
         let find = |kind: &str| options.as_array().and_then(|o| o.iter().position(|o| o["kind"] == kind));
         let (once, always) = (find("allow_once"), find("allow_always"));
         let allow_once = once.map(|i| options[i]["optionId"].clone());
-        // With no mode to go by, ask.
         let mode = option_view(&chat.borrow(), SelectKind::Mode).and_then(|v| v["current"].as_str().map(str::to_string));
-        let asks = mode.is_none_or(|m| ASK_MODES.contains(&m.as_str()));
-        if let (Some(tool), Some(allow)) = (tool, &allow_once) {
-            if !asks || UNPROMPTED_TOOLS.contains(&tool) || chat.borrow().allowed_tools.contains(tool) {
+        let blocked = tool.is_some() && blocked_by_review(chat.borrow().agent_id.as_deref(), mode.as_deref(), &options);
+        if let (Some(tool), Some(allow), false) = (tool, &allow_once, blocked) {
+            if allows_unasked(mode.as_deref(), tool, chat.borrow().allowed_tools.contains(tool)) {
                 return json!({ "outcome": { "outcome": "selected", "optionId": allow } });
             }
         }
+        if blocked {
+            // One yes shouldn't end Claude's review of the tool for good.
+            if let Some(list) = options.as_array_mut() {
+                list.retain(|o| o["kind"] != "allow_always");
+            }
+        }
         // Some agents (Antigravity) only offer to allow a call once: remember the choice for them.
-        if let (Some(_), Some(i), None, Some(list)) = (tool, once, always, options.as_array_mut()) {
+        if let (Some(_), Some(i), None, Some(list), false) = (tool, once, always, options.as_array_mut(), blocked) {
             list.insert(i + 1, json!({ "optionId": ALLOW_FOR_CHAT, "name": "Allow for this chat", "kind": "allow_always" }));
         }
         let id = format!("p{}", self.next_permission_seq());
         let (tx, rx) = oneshot::channel();
         self.permissions.borrow_mut().insert(id.clone(), PendingPermission { tab_id, tool, options: options.clone(), tx });
-        self.emit(&chat, json!({ "type": "permission_request", "id": id, "toolCall": params["toolCall"], "options": options }));
+        let mut event = json!({ "type": "permission_request", "id": id, "toolCall": params["toolCall"], "options": options });
+        if blocked {
+            // (Its reason doesn't reach us.)
+            event["note"] = json!("Claude's safety review has been blocking what it tries to do.");
+        }
+        self.emit(&chat, event);
         tokio::pin!(rx);
         let choice = tokio::select! {
             r = &mut rx => r.ok().flatten(),
@@ -1648,6 +1680,32 @@ mod tests {
         known.sort();
         served.sort();
         assert_eq!(known, served);
+    }
+
+    #[test]
+    fn browser_tools_ask_only_in_ask_modes() {
+        for mode in ["auto", "agent", "acceptEdits"] {
+            assert!(allows_unasked(Some(mode), "run_js", false), "{mode}");
+        }
+        for mode in [None, Some("default"), Some("read-only")] {
+            assert!(!allows_unasked(mode, "run_js", false));
+            assert!(allows_unasked(mode, "screenshot", false));
+            assert!(allows_unasked(mode, "run_js", true));
+        }
+    }
+
+    #[test]
+    fn what_claudes_review_blocks_is_for_the_user() {
+        let options = |kinds: &[&str]| kinds.iter().map(|k| json!({ "optionId": k, "kind": k })).collect::<Value>();
+        // As Claude's adapter 0.119.2 sends them, after 3 blocks and where it can't check.
+        let blocked = options(&["allow_once", "allow_always", "reject_once"]);
+        let cannot_check = options(&["reject_once", "allow_once"]);
+        assert!(blocked_by_review(Some("claude-acp"), Some("auto"), &blocked));
+        assert!(!blocked_by_review(Some("claude-acp"), Some("auto"), &cannot_check));
+        // When in doubt, the user decides.
+        assert!(blocked_by_review(Some("claude-acp"), Some("auto"), &options(&["allow_once", "reject_once"])));
+        assert!(!blocked_by_review(Some("claude-acp"), Some("acceptEdits"), &blocked));
+        assert!(!blocked_by_review(Some("antigravity-acp"), Some("auto"), &options(&["allow_once", "reject_once"])));
     }
 
     #[test]

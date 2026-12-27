@@ -1318,7 +1318,8 @@ function renderPermission(e) {
   const code = requestCode(e.toolCall);
   // Leaving plan mode: the request carries the plan to approve.
   const plan = typeof e.toolCall?.rawInput?.plan === "string" ? e.toolCall.rawInput.plan : null;
-  const body = plan ? `<div class="md plan-text">${markdown(plan)}</div>` : code ? codeBlock(code.code, code.lang) : "";
+  const note = e.note ? `<p class="request-detail">${esc(e.note)}</p>` : "";
+  const body = note + (plan ? `<div class="md plan-text">${markdown(plan)}</div>` : code ? codeBlock(code.code, code.lang) : "");
   const sec = actionRequest(e.id, "Permission request", title, kind, body, e.options, (opt) => {
     port.postMessage({ type: "permission_response", id: e.id, optionId: opt.optionId });
     settlePermission(e.id, opt);
