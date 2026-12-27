@@ -28,7 +28,8 @@ commands on your computer or using other tools.
 If the agent offers a choice of modes, pick one from the mode menu below the
 message box. Claude, Gemini and Grok start in **Auto** when it's available:
 the agent decides which actions are safe, and may block a risky one or ask
-you about it. Gemini offers **Auto** only when Antigravity can use its sandbox
+you about it. If Claude says its safety review has been blocking what it tries
+to do, check that it's still doing what you asked before you allow more. Gemini offers **Auto** only when Antigravity can use its sandbox
 on your computer and your account allows it. Otherwise it starts in **Accept
 edits**. New chats remember your last choice for that agent.
 
@@ -64,6 +65,9 @@ the style loads files from the web. That can reveal what's on a page.
 
 If you didn't ask for what the question describes, choose **Deny**. A page may
 have misled your AI.
+
+A mod for a broad group asks once for all of it, such as **every .com site** or
+**a.com, b.com and 998 more sites**. That doesn't let the chat open those sites.
 
 Subdomains count as the same site, as do some domains of one service, such as
 x.com and twitter.com. On shared hosting such as github.io, each person's pages
