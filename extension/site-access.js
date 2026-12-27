@@ -1,4 +1,4 @@
-import { covers, EVERY_SITE, restrict, siteNames, sitesConnected, siteOf, sitesRunOn, sitesTrusted, stylesLoad } from "./sites.js";
+import { covers, EVERY_SITE, MOST_NAMED, restrict, siteNames, sitesConnected, siteOf, sitesRunOn, sitesTrusted, stylesLoad } from "./sites.js";
 
 // Asking before a chat reaches another site (see sites.js for what a site is).
 //
@@ -254,7 +254,9 @@ export function createSiteAccess({ post, waiting, agentName, resync }) {
         connect.length && (connect.includes(EVERY_SITE) ? "It can read sites you're signed in to, even without opening them." : "Its requests can include your sign-in there."),
       ];
     }
-    const card = ask(tabId, { sites: run.filter((s) => s !== EVERY_SITE), modId: mod.id, need, title, detail: detail.filter(Boolean).join(" ") });
+    // The chat gets to use the sites too if the question named each: not "every
+    // .com site", or "a.com, b.com and 998 more sites".
+    const card = ask(tabId, { sites: run.length > MOST_NAMED ? [] : run.filter((s) => !s.startsWith("*")), modId: mod.id, need, title, detail: detail.filter(Boolean).join(" ") });
     card.applied = card.promise.then(async (allowed) => {
       if (allowed == null) return;
       if (allowed) add(editable, tabId, mod.id);

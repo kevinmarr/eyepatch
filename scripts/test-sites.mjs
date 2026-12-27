@@ -3,7 +3,7 @@
 //   npm run test:sites
 import assert from "node:assert/strict";
 import { modApplies } from "../extension/match.js";
-import { covers, restrict, siteNames, siteOf, sitesConnected, sitesRunOn, sitesTrusted, stylesLoad } from "../extension/sites.js";
+import { covers, isOn, restrict, siteNames, siteOf, sitesConnected, sitesRunOn, sitesTrusted, stylesLoad } from "../extension/sites.js";
 
 for (const [url, site] of [
   ["https://old.reddit.com/r/x", "reddit.com"],
@@ -58,6 +58,12 @@ assert.deepEqual(sitesConnected(js([], { ...xhr, connects: ["self", "api.a.com",
 assert.deepEqual(sitesConnected(js([], { grants: [], connects: ["a.com"] })), [], "@connect without a grant that uses it");
 assert.deepEqual(sitesTrusted(rules([re("https://a\\.com/")])), ["*"], "a trusted regex isn't narrowed to a guess");
 
+assert.deepEqual(sitesConnected(js([], { ...xhr, connects: ["com", "*.co.uk", "*", "www.a.com"] })), ["*"]);
+assert.deepEqual(sitesConnected(js([], { ...xhr, connects: ["com", "*.co.uk", "www.a.com", "127.0.0.1"] })), ["*.com", "*.co.uk", "a.com", "localhost"]);
+assert.deepEqual(restrict(js([], { ...xhr, connects: ["com"] }), { run: [], connect: ["a.com"] }).connects, []);
+// Under a broad suffix: also what's under a longer one, and a service's other domains.
+assert(covers(["*.uk"], "a.co.uk") && covers(["*.uk"], "*.co.uk") && covers(["*.io"], "me.github.io") && !covers(["*.co.uk"], "a.uk") && !covers(["*.uk"], "uk.com"));
+assert(isOn(["*.uk"], "https://www.google.co.uk/") && isOn(["google.com"], "https://www.google.co.uk/") && !isOn(["*.uk"], "https://www.google.com/") && !isOn(["*.uk"], "about:blank"));
 assert(covers(["*.github.io"], "me.github.io") && !covers(["me.github.io"], "you.github.io") && !covers(["me.github.io"], "*.github.io") && !covers(["com"], "a.com"));
 
 const both = (sites) => ({ run: sites, connect: sites });
@@ -113,4 +119,5 @@ assert.equal(siteNames(["a.com"]), "a.com");
 assert.equal(siteNames(["a.com", "b.com", "c.com"]), "a.com, b.com and c.com");
 assert.equal(siteNames(["a.com", "b.com", "c.com", "d.com"]), "a.com, b.com and 2 more sites");
 assert.equal(siteNames(["a.com", "*"]), "every site");
+assert.equal(siteNames(["*.com"]), "every .com site");
 console.log("sites: ok");

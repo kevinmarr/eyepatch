@@ -64,7 +64,7 @@ const launch = () =>
   chromium.launchPersistentContext(path.join(HERE, "profile"), {
     channel: "chromium",
     ...(process.env.CHROMIUM_PATH && { executablePath: process.env.CHROMIUM_PATH }),
-    args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--host-resolver-rules=MAP *.test 127.0.0.1"],
+    args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--host-resolver-rules=MAP *.test 127.0.0.1, MAP *.uk 127.0.0.1"],
   });
 let ctx = await launch();
 const page0 = ctx.pages()[0] ?? (await ctx.newPage());
@@ -122,7 +122,7 @@ const once = (name, r, title, also = true) => check(name, r.asked.length === 1 &
 /** What a mod wrote in a new page on this site: "ran", unless told otherwise. */
 const wrote = async (host, name) => {
   const p = await ctx.newPage();
-  await p.goto(at(host));
+  await p.goto(host.includes(":") ? host : at(host));
   await p.waitForTimeout(250);
   const v = await p.evaluate((n) => document.documentElement.dataset[n] ?? null, name);
   await p.close();
@@ -198,6 +198,8 @@ await install.close();
 
 // The user moves to another site and writes from there.
 await chat.page.goto(at("forum"));
+// (The last turn's workspace stays open for a second.)
+for (let i = 0; i < 50 && (await worker().evaluate((t) => globalThis.__eyepatchTest.workspaces.has(t), chat.tab)); i++) await chat.side.waitForTimeout(100);
 r = await chat.turn('call get_page_content {"format":"text"}');
 nothing("a message from another site", r, r.said.includes("secret of forum.test"));
 
@@ -282,6 +284,14 @@ r = await chat.turn(`edit wide.user.js ${marked("Wide", EVERY, "ran", "// @grant
 once("running on every site doesn't include fetching from them", r, "Let “Wide” get data from every site?", (await ran("bank", "wide")) && (await buttons("wide.user.js")) === "Allow data from every site");
 r = await chat.turn(`edit fresh.user.js ${marked("Fresh", EVERY, "ran")}; pause; call run_js {"code":"1"}; call navigate {"url":"${at("bank")}"}; call get_page_content {"format":"text"}`, ["Allow", "Deny"]);
 check("allowing a mod on every site doesn't let the chat read them", String(r.asked) === "Let “Fresh” run on every site?,Let Fake Agent use bank.test?" && !r.said.includes("secret of bank"), JSON.stringify(r));
+
+const uk = `http://eyepatch-shop.co.uk:${PORT}/`;
+r = await chat.turn(`edit brits.user.js ${marked("Brits", ["*://*.uk/*"], "ran")}; pause; call run_js {"code":"1"}; call navigate {"url":"${uk}"}; call get_page_content {"format":"text"}`, ["Allow", "Deny"]);
+check("nor does one on every .uk site", String(r.asked) === "Let “Brits” run on every .uk site?,Let Fake Agent use eyepatch-shop.co.uk?" && !r.said.includes("secret of eyepatch-shop"), JSON.stringify(r));
+check("…which runs on those", (await wrote(uk, "brits")) === "ran");
+const many = ["a", "b", "c", "bank"].map((h) => `*://${h}.test/*`);
+r = await chat.turn(`edit many.user.js ${marked("Many", many, "ran")}; pause; call run_js {"code":"1"}; call navigate {"url":"${at("bank")}"}`, ["Allow", "Deny"]);
+check("nor one on more sites than the question names", String(r.asked) === "Let “Many” run on a.test, b.test and 2 more sites?,Let Fake Agent use bank.test?" && (await ran("bank", "many")), JSON.stringify(r));
 
 // ---------- a new chat, on another site ----------
 await chat.close();

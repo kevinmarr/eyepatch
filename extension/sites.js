@@ -44,15 +44,16 @@ const domainsOf = (site) => SAME_SITE.find(([name]) => name === site) ?? [site];
 
 const isAddress = (host) => host.startsWith("[") || /^[\d.]+$/.test(host);
 
-/** The site a host is part of. */
-export function siteOfHost(host) {
+/** A host's registrable domain, or the host if it has none. */
+function domainOf(host) {
   host = host.toLowerCase().replace(/\.$/, "");
-  if (isAddress(host)) return SITE_NAME.get(host) ?? host;
+  if (isAddress(host)) return host;
   const suffix = suffixOf(host);
-  if (host === suffix) return host;
-  const domain = `${host.slice(0, -suffix.length - 1).split(".").at(-1)}.${suffix}`;
-  return SITE_NAME.get(domain) ?? domain;
+  return host === suffix ? host : `${host.slice(0, -suffix.length - 1).split(".").at(-1)}.${suffix}`;
 }
+
+/** The site a host is part of. */
+export const siteOfHost = (host) => SITE_NAME.get(domainOf(host)) ?? domainOf(host);
 
 /** A page's site; null for pages that aren't on one (chrome://, about:blank). */
 export function siteOf(url) {
@@ -71,8 +72,15 @@ export function siteOf(url) {
 export function covers(sites, site) {
   const has = (s) => (sites instanceof Set ? sites.has(s) : sites.includes(s));
   if (has(EVERY_SITE) || has(site)) return true;
-  // someone.github.io, by *.github.io.
-  return site !== EVERY_SITE && site.includes(".") && has(`*.${site.slice(site.indexOf(".") + 1)}`);
+  // someone.github.io, by *.github.io or *.io.
+  return site.split(".").some((_, i, labels) => i > 0 && has(`*.${labels.slice(i).join(".")}`));
+}
+
+/** Whether a page is on one of `sites`. */
+export function isOn(sites, url) {
+  const site = siteOf(url);
+  // (google.co.uk is on google.com, and by its own name on *.uk.)
+  return site != null && (covers(sites, site) || (site !== FILES && covers(sites, domainOf(new URL(url.replace(/^blob:/, "")).hostname))));
 }
 
 /** The site for a host as a rule writes it: exact, "*.example.com" or "*". */
@@ -128,10 +136,13 @@ export function sitesRunOn(mod) {
 /** The sites a mod runs on, for one the user trusts: a regex may match more than its guess. */
 export const sitesTrusted = (mod) => (mod.filter?.any.some((r) => r.type === "regex") ? [EVERY_SITE] : sitesRunOn(mod));
 
+/** `@connect` covers subdomains: "com" is every .com site. */
+const siteOfConnect = (host) => siteOfRuleHost(host === "*" ? host : `*.${host.replace(/^\*\./, "")}`);
+
 /** The sites a mod may fetch from with the user's logins (`@connect`). */
 export function sitesConnected(mod) {
   if (!["xmlhttpRequest", "download", "cookie"].some((g) => mod.grants?.includes(g))) return [];
-  return compact((mod.connects ?? []).filter((c) => c !== "self").map(siteOfRuleHost));
+  return compact((mod.connects ?? []).filter((c) => c !== "self").map(siteOfConnect));
 }
 
 /**
@@ -186,7 +197,7 @@ export function restrict(mod, allowed) {
   if (connect.length) {
     out.connects = mod.connects.flatMap((c) => {
       if (c === "self") return [c];
-      const site = siteOfRuleHost(c);
+      const site = siteOfConnect(c);
       if (covers(allowed.connect, site)) return [c];
       return site === EVERY_SITE ? allowed.connect.filter((s) => s !== FILES).flatMap(domainsOf).map((s) => s.replace(/^\*\./, "")) : [];
     });
@@ -195,10 +206,11 @@ export function restrict(mod, allowed) {
   return out;
 }
 
-/** "a.com", "a.com and b.com", "a.com, b.com and 3 more sites", "every site". */
+export const MOST_NAMED = 3;
+/** "a.com", "a.com and b.com", "a.com, b.com and 3 more sites", "every .com site", "every site". */
 export function siteNames(sites) {
   if (sites.includes(EVERY_SITE)) return "every site";
-  const names = sites.map((s) => (s === FILES ? "local files" : s.startsWith("*.") ? `every ${s.slice(2)} site` : s));
-  if (names.length > 3) return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more sites`;
+  const names = sites.map((s) => (s === FILES ? "local files" : s.startsWith("*.") ? `every ${s.slice(1)} site` : s));
+  if (names.length > MOST_NAMED) return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more sites`;
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
 }
